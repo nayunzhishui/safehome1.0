@@ -28,13 +28,13 @@ def _login(client, code: str):
     return data["user"]["id"], {"Authorization": f"Bearer {data['token']}"}
 
 
-def _seed_assigned_supervision(app, researcher_id: str, user_id: str):
+def _seed_assigned_supervision(app, staff_id: str, user_id: str, *, role: str = "supervisor"):
     with app.app_context():
         from database import get_connection, now_iso
 
         with get_connection() as conn:
             timestamp = now_iso()
-            conn.execute("UPDATE users SET role = 'researcher' WHERE id = ?", (researcher_id,))
+            conn.execute("UPDATE users SET role = ? WHERE id = ?", (role, staff_id))
             conn.execute(
                 """
                 INSERT INTO relationship_pilot_enrollments (
@@ -44,7 +44,7 @@ def _seed_assigned_supervision(app, researcher_id: str, user_id: str):
                 ) VALUES ('task25-enrollment', ?, 'task25-assessment', 'relationship_action_style_v1',
                           '[]', '[]', '{}', 'pilot', ?, 'enrolled', 'pending_review', ?, ?)
                 """,
-                (user_id, researcher_id, timestamp, timestamp),
+                (user_id, staff_id, timestamp, timestamp),
             )
             conn.execute(
                 """
@@ -54,7 +54,7 @@ def _seed_assigned_supervision(app, researcher_id: str, user_id: str):
                 (user_id, timestamp),
             )
             from services.research_access_service import _insert_assignment
-            _insert_assignment(conn, "task25-enrollment", researcher_id, "researcher", "synthetic-admin", "task25-scope")
+            _insert_assignment(conn, "task25-enrollment", staff_id, role, "synthetic-admin", "task25-scope")
             conn.commit()
 
 
@@ -62,10 +62,10 @@ def test_work_item_claim_uses_versioned_lease_and_rejects_stale_claim(tmp_path, 
     app = _fresh_app(tmp_path, monkeypatch)
     client = app.test_client()
     participant_id, _participant_headers = _login(client, "task25-participant")
-    researcher_id, researcher_headers = _login(client, "task25-researcher")
-    _seed_assigned_supervision(app, researcher_id, participant_id)
+    supervisor_id, supervisor_headers = _login(client, "task25-supervisor")
+    _seed_assigned_supervision(app, supervisor_id, participant_id)
 
-    queue = client.get("/api/research/queues?queue=supervision", headers=researcher_headers)
+    queue = client.get("/api/research/queues?queue=supervision", headers=supervisor_headers)
     assert queue.status_code == 200
     item = queue.get_json()["data"]["items"][0]
     assert item["work_item_id"]
@@ -75,13 +75,13 @@ def test_work_item_claim_uses_versioned_lease_and_rejects_stale_claim(tmp_path, 
 
     claimed = client.post(
         f"/api/research/work-items/{item['work_item_id']}/actions",
-        headers={**researcher_headers, "Idempotency-Key": "task25-claim-1"},
+        headers={**supervisor_headers, "Idempotency-Key": "task25-claim-1"},
         json={"action": "claim", "expected_version": 0},
     )
     assert claimed.status_code == 200
     claimed_item = claimed.get_json()["data"]["work_item"]
     assert claimed_item["status"] == "claimed"
-    assert claimed_item["assignee_id"] == researcher_id
+    assert claimed_item["assignee_id"] == supervisor_id
     assert claimed_item["lease_expires_at"]
     assert claimed_item["version"] == 1
 
@@ -98,9 +98,9 @@ def test_work_item_notes_participant_message_and_lifecycle_are_separate_from_sou
     app = _fresh_app(tmp_path, monkeypatch)
     client = app.test_client()
     participant_id, participant_headers = _login(client, "task25-message-participant")
-    researcher_id, researcher_headers = _login(client, "task25-message-researcher")
-    _seed_assigned_supervision(app, researcher_id, participant_id)
-    item = client.get("/api/research/queues?queue=supervision", headers=researcher_headers).get_json()["data"]["items"][0]
+    supervisor_id, supervisor_headers = _login(client, "task25-message-supervisor")
+    _seed_assigned_supervision(app, supervisor_id, participant_id)
+    item = client.get("/api/research/queues?queue=supervision", headers=supervisor_headers).get_json()["data"]["items"][0]
 
     def act(headers, key, action, version, **payload):
         return client.post(
@@ -109,11 +109,11 @@ def test_work_item_notes_participant_message_and_lifecycle_are_separate_from_sou
             json={"action": action, "expected_version": version, **payload},
         )
 
-    claimed = act(researcher_headers, "lifecycle-claim", "claim", 0).get_json()["data"]["work_item"]
-    noted = act(researcher_headers, "lifecycle-note", "add_note", 1, note="已核对来源，等待补充。").get_json()["data"]
+    claimed = act(supervisor_headers, "lifecycle-claim", "claim", 0).get_json()["data"]["work_item"]
+    noted = act(supervisor_headers, "lifecycle-note", "add_note", 1, note="已核对来源，等待补充。").get_json()["data"]
     assert noted["work_item"]["version"] == 2
     sent = act(
-        researcher_headers,
+        supervisor_headers,
         "lifecycle-message",
         "send_participant_message",
         2,
@@ -127,7 +127,7 @@ def test_work_item_notes_participant_message_and_lifecycle_are_separate_from_sou
     assert any(message["source_id"] == item["work_item_id"] for message in messages)
 
     completed = act(
-        researcher_headers,
+        supervisor_headers,
         "lifecycle-complete",
         "complete",
         3,
@@ -158,7 +158,7 @@ def test_work_item_notes_participant_message_and_lifecycle_are_separate_from_sou
     assert reopened.status_code == 200
     assert reopened.get_json()["data"]["work_item"]["status"] == "open"
 
-    detail = client.get(f"/api/research/work-items/{item['work_item_id']}", headers=researcher_headers)
+    detail = client.get(f"/api/research/work-items/{item['work_item_id']}", headers=supervisor_headers)
     assert detail.status_code == 200
     data = detail.get_json()["data"]
     assert data["source"]["source_id"] == "task25-supervision"
@@ -179,7 +179,7 @@ def test_notification_failures_distinguish_reauthorization_and_manual_dead_lette
     client = app.test_client()
     user_id, _user_headers = _login(client, "task25-notify-user")
     researcher_id, researcher_headers = _login(client, "task25-notify-researcher")
-    _seed_assigned_supervision(app, researcher_id, user_id)
+    _seed_assigned_supervision(app, researcher_id, user_id, role="researcher")
 
     with app.app_context():
         from database import get_connection, now_iso
@@ -250,19 +250,19 @@ def test_operational_metrics_report_backlog_sla_and_close_reasons_without_qualit
     app = _fresh_app(tmp_path, monkeypatch)
     client = app.test_client()
     participant_id, _participant_headers = _login(client, "task25-metrics-participant")
-    researcher_id, researcher_headers = _login(client, "task25-metrics-researcher")
-    _seed_assigned_supervision(app, researcher_id, participant_id)
-    item = client.get("/api/research/queues?queue=supervision", headers=researcher_headers).get_json()["data"]["items"][0]
+    supervisor_id, supervisor_headers = _login(client, "task25-metrics-supervisor")
+    _seed_assigned_supervision(app, supervisor_id, participant_id)
+    item = client.get("/api/research/queues?queue=supervision", headers=supervisor_headers).get_json()["data"]["items"][0]
 
     claim = client.post(
         f"/api/research/work-items/{item['work_item_id']}/actions",
-        headers={**researcher_headers, "Idempotency-Key": "metrics-claim"},
+        headers={**supervisor_headers, "Idempotency-Key": "metrics-claim"},
         json={"action": "claim", "expected_version": 0},
     )
     assert claim.status_code == 200
     complete = client.post(
         f"/api/research/work-items/{item['work_item_id']}/actions",
-        headers={**researcher_headers, "Idempotency-Key": "metrics-complete"},
+        headers={**supervisor_headers, "Idempotency-Key": "metrics-complete"},
         json={"action": "complete", "expected_version": 1, "resolution_code": "participant_updated"},
     )
     assert complete.status_code == 200
@@ -273,7 +273,7 @@ def test_operational_metrics_report_backlog_sla_and_close_reasons_without_qualit
     )
     assert close.status_code == 200
 
-    response = client.get("/api/research/work-items/metrics?window_days=7", headers=researcher_headers)
+    response = client.get("/api/research/work-items/metrics?window_days=7", headers=supervisor_headers)
     assert response.status_code == 200
     metrics = response.get_json()["data"]
     assert metrics["scope"] == "assigned_participants"
@@ -289,7 +289,7 @@ def test_sensitive_queues_share_work_item_contract_but_keep_role_permissions(tmp
     client = app.test_client()
     participant_id, _participant_headers = _login(client, "task25-sensitive-participant")
     researcher_id, researcher_headers = _login(client, "task25-sensitive-researcher")
-    _seed_assigned_supervision(app, researcher_id, participant_id)
+    _seed_assigned_supervision(app, researcher_id, participant_id, role="researcher")
     with app.app_context():
         from database import get_connection, now_iso
 
@@ -313,6 +313,23 @@ def test_sensitive_queues_share_work_item_contract_but_keep_role_permissions(tmp
             )
             conn.commit()
 
+    assert client.get("/api/research/queues?queue=supervision", headers=researcher_headers).status_code == 403
+    admin_headers = admin_bearer_headers(app)
+    supervision_queue = client.get("/api/research/queues?queue=supervision", headers=admin_headers)
+    assert supervision_queue.status_code == 200
+    assert "PRIVATE-SUPERVISION-TEXT" not in supervision_queue.get_data(as_text=True)
+    sup_item = supervision_queue.get_json()["data"]["items"][0]
+    assert client.get(f"/api/research/work-items/{sup_item['work_item_id']}", headers=researcher_headers).status_code == 403
+    assert client.post(
+        f"/api/research/work-items/{sup_item['work_item_id']}/actions",
+        headers={**researcher_headers, "Idempotency-Key": "sup-claim-denied"},
+        json={"action": "claim", "expected_version": 0},
+    ).status_code == 403
+    assert client.post(
+        f"/api/research/work-items/{sup_item['work_item_id']}/actions",
+        headers={**admin_headers, "Idempotency-Key": "sup-transfer-denied"},
+        json={"action": "transfer", "assignee_id": researcher_id, "expected_version": 0},
+    ).status_code == 403
     risk = client.get("/api/research/queues?queue=risk_review", headers=researcher_headers)
     assert risk.status_code == 200
     risk_item = risk.get_json()["data"]["items"][0]
@@ -336,9 +353,9 @@ def test_work_item_renew_return_transfer_and_wait_transitions(tmp_path, monkeypa
     app = _fresh_app(tmp_path, monkeypatch)
     client = app.test_client()
     participant_id, _participant_headers = _login(client, "task25-transfer-participant")
-    researcher_id, researcher_headers = _login(client, "task25-transfer-researcher")
-    _seed_assigned_supervision(app, researcher_id, participant_id)
-    item = client.get("/api/research/queues?queue=supervision", headers=researcher_headers).get_json()["data"]["items"][0]
+    supervisor_id, supervisor_headers = _login(client, "task25-transfer-supervisor")
+    _seed_assigned_supervision(app, supervisor_id, participant_id)
+    item = client.get("/api/research/queues?queue=supervision", headers=supervisor_headers).get_json()["data"]["items"][0]
 
     def action(headers, key, name, version, **extra):
         response = client.post(
@@ -349,29 +366,29 @@ def test_work_item_renew_return_transfer_and_wait_transitions(tmp_path, monkeypa
         assert response.status_code == 200, response.get_data(as_text=True)
         return response.get_json()["data"]["work_item"]
 
-    assert action(researcher_headers, "flow-claim", "claim", 0)["version"] == 1
-    assert action(researcher_headers, "flow-renew", "renew", 1)["version"] == 2
-    assert action(researcher_headers, "flow-return", "return", 2)["status"] == "open"
+    assert action(supervisor_headers, "flow-claim", "claim", 0)["version"] == 1
+    assert action(supervisor_headers, "flow-renew", "renew", 1)["version"] == 2
+    assert action(supervisor_headers, "flow-return", "return", 2)["status"] == "open"
     assert action(admin_bearer_headers(app), "flow-admin-claim", "claim", 3)["status"] == "claimed"
     transferred = action(
         admin_bearer_headers(app),
         "flow-transfer",
         "transfer",
         4,
-        assignee_id=researcher_id,
+        assignee_id=supervisor_id,
     )
-    assert transferred["assignee_id"] == researcher_id
-    assert action(researcher_headers, "flow-processing", "start_processing", 5)["status"] == "processing"
-    assert action(researcher_headers, "flow-wait", "wait", 6)["status"] == "waiting"
+    assert transferred["assignee_id"] == supervisor_id
+    assert action(supervisor_headers, "flow-processing", "start_processing", 5)["status"] == "processing"
+    assert action(supervisor_headers, "flow-wait", "wait", 6)["status"] == "waiting"
 
 
 def test_source_resolution_reconciles_work_item_without_editing_source_content(tmp_path, monkeypatch):
     app = _fresh_app(tmp_path, monkeypatch)
     client = app.test_client()
     participant_id, _participant_headers = _login(client, "task25-reconcile-participant")
-    researcher_id, researcher_headers = _login(client, "task25-reconcile-researcher")
-    _seed_assigned_supervision(app, researcher_id, participant_id)
-    item = client.get("/api/research/queues?queue=supervision", headers=researcher_headers).get_json()["data"]["items"][0]
+    supervisor_id, supervisor_headers = _login(client, "task25-reconcile-supervisor")
+    _seed_assigned_supervision(app, supervisor_id, participant_id)
+    item = client.get("/api/research/queues?queue=supervision", headers=supervisor_headers).get_json()["data"]["items"][0]
     with app.app_context():
         from database import get_connection
 
@@ -379,9 +396,9 @@ def test_source_resolution_reconciles_work_item_without_editing_source_content(t
             conn.execute("UPDATE supervision_requests SET status = 'replied' WHERE id = 'task25-supervision'")
             conn.commit()
 
-    metrics = client.get("/api/research/work-items/metrics", headers=researcher_headers)
+    metrics = client.get("/api/research/work-items/metrics", headers=supervisor_headers)
     assert metrics.status_code == 200
-    detail = client.get(f"/api/research/work-items/{item['work_item_id']}", headers=researcher_headers)
+    detail = client.get(f"/api/research/work-items/{item['work_item_id']}", headers=supervisor_headers)
     data = detail.get_json()["data"]
     assert data["work_item"]["status"] == "completed"
     assert data["work_item"]["resolution_code"] == "source_resolved"
@@ -393,16 +410,16 @@ def test_operations_write_switch_keeps_queue_readable_and_blocks_actions(tmp_pat
     app = _fresh_app(tmp_path, monkeypatch)
     client = app.test_client()
     participant_id, _participant_headers = _login(client, "task25-switch-participant")
-    researcher_id, researcher_headers = _login(client, "task25-switch-researcher")
-    _seed_assigned_supervision(app, researcher_id, participant_id)
+    supervisor_id, supervisor_headers = _login(client, "task25-switch-supervisor")
+    _seed_assigned_supervision(app, supervisor_id, participant_id)
     app.config["RESEARCH_OPERATIONS_WRITE_ENABLED"] = False
 
-    queue = client.get("/api/research/queues?queue=supervision", headers=researcher_headers)
+    queue = client.get("/api/research/queues?queue=supervision", headers=supervisor_headers)
     assert queue.status_code == 200
     item = queue.get_json()["data"]["items"][0]
     blocked = client.post(
         f"/api/research/work-items/{item['work_item_id']}/actions",
-        headers={**researcher_headers, "Idempotency-Key": "switch-blocked"},
+        headers={**supervisor_headers, "Idempotency-Key": "switch-blocked"},
         json={"action": "claim", "expected_version": 0},
     )
     assert blocked.status_code == 503
@@ -413,13 +430,13 @@ def test_expired_assignment_blocks_queue_detail_actions_and_metrics(tmp_path, mo
     app = _fresh_app(tmp_path, monkeypatch)
     client = app.test_client()
     participant_id, _ = _login(client, "synthetic-expiry-participant")
-    researcher_id, headers = _login(client, "synthetic-expiry-researcher")
-    _seed_assigned_supervision(app, researcher_id, participant_id)
+    supervisor_id, headers = _login(client, "synthetic-expiry-supervisor")
+    _seed_assigned_supervision(app, supervisor_id, participant_id)
     item = client.get("/api/research/queues?queue=supervision", headers=headers).get_json()["data"]["items"][0]
     with app.app_context():
         from database import get_connection
         with get_connection() as conn:
-            conn.execute("UPDATE research_scope_assignments SET expires_at = '2000-01-01T00:00:00+00:00' WHERE actor_id = ?", (researcher_id,))
+            conn.execute("UPDATE research_scope_assignments SET expires_at = '2000-01-01T00:00:00+00:00' WHERE actor_id = ?", (supervisor_id,))
             conn.commit()
     queue = client.get("/api/research/queues?queue=supervision", headers=headers)
     assert queue.status_code == 200

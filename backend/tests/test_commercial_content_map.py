@@ -770,92 +770,80 @@ def test_clinical_preview_gate_blocks_production_and_banners_dev_preview(tmp_pat
     app = _fresh_app(tmp_path)
     client = app.test_client()
     service = importlib.import_module("services.content_map_service")
+    cards_service = importlib.import_module("services.card_service")
     rec_service = importlib.import_module("services.training_recommendation_service")
     banner = "内部访谈预览 · 待临床审校"
 
-    # 1. 开发/体验预览环境（默认非 production）：展示待临床审校条目并附加预览元数据
+    # 1. 正式生产开放基线：全部 86 张训练卡与九宫格均为 production_approved，无临床预览横幅
     assert service.is_production_release_env() is False
     assert service.allow_pending_clinical_preview() is True
+    for env_mode in (None, "production"):
+        if env_mode:
+            monkeypatch.setenv("SAFEHOME_ENV", env_mode)
+        else:
+            monkeypatch.delenv("SAFEHOME_ENV", raising=False)
+        cards_resp = client.get("/api/cards")
+        assert cards_resp.status_code == 200
+        cards_data = cards_resp.get_json()["data"]
+        assert len(cards_data["items"]) == 86
+        assert cards_data["has_clinical_preview"] is False
+        assert cards_data["preview_banner"] == ""
+        assert all(item.get("review_status") == "production_approved" and not item.get("is_clinical_preview") for item in cards_data["items"])
+        detail_resp = client.get("/api/cards/pp_grid_checkin")
+        assert detail_resp.status_code == 200
+        assert not detail_resp.get_json()["data"].get("is_clinical_preview")
+        grid_resp = client.get("/api/content-map/perfectionism-grid")
+        assert grid_resp.status_code == 200
+        grid_data = grid_resp.get_json()["data"]
+        assert grid_data["enabled"] is True and grid_data["available"] is True and grid_data["count"] == 9
+        assert grid_data["is_clinical_preview"] is False
 
-    dev_cards_resp = client.get("/api/cards")
-    assert dev_cards_resp.status_code == 200
-    dev_cards_data = dev_cards_resp.get_json()["data"]
-    dev_cards = dev_cards_data["items"]
-    dev_pending = [item for item in dev_cards if item.get("review_status") == "pending_clinical_review"]
-    assert len(dev_pending) == 10
+    # 2. 合成待审卡与待审九宫格：开发预览附带横幅，生产模式严格拦截，显式预览开关恢复预览
+    monkeypatch.delenv("SAFEHOME_ENV", raising=False)
+    real_cards_payload = cards_service.load_content_json("training_cards.json")
+    synthetic_cards = [dict(item) for item in real_cards_payload["cards"]]
+    synthetic_cards[0] = {**synthetic_cards[0], "id": "synthetic_pending_card", "review_status": "pending_clinical_review"}
+    synthetic_grid = {
+        **service._safe_load_content(service.PERFECTIONISM_GRID_FILE),
+        "review_status": "pending_clinical_review",
+        "enabled_for_production": False,
+    }
+    orig_safe_load = service._safe_load_content
+    orig_card_load = cards_service.load_content_json
+    monkeypatch.setattr(cards_service, "load_content_json", lambda name: {"cards": synthetic_cards} if name == "training_cards.json" else orig_card_load(name))
+    monkeypatch.setattr(cards_service, "_database_card_ids", lambda: {item["id"] for item in synthetic_cards})
+    monkeypatch.setattr(service, "_safe_load_content", lambda name: synthetic_grid if name == service.PERFECTIONISM_GRID_FILE else orig_safe_load(name))
+
+    dev_cards_data = client.get("/api/cards").get_json()["data"]
+    dev_pending = [item for item in dev_cards_data["items"] if item.get("review_status") == "pending_clinical_review"]
+    assert [item["id"] for item in dev_pending] == ["synthetic_pending_card"]
     assert dev_cards_data["has_clinical_preview"] is True
     assert dev_cards_data["preview_banner"] == banner
-    assert all(item.get("is_clinical_preview") is True and item.get("preview_banner") == banner for item in dev_pending)
-    dev_approved = [item for item in dev_cards if item.get("review_status") == "production_approved"]
-    assert len(dev_approved) == 76
-    assert all(not item.get("is_clinical_preview") for item in dev_approved)
-
-    dev_card_detail = client.get("/api/cards/pp_grid_checkin")
-    assert dev_card_detail.status_code == 200
-    assert dev_card_detail.get_json()["data"]["is_clinical_preview"] is True
-    assert dev_card_detail.get_json()["data"]["preview_banner"] == banner
-
-    dev_grid_resp = client.get("/api/content-map/perfectionism-grid")
-    assert dev_grid_resp.status_code == 200
-    dev_grid = dev_grid_resp.get_json()["data"]
-    assert dev_grid["enabled"] is True
-    assert dev_grid["available"] is True
-    assert dev_grid["count"] == 9
-    assert len(dev_grid["cells"]) == 9
-    assert dev_grid["is_clinical_preview"] is True
-    assert dev_grid["preview_banner"] == banner
+    assert dev_pending[0]["is_clinical_preview"] is True and dev_pending[0]["preview_banner"] == banner
+    dev_detail = client.get("/api/cards/synthetic_pending_card")
+    assert dev_detail.status_code == 200
+    assert dev_detail.get_json()["data"]["is_clinical_preview"] is True
+    assert dev_detail.get_json()["data"]["preview_banner"] == banner
+    dev_grid = client.get("/api/content-map/perfectionism-grid").get_json()["data"]
+    assert dev_grid["enabled"] is True and dev_grid["count"] == 9
+    assert dev_grid["is_clinical_preview"] is True and dev_grid["preview_banner"] == banner
     assert all(cell.get("is_clinical_preview") is True and cell.get("preview_banner") == banner for cell in dev_grid["cells"])
 
-    dev_wf_pp = client.post(
-        "/api/content-map/writing-feedback",
-        json={"scene": "养育完美主义", "text": "今晚没忍住吼了一句，躺下觉得我又搞砸了，不是好妈妈。", "mood_score": 6},
-    ).get_json()["data"]
-    assert dev_wf_pp["is_clinical_preview"] is True
-    assert dev_wf_pp["preview_banner"] == banner
-
-    # 2. 正式发布生产模式（SAFEHOME_ENV=production）：严格过滤待临床审校卡片与九宫格配置
     monkeypatch.setenv("SAFEHOME_ENV", "production")
     assert service.is_production_release_env() is True
     assert service.allow_pending_clinical_preview() is False
-
-    prod_cards_resp = client.get("/api/cards")
-    assert prod_cards_resp.status_code == 200
-    prod_cards_data = prod_cards_resp.get_json()["data"]
-    prod_cards = prod_cards_data["items"]
-    assert len(prod_cards) == 76
+    prod_cards_data = client.get("/api/cards").get_json()["data"]
+    assert len(prod_cards_data["items"]) == 85
     assert prod_cards_data["has_clinical_preview"] is False
     assert prod_cards_data["preview_banner"] == ""
-    assert not any(
-        item.get("review_status") == "pending_clinical_review"
-        or item.get("enabled_for_production") is False
-        or str(item.get("id") or "").startswith("pp_")
-        for item in prod_cards
-    )
-
-    assert client.get("/api/cards/pp_grid_checkin").status_code == 404
-    prod_rec = client.get("/api/cards/recommend?tags=perfectionism&limit=10").get_json()["data"]["items"]
-    assert not any(str(item.get("id") or "").startswith("pp_") for item in prod_rec)
-
-    prod_grid_resp = client.get("/api/content-map/perfectionism-grid")
-    assert prod_grid_resp.status_code == 200
-    prod_grid = prod_grid_resp.get_json()["data"]
-    assert prod_grid["enabled"] is False
-    assert prod_grid["available"] is False
+    assert not any(item["id"] == "synthetic_pending_card" for item in prod_cards_data["items"])
+    assert client.get("/api/cards/synthetic_pending_card").status_code == 404
+    prod_grid = client.get("/api/content-map/perfectionism-grid").get_json()["data"]
+    assert prod_grid["enabled"] is False and prod_grid["available"] is False
     assert prod_grid["status"] == "blocked_pending_clinical_review"
-    assert prod_grid["cells"] == []
-    assert prod_grid["count"] == 0
-    assert prod_grid["is_clinical_preview"] is False
-
-    prod_wf_pp = client.post(
-        "/api/content-map/writing-feedback",
-        json={"scene": "养育完美主义", "text": "今晚没忍住吼了一句，躺下觉得我又搞砸了，不是好妈妈。", "mood_score": 6},
-    ).get_json()["data"]
-    assert prod_wf_pp["is_clinical_preview"] is False
-    assert prod_wf_pp["audit"]["perfectionism_cell_id"] is None
-    assert prod_wf_pp["matched_rule_source"] != "parenting_perfectionism_grid.json"
-    assert not any(cid.startswith("pp_") for cid in prod_wf_pp["recommended_card_ids"])
-
-    assert rec_service.flatten_card_ids([{"recommended_card_ids": ["pp_grid_checkin", "three_second_pause"]}]) == [
+    assert prod_grid["cells"] == [] and prod_grid["count"] == 0 and prod_grid["is_clinical_preview"] is False
+    monkeypatch.setattr(rec_service, "load_content_json", lambda name: {"cards": synthetic_cards} if name == "training_cards.json" else orig_card_load(name))
+    assert rec_service.flatten_card_ids([{"recommended_card_ids": ["synthetic_pending_card", "three_second_pause"]}]) == [
         "three_second_pause"
     ]
 
@@ -1024,3 +1012,73 @@ def test_writing_feedback_crisis_implicit_variants_and_active_push_harm(tmp_path
         res = service.evaluate_writing_feedback({"scene": "亲子沟通", "text": text, "mood_score": 6})
         assert res["crisis_intercept"] is False, f"反例误拦截：{case_id} -> {text}"
         assert res["safety_guidance"] is None, case_id
+
+
+def test_production_synthetic_card_grid_and_phrase_gates(tmp_path, monkeypatch):
+    app = _fresh_app(tmp_path)
+    app.config.update(APP_ENV="production")
+    monkeypatch.delenv("SAFEHOME_ALLOW_CLINICAL_PREVIEW", raising=False)
+    service = _service()
+    cards = importlib.import_module("services.card_service")
+    approved = {"review_status": "production_approved", "enabled": True}
+    pending = {"review_status": "pending_clinical_review", "enabled": True}
+    records = [{"id": "ok", **approved}, {"id": "pending", **pending},
+               {"id": "disabled", **approved, "enabled_for_production": False}]
+    monkeypatch.setattr(cards, "load_content_json", lambda _: {"cards": records})
+    monkeypatch.setattr(cards, "_database_card_ids", lambda: {item["id"] for item in records})
+    client = app.test_client()
+    assert [c["id"] for c in client.get("/api/cards").get_json()["data"]["items"]] == ["ok"]
+    assert client.get("/api/cards/pending").status_code == 404
+    assert client.get("/api/cards/disabled").status_code == 404
+
+    grid = {**approved, "enabled_for_production": False, "cells": [{"id": "hidden"}]}
+    source = {
+        "scenes": [{"scene": "作业拖延", "phrase_count": 5, "swap_count": 2}],
+        "phrases": [
+            {"id": "P-251", "text": "hidden", **pending},
+            {"id": "P-252", "text": "disabled", **approved, "enabled_for_production": False},
+            {"id": "P-253", "text": "unreviewed"},
+            {"id": "P-254", "text": "blocked", **approved, "content_release_level": "L2"},
+            {"id": "P-255", "text": "ok", **approved},
+        ],
+        "swaps": [{"id": "G-81", **pending}, {"id": "G-82", **approved}],
+    }
+    for row in source["phrases"] + source["swaps"]:
+        row["scene"] = "作业拖延"
+    original = service._safe_load_content
+    fixtures = {service.PERFECTIONISM_GRID_FILE: grid, service.PHRASE_LIBRARY_FILE: source}
+    monkeypatch.setattr(service, "_safe_load_content", lambda name: fixtures[name] if name in fixtures else original(name))
+    assert client.get("/api/content-map/perfectionism-grid").get_json()["data"]["cells"] == []
+    grid.update(enabled_for_production=True)
+    assert client.get("/api/content-map/perfectionism-grid").get_json()["data"]["count"] == 1
+    library = client.get("/api/content-map/phrases?scene=作业拖延").get_json()["data"]
+    assert [p["id"] for p in library["phrases"]] == ["P-255"]
+    assert [p["id"] for p in library["swaps"]] == ["G-82"]
+    assert library["scenes"][0]["phrase_count"] == library["scenes"][0]["swap_count"] == 1
+    assert source["scenes"][0]["phrase_count"] == 5
+    with app.app_context():
+        assert service._match_phrase_support("作业拖延")["phrase_id"] == "P-255"
+        feedback = service.evaluate_writing_feedback({"scene": "作业拖延", "text": "孩子一直没有写完作业，我很着急。"})
+        assert feedback["audit"]["phrase_id"] == "P-255"
+
+
+def test_production_course_index_and_external_targets_both_obey_source(tmp_path, monkeypatch):
+    app = _fresh_app(tmp_path)
+    app.config.update(APP_ENV="production")
+    catalog = importlib.import_module("services.content_catalog_service")
+    approved = {"enabled": True, "review_status": "production_approved"}
+    courses = [
+        {"id": "ok", **approved}, {"id": "draft", "enabled": True, "review_status": "pilot_approved"},
+        {"id": "off", **approved, "enabled_for_production": False},
+        {"id": "blocked", **approved, "content_release_level": "L2"},
+    ]
+    targets = ["course:" + c["id"] for c in courses]
+    root = {"id": "video:root", "status": "published", "next": targets}
+    graph = {"items": [root, {"id": "course:draft", "status": "published"}]}
+    with app.app_context():
+        def source(name):
+            return {"courses": courses} if name == "courses.json" else {}
+        assert set(catalog._external_published_targets(source)) == {"course:ok"}
+        assert catalog.get_item("course:draft", map_loader=lambda: graph, content_loader=source) is None
+        steps = catalog.get_next_steps("video:root", map_loader=lambda: graph, content_loader=source)
+        assert [s["id"] for s in steps] == ["course:ok"]

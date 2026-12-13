@@ -170,7 +170,8 @@ def test_commerce_hard_suppression_exact_contract_and_recovery(tmp_path, monkeyp
 
 
 def test_channel_isolation_public_2c_vs_contracted_2b_batch(tmp_path, monkeypatch):
-    # 1) Explicit public_2c -> /api/supervision returns 404.
+    # 1) Explicit public_2c -> participant async supervision (POST /mine /withdraw) allowed without live queue;
+    #    all staff/detail routes remain physically absent (404/405).
     app_2c = _fresh_app(
         tmp_path / "public2c",
         monkeypatch,
@@ -190,9 +191,36 @@ def test_channel_isolation_public_2c_vs_contracted_2b_batch(tmp_path, monkeypatc
         headers=headers_2c,
         json={"message": "希望有老师看一下我的情况"},
     )
-    assert resp_2c_post.status_code == 404
-    assert resp_2c_post.get_json()["error"]["code"] == "not_found"
+    assert resp_2c_post.status_code == 201, resp_2c_post.get_json()
+    item_2c = resp_2c_post.get_json()["data"]
+    assert item_2c["priority"] == "normal" and item_2c["due_at"] is None
+    assert "非实时" in item_2c["sla_notice"]
+    assert item_2c["risk"]["requires_human_review"] is False
+    mine_2c = client_2c.get("/api/supervision/mine", headers=headers_2c)
+    assert mine_2c.status_code == 200
+    assert [row["id"] for row in mine_2c.get_json()["data"]["items"]] == [item_2c["id"]]
+    withdraw_2c = client_2c.post(f"/api/supervision/{item_2c['id']}/withdraw", headers=headers_2c)
+    assert withdraw_2c.status_code == 200
+    assert withdraw_2c.get_json()["data"]["status"] == "closed"
+    assert withdraw_2c.get_json()["data"]["resolution_code"] == "user_withdrawn"
+    assert client_2c.get("/api/supervision", headers=headers_2c).status_code == 405
     assert client_2c.get("/api/supervision/nonexistent", headers=headers_2c).status_code == 404
+    assert client_2c.post(f"/api/supervision/{item_2c['id']}/reply", headers=headers_2c, json={"reply": "no"}).status_code == 404
+
+    high_2c = client_2c.post(
+        "/api/supervision",
+        headers=headers_2c,
+        json={"message": "女儿刚才哭着说她不想活了，想从窗口跳下去。"},
+    )
+    assert high_2c.status_code == 201
+    high_data = high_2c.get_json()["data"]
+    assert high_data["risk"]["risk_level"] == "high"
+    assert high_data["risk"]["requires_human_review"] is False
+    assert high_data["risk"]["safety_route"] == "deterministic_crisis_handoff"
+    assert high_data["priority"] == "normal" and high_data["due_at"] is None
+    db_2c = importlib.import_module("database")
+    with app_2c.app_context(), db_2c.get_connection() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM risk_review_records").fetchone()[0] == 0
 
     ure = importlib.import_module("services.unified_risk_engine")
     with app_2c.app_context():
@@ -200,17 +228,24 @@ def test_channel_isolation_public_2c_vs_contracted_2b_batch(tmp_path, monkeypatc
         assert eval_2c["requires_human_review"] is False
         assert eval_2c["deployment_channel"] == "public_2c"
 
-    # 2) Production default (no DEPLOYMENT_CHANNEL set) -> 404.
+    # 2) Production default (no DEPLOYMENT_CHANNEL set) -> public_2c async participant routes open, staff routes absent.
     app_prod = _fresh_app(tmp_path / "prod2c", monkeypatch, app_env="production")
     client_prod = app_prod.test_client()
     _uid_p, _tok_p, headers_p = _register(client_prod, "w203-prod2c-parent")
     resp_prod = client_prod.post(
         "/api/supervision",
         headers=headers_p,
-        json={"message": "测试生产 2C 隔离"},
+        json={"message": "测试生产 2C 异步留言"},
     )
-    assert resp_prod.status_code == 404
-    assert resp_prod.get_json()["error"]["code"] == "not_found"
+    assert resp_prod.status_code == 201, resp_prod.get_json()
+    prod_item = resp_prod.get_json()["data"]
+    assert prod_item["priority"] == "normal" and prod_item["due_at"] is None
+    assert "非实时" in prod_item["sla_notice"]
+    assert client_prod.get("/api/supervision/mine", headers=headers_p).status_code == 200
+    assert client_prod.post(f"/api/supervision/{prod_item['id']}/withdraw", headers=headers_p).status_code == 200
+    assert client_prod.get("/api/supervision", headers=headers_p).status_code == 405
+    assert client_prod.get(f"/api/supervision/{prod_item['id']}", headers=headers_p).status_code == 404
+    assert client_prod.post(f"/api/supervision/{prod_item['id']}/reply", headers=headers_p, json={"reply": "no"}).status_code == 404
 
     # 3) Incomplete contracted_2b_batch deployments do not register supervision.
     incomplete_configs = [

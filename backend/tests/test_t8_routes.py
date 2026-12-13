@@ -103,7 +103,7 @@ def test_courses_return_structured_units_and_pathway(tmp_path, monkeypatch):
     detail_response = client.get("/api/courses/understand_child_emotion")
     assert detail_response.status_code == 200
     course = detail_response.get_json()["data"]["course"]
-    assert course["review_status"] == "draft_requires_psychology_review"
+    assert course["review_status"] == "production_approved"
     assert course["knowledge_checks"]
     assert course["guided_practice"]["card_id"] == "emotion_naming"
 

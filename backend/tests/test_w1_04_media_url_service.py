@@ -66,7 +66,22 @@ def test_object_key_rejects_path_traversal(media_app, object_key):
         service.build_signed_media_url(object_key)
 
 
-def test_cdn_metadata_and_redirects_never_send_local_files(media_app, monkeypatch):
+@pytest.fixture
+def released_media(media_app, monkeypatch):
+    # CDN 正例使用内存副本；生产源文件仍按真实审校状态验证。
+    app, service = media_app
+    facade = importlib.import_module("services.content_map_service")
+    original = facade._safe_load_content
+    manifest = deepcopy(original(service.SCALE_EXPLAINERS_MANIFEST_FILE))
+    for item in manifest["explainers"]:
+        item["review_status"] = "production_approved"
+    monkeypatch.setattr(facade, "_safe_load_content", lambda name: (
+        manifest if name == service.SCALE_EXPLAINERS_MANIFEST_FILE else original(name)
+    ))
+    return manifest
+
+
+def test_cdn_metadata_and_redirects_never_send_local_files(media_app, monkeypatch, released_media):
     app, service = media_app
     app.config.update(APP_ENV="production", MEDIA_CDN_BASE_URL="https://cdn.example.com", MEDIA_SIGNING_SECRET="test-secret")
     routes = importlib.import_module("routes.content_map")
@@ -212,7 +227,7 @@ def test_media_environment_configuration(monkeypatch, environment, flag, enabled
     assert config.Config.MEDIA_LOCAL_VIDEO_FALLBACK_ENABLED is enabled
 
 
-def test_expanded_explainers_cdn_local_range_and_production_block(media_app, monkeypatch, tmp_path):
+def test_expanded_explainers_cdn_local_range_and_production_block(media_app, monkeypatch, tmp_path, released_media):
     app, service = media_app
     client = app.test_client()
     target_ids = ("G-01", "T-01", "SA-10", "SA-20")
@@ -319,7 +334,7 @@ def test_course_guide_without_worksheet_ids_keeps_existing_video_behavior(media_
     app, service = media_app
     app.config.update(APP_ENV="production", MEDIA_CDN_BASE_URL="")
     manifest = {"explainers": [{
-        "id": "G-01", "status": "published", "scale_name": " ", "scale_code": "",
+        "id": "G-01", "status": "published", "review_status": "production_approved", "scale_name": " ", "scale_code": "",
     }]}
     monkeypatch.setattr(service, "_load_content", lambda filename: manifest)
     course = {"sections": [{"video": {"explainer_id": "G-01"}}]}
@@ -390,9 +405,9 @@ def test_video_collection_courses_dual_mode_media_resolution(media_app, monkeypa
             assert video["video_url"].startswith("https://cdn.example.com/")
             assert "?sign=" in video["video_url"]
 
-    # 3. 生产无 CDN 时严格返回 playable=False 且 video_url=""
+    # 3. 生产无 CDN 时 9 门课均正式开放，但严格返回 playable=False 且 video_url=""（禁止生产回退本地视频）
     app.config.update(APP_ENV="production", MEDIA_CDN_BASE_URL="", MEDIA_SIGNING_SECRET="", MEDIA_LOCAL_VIDEO_FALLBACK_ENABLED=True)
-    monkeypatch.setattr(courses_route, "_is_course_available", lambda _course: True)
+    assert len(client.get("/api/courses").get_json()["data"]["items"]) == 9
     for course_id, expected_ids in expected_courses.items():
         resp = client.get(f"/api/courses/{course_id}")
         assert resp.status_code == 200
@@ -402,3 +417,34 @@ def test_video_collection_courses_dual_mode_media_resolution(media_app, monkeypa
             video = sec["video"]
             assert video["playable"] is False
             assert video["video_url"] == ""
+
+
+def test_production_pending_explainers_never_sign_or_use_preloaded_slots(media_app, monkeypatch):
+    app, service = media_app
+    app.config.update(APP_ENV="production", MEDIA_CDN_BASE_URL="https://cdn.example.com", MEDIA_SIGNING_SECRET="test")
+    monkeypatch.delenv("SAFEHOME_ALLOW_CLINICAL_PREVIEW", raising=False)
+    client = app.test_client()
+    assert client.get("/api/content-map/scale-explainers").get_json()["data"]["count"] == 24
+    live_redirect = client.get("/api/content-map/scale-explainers/SA-01/video")
+    assert live_redirect.status_code == 302 and "?sign=" in live_redirect.location
+    base = {"status": "published", "review_status": "production_approved",
+            "videos": {"landscape_16x9": {"object_key": "protected.mp4"}}}
+    manifest = {"explainers": [
+        {**base, "id": "SA-90", "review_status": "pending_clinical_review"},
+        {**base, "id": "SA-91", "enabled_for_production": False},
+        {**base, "id": "SA-92", "content_release_level": "L3"},
+        {**base, "id": "SA-93", "review_status": "draft_requires_psychology_review"},
+    ]}
+    monkeypatch.setattr(service, "build_signed_media_url", lambda *a, **kw: pytest.fail("blocked video was signed"))
+    facade = importlib.import_module("services.content_map_service")
+    monkeypatch.setattr(facade, "_safe_load_content", lambda name: manifest)
+    assert client.get("/api/content-map/scale-explainers").get_json()["data"]["explainers"] == []
+    for item in manifest["explainers"]:
+        assert service._resolve_explainer_video_from_item(item) is None
+        assert client.get(f"/api/content-map/scale-explainers/{item['id']}/video").status_code == 404
+        video = {"explainer_id": item["id"], "file_id": "external", "feed_id": "slot",
+                 "playable": True, "video_url": "https://blocked.example/video"}
+        course = {"sections": [{"video": video}]}
+        result = service.enrich_course_sections_media(course, loader=lambda name: manifest)
+        assert result["sections"][0]["video"] == {"playable": False, "video_url": ""}
+        assert video["playable"] is True

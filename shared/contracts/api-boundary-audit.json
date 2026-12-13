@@ -327,44 +327,44 @@
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/supervision.py:217",
+      "location": "backend/routes/supervision.py:249",
       "handler": "create_supervision_request"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/supervision.py:419",
+      "location": "backend/routes/supervision.py:460",
       "handler": "get_supervision_request"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/supervision.py:436",
+      "location": "backend/routes/supervision.py:477",
       "handler": "get_supervision_request_for_reviewer"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/supervision.py:459",
+      "location": "backend/routes/supervision.py:500",
       "handler": "acknowledge_supervision_request"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/supervision.py:490",
+      "location": "backend/routes/supervision.py:533",
       "handler": "reply_supervision_request"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/supervision.py:541",
+      "location": "backend/routes/supervision.py:586",
       "handler": "resolve_supervision_request"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/supervision.py:576",
-      "handler": "withdraw_own_supervision_request"
+      "location": "backend/routes/supervision.py:623",
+      "handler": "withdraw_my_supervision_request"
     }
   ]
 }

@@ -58,16 +58,44 @@ def make_app(tmp_path, monkeypatch):
 
 def test_public_2c_registers_only_core_and_internal_paths_are_404(make_app):
     app = make_app(COMMERCE_ENABLED=True)
-    assert set(app.blueprints) == CORE_BLUEPRINT_NAMES
-    assert len(app.blueprints) == 32
-    assert not any("routes." + name in sys.modules for name in importlib.import_module("app").INTERNAL_ADMIN_BLUEPRINT_MODULES)
+    assert set(app.blueprints) == CORE_BLUEPRINT_NAMES | {"supervision"}
+    assert len(app.blueprints) == 33
+    supervision_rules = {
+        (rule.rule, method)
+        for rule in app.url_map.iter_rules()
+        if str(rule.rule).startswith("/api/supervision")
+        for method in rule.methods - {"HEAD", "OPTIONS"}
+    }
+    assert supervision_rules == {
+        ("/api/supervision", "POST"),
+        ("/api/supervision/mine", "GET"),
+        ("/api/supervision/<request_id>/withdraw", "POST"),
+    }
+    assert not any(
+        "routes." + name in sys.modules
+        for name in importlib.import_module("app").INTERNAL_ADMIN_BLUEPRINT_MODULES
+        if name != "supervision"
+    )
     client = app.test_client()
     assert client.get("/healthz").status_code == 200
     ready = client.get("/readyz")
     assert ready.status_code == 200, ready.get_json()
     for path in INTERNAL_PATHS:
+        if path == "/api/supervision":
+            assert client.get(path).status_code == 405
+            assert client.post(path, json={}).status_code == 401
+            continue
         assert client.get(path).status_code == 404, path
         assert client.post(path, json={}).status_code == 404, path
+    for staff_sup_path in (
+        "/api/supervision/demo",
+        "/api/supervision/demo/reviewer",
+        "/api/supervision/demo/acknowledge",
+        "/api/supervision/demo/reply",
+        "/api/supervision/demo/resolve",
+    ):
+        assert client.get(staff_sup_path).status_code == 404, staff_sup_path
+        assert client.post(staff_sup_path, json={}).status_code == 404, staff_sup_path
     assert client.get("/api/commerce/admin/orders").status_code in {401, 403}
     assert client.get("/api/privacy/admin/requests").status_code in {401, 403}
 
@@ -79,11 +107,10 @@ def test_internal_admin_keeps_all_retained_blueprints_and_auth(make_app):
     client = app.test_client()
     ready = client.get("/readyz")
     assert ready.status_code == 200, ready.get_json()
-    for path in ("/api/admin/worksheets", "/api/research/participants"):
+    for path in ("/api/admin/worksheets", "/api/research/participants", "/api/relationship-pilot/enrollments"):
         assert client.get(path).status_code in {401, 403}, path
     assert client.post("/api/supervision", json={"message": "测试督导请求"}).status_code in {401, 403}
-    for path in ("/api/ai-qa/config", "/api/relationship-pilot/enrollments"):
-        assert client.get(path).status_code == 404
+    assert client.get("/api/ai-qa/config").status_code == 404
 
 
 @pytest.mark.parametrize("queue,roster,protocol,registered", [
@@ -245,10 +272,10 @@ def test_production_dependencies_and_archived_assets_are_slim():
     for directory in ("design", "analysis", "rag", "agents"):
         assert not (ROOT / directory).exists(), directory
     for directory, patterns in (
-        (BACKEND / "routes", ("ai_qa.py", "relationship_pilot*.py")),
-        (BACKEND / "services", ("ai_qa_*.py", "relationship_pilot_common.py")),
+        (BACKEND / "routes", ("ai_qa.py",)),
+        (BACKEND / "services", ("ai_qa_*.py",)),
         (ROOT / "content", ("ai_qa_*.json",)),
-        (BACKEND / "tests", ("test_ai_qa_*.py", "test_ai_sandbox_hardening.py", "test_task28_ai_qa_contract.py", "test_task36_ai_qa_full_closure.py", "test_relationship_pilot_route.py")),
+        (BACKEND / "tests", ("test_ai_qa_*.py", "test_ai_sandbox_hardening.py", "test_task28_ai_qa_contract.py", "test_task36_ai_qa_full_closure.py")),
     ):
         for pattern in patterns:
             assert not list(directory.glob(pattern)), pattern
@@ -256,5 +283,9 @@ def test_production_dependencies_and_archived_assets_are_slim():
 
     skus = json.loads((ROOT / "content/commerce_skus.json").read_text(encoding="utf-8"))
     assert all(sku["price_fen"] is None and sku["on_sale"] is False for sku in skus["skus"])
-    for filename in ("unified_risk_triage.json", "scene_cluster_triage_routing.json"):
-        assert json.loads((ROOT / "content" / filename).read_text(encoding="utf-8"))["enabled_for_production"] is False
+    unified_risk = json.loads((ROOT / "content" / "unified_risk_triage.json").read_text(encoding="utf-8"))
+    assert unified_risk["enabled_for_production"] is False
+    assert unified_risk["review_status"] == "pending_clinical_review"
+    triage_routing = json.loads((ROOT / "content" / "scene_cluster_triage_routing.json").read_text(encoding="utf-8"))
+    assert triage_routing["enabled_for_production"] is True
+    assert triage_routing["review_status"] == "production_approved"

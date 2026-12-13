@@ -8554,13 +8554,14 @@
       "object_scope": "self_only_or_dedicated_domain_command",
       "allowed_roles": [
         "parent",
-        "student",
+        "student"
+      ],
+      "denied_roles": [
         "researcher",
         "supervisor",
         "admin"
       ],
-      "denied_roles": [],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": true,

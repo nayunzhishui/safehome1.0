@@ -211,21 +211,46 @@ def test_recommendation_titles_and_clinical_release_gate(app, monkeypatch, produ
     assert len(catalog) == len(source["cards"]) == 86
     released = {cid for cid, card in catalog.items() if card["review_status"] == "production_approved"}
     pending = {cid for cid, card in catalog.items() if card["review_status"] == "pending_clinical_review"}
-    assert len(released) == 76 and len(pending) == 10
-    assert all(cid.startswith("pp_") for cid in pending)
+    assert len(released) == 86 and len(pending) == 0
     extra = {"pp_comparison_cooldown", "pp_low_risk_handoff"}
-    assert pending - recommended == extra
-    assert all(catalog[cid].get("enabled_for_production") is False for cid in extra)
+    assert extra.issubset(released)
+    assert all(catalog[cid].get("enabled_for_production") is True for cid in extra)
     for cid in recommended:
         _assert_title(catalog[cid]["title"])
 
     items = _data(client.get("/api/cards"))["items"]
     visible = {card["id"]: card for card in items}
-    if production:
-        # Eight referenced cards and the two extra workshop cards must all stay hidden.
-        assert len(items) == 76 and visible.keys() == released
-        assert not pending.intersection(visible)
-        assert recommended - visible.keys() == pending - extra
-    for cid in (recommended - pending if production else recommended):
+    assert len(items) == 86 and visible.keys() == released
+    assert recommended <= visible.keys()
+    for cid in recommended:
         _assert_title(visible[cid]["title"])
         assert visible[cid]["title"] == catalog[cid]["title"]
+
+
+def test_production_phrase_library_only_exposes_released_entries(app, monkeypatch):
+    app.config.update(APP_ENV="production")
+    monkeypatch.delenv("SAFEHOME_ALLOW_CLINICAL_PREVIEW", raising=False)
+    library = _data(app.test_client().get("/api/content-map/phrases"))
+    assert [p["id"] for p in library["phrases"]] == [f"P-{i:03d}" for i in range(1, 251)]
+    assert [s["id"] for s in library["swaps"]] == [f"G-{i:02d}" for i in range(1, 81)]
+    assert sum(s["phrase_count"] for s in library["scenes"]) == 250
+    assert sum(s["swap_count"] for s in library["scenes"]) == 80
+    from services import content_catalog_service as catalog
+
+    synthetic = {
+        "scenes": [{"scene": "作业拖延", "phrase_count": 3, "swap_count": 2}],
+        "phrases": [
+            {"id": "P-250", "scene": "作业拖延", "text": "released", "review_status": "production_approved"},
+            {"id": "P-251", "scene": "作业拖延", "text": "future_pending", "review_status": "pending_clinical_review"},
+            {"id": "P-252", "scene": "作业拖延", "text": "future_unreviewed"},
+        ],
+        "swaps": [
+            {"id": "G-80", "scene": "作业拖延", "better_phrase": "released", "review_status": "production_approved"},
+            {"id": "G-81", "scene": "作业拖延", "better_phrase": "future_pending", "review_status": "pending_clinical_review"},
+        ],
+    }
+    with app.app_context():
+        filtered = catalog.load_phrase_library(loader=lambda _name: synthetic)
+    assert [p["id"] for p in filtered["phrases"]] == ["P-250"]
+    assert [s["id"] for s in filtered["swaps"]] == ["G-80"]
+    assert filtered["scenes"][0]["phrase_count"] == 1 and filtered["scenes"][0]["swap_count"] == 1

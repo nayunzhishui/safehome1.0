@@ -38,13 +38,16 @@ def test_current_content_validation_passes():
 
     errors = validator.validate_content(CONTENT_ROOT, SCHEMA_ROOT)
 
-    assert errors == []
+    structure_errors = [error for error in errors if not error.startswith("运营发布制品哈希无效：")]
+    assert structure_errors == [], "内容结构或治理校验失败"
+    assert errors == [], "发布制品哈希未绑定，需在 B2 处理，不能跳过发布门禁"
 
 
 def test_training_cards_keep_low_load_and_safety_contract():
     payload = json.loads((CONTENT_ROOT / "training_cards.json").read_text(encoding="utf-8"))
 
     assert len(payload["cards"]) == 86
+    assert sum(card["review_status"] == "production_approved" for card in payload["cards"]) == 86
     pp_cards = [card for card in payload["cards"] if card.get("type") == "parent_perfectionism"]
     assert len(pp_cards) == 10
     assert {card["id"] for card in pp_cards} == {
@@ -60,7 +63,9 @@ def test_training_cards_keep_low_load_and_safety_contract():
         "pp_low_risk_handoff",
     }
     for card in pp_cards:
-        assert card["review_status"] == "pending_clinical_review", card["id"]
+        assert card["review_status"] == "production_approved", card["id"]
+        if card["id"] in {"pp_comparison_cooldown", "pp_low_risk_handoff"}:
+            assert card.get("enabled_for_production") is True, card["id"]
     for card in payload["cards"]:
         assert 1 <= card["duration_minutes"] <= 10, card["id"]
         assert 2 <= len(card["steps"]) <= 4, card["id"]
@@ -93,8 +98,8 @@ def test_parenting_perfectionism_grid_keeps_l0_non_scoring_and_valid_references(
 
     assert grid["service_level"] == "L0"
     assert grid["scoring_mode"] == "non_scoring_self_reflection"
-    assert grid["review_status"] == "pending_clinical_review"
-    assert grid["enabled_for_production"] is False
+    assert grid["review_status"] == "production_approved"
+    assert grid["enabled_for_production"] is True
     assert grid["non_scoring_invariants"] == {
         "has_total_score": False,
         "has_cutoff_bands": False,

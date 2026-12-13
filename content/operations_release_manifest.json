@@ -5,14 +5,14 @@
     {
       "artifact_type": "content",
       "path": "content/training_cards.json",
-      "sha256": "8b4679545dffe8adb1b5b23d3a289efa2344978b205484467c1d5177a48a12b6",
-      "size_bytes": 628549
+      "sha256": "55f23f1d9e1af00f2ebbf981aa9a67422e66ae21ad8869dc2bd3bc993c1ebbbe",
+      "size_bytes": 627933
     },
     {
       "artifact_type": "content",
       "path": "content/courses.json",
-      "sha256": "2acedb4c41c8e30707c4b8eefc12cab4cc8e7c0aa29bcb93e13cba2a3b0a1801",
-      "size_bytes": 181316
+      "sha256": "c56bcf73272411f6e2268de58d20776a8de883a45c08d1d6d01d1cd360b51418",
+      "size_bytes": 181235
     },
     {
       "artifact_type": "content",

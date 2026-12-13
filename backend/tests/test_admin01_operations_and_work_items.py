@@ -98,7 +98,7 @@ def test_privacy_risk_rbac_transfer_and_scoped_counts(desk):
         assert data["privacy_management_available"] is bool(total)
         assert data["backlog"]["privacy_requests"] == total
         assert data["operations_write_enabled"] is True
-    for queue in ("privacy_request", "risk_review"):
+    for queue in ("privacy_request", "risk_review", "supervision"):
         item = _get(client, sup, "queues?queue=" + queue)["items"][0]
         path = "/api/research/work-items/" + item["id"]
         assert client.get(path, headers=researcher).status_code == 403
@@ -114,6 +114,7 @@ def test_privacy_risk_rbac_transfer_and_scoped_counts(desk):
         assert detail["assignee_label"] == "督导"
         assert detail["source_summary"]["status"] == "pending"
         assert "PRIVATE_" not in str(detail)
+    assert client.get("/api/research/queues?queue=supervision", headers=researcher).status_code == 403
     stub = _get(client, researcher, "queues?queue=risk_review")["items"][0]
     assert not {"user_id", "source_id", "risk_level", "assignee_id"}.intersection(stub)
     app.config.update(RESEARCH_PARTICIPANT_SCOPE="all", RESEARCH_OPERATIONS_WRITE_ENABLED=False)
@@ -139,7 +140,7 @@ def test_persistent_history_survives_source_resolution_and_deletion(desk):
     assert closed.status_code == 200
     assert _get(client, who, base + "&status=closed")["total"] == 1
     assert _get(client, who, base + "&status=all")["total"] == 1
-    assert _get(client, headers["researcher-b"], base + "&status=all")["total"] == 0
+    assert client.get("/api/research/" + base + "&status=all", headers=headers["researcher-b"]).status_code == 403
     assert _get(client, who, base + "&status=all&page=2&page_size=1")["items"] == []
 
 

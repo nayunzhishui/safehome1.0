@@ -75,14 +75,39 @@ def test_commerce_lock_rejects_every_non_options_method_when_falsy(app):
 
 @pytest.mark.parametrize(("channel", "status"), [("public_2c", 404), ("contracted_2b_batch", 403)])
 def test_supervision_preflight_preserves_channel_locks(app, channel, status):
-    app.register_blueprint(importlib.import_module("routes.supervision").bp)
-    app.config.update(
+    # 1) public_2c app mounts participant-only supervision blueprint: preflight passes and staff routes stay 404.
+    client_2c = app.test_client()
+    for path, req_method in (("/api/supervision", "POST"), ("/api/supervision/mine", "GET"), ("/api/supervision/missing/withdraw", "POST")):
+        preflight = client_2c.options(
+            path,
+            headers={"Origin": ORIGIN, "Access-Control-Request-Method": req_method},
+        )
+        assert preflight.status_code == 204
+        assert preflight.data == b""
+        assert preflight.headers["Access-Control-Allow-Origin"] == ORIGIN
+    assert client_2c.get("/api/supervision/missing").status_code == 404
+    assert client_2c.post("/api/supervision", json={}).status_code == 401
+
+    # 2) Full supervision blueprint still enforces strict channel locks on non-OPTIONS requests.
+    app_module = importlib.import_module("app")
+    full_app = app_module.create_app(
+        config_overrides={
+            "TESTING": True,
+            "DEPLOYMENT_CHANNEL": "contracted_2b_batch",
+            "HUMAN_REVIEW_QUEUE_ENABLED": True,
+            "DUTY_SUPERVISOR_ROSTER_CONFIGURED": True,
+            "SIGNED_EMERGENCY_PROTOCOL_ID": "preflight-proto",
+            "ALLOWED_ORIGINS": [ORIGIN],
+        },
+        init_database=False,
+    )
+    full_app.config.update(
         DEPLOYMENT_CHANNEL=channel,
         HUMAN_REVIEW_QUEUE_ENABLED=False,
         DUTY_SUPERVISOR_ROSTER_CONFIGURED=False,
         SIGNED_EMERGENCY_PROTOCOL_ID="",
     )
-    client = app.test_client()
+    client = full_app.test_client()
     response = client.options(
         "/api/supervision",
         headers={"Origin": ORIGIN, "Access-Control-Request-Method": "POST"},

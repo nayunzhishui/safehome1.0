@@ -170,3 +170,9 @@ def test_research_operations_are_role_scoped_and_redacted(tmp_path):
     assert admin_data["backlog"]["supervision"] == 2
     assert admin_data["recent_exports"]["total_count"] == 1
     assert admin_data["content_health"]["ok"] is True
+
+    # Researcher sees desensitized backlog count only; supervision queue & human_support text stay supervisor/admin-only.
+    assert client.get("/api/research/queues?queue=supervision", headers=researcher_headers).status_code == 403
+    assert client.get("/api/research/participants/participant-assigned/modules/human_support", headers=researcher_headers).status_code == 403
+    assert client.get("/api/research/queues?queue=supervision", headers=admin_headers).status_code == 200
+    assert client.get("/api/research/participants/participant-assigned/modules/human_support", headers=admin_headers).status_code == 200

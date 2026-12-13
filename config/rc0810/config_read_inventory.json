@@ -5,7 +5,7 @@
     {
       "file": "backend/app.py",
       "profile": "application_boot_profile",
-      "source_sha256": "77647275c7f9e4ef54361033b53ce38ca2304448e0c983fcbb3a9e86ed4fca58",
+      "source_sha256": "55a674c8e4a228454815555c23b6b14964adff4e434e5cded9b2d8f35dfe1b8c",
       "reads": [
         {
           "line": 71,
@@ -13,22 +13,22 @@
           "access": "os.environ.get"
         },
         {
-          "line": 280,
+          "line": 281,
           "name": "LOG_LEVEL",
           "access": "os.environ.get"
         },
         {
-          "line": 289,
+          "line": 290,
           "name": "LOG_FILE",
           "access": "os.environ.get"
         },
         {
-          "line": 570,
+          "line": 573,
           "name": "PORT",
           "access": "os.environ.get"
         },
         {
-          "line": 571,
+          "line": 574,
           "name": "FLASK_DEBUG",
           "access": "os.environ.get"
         }
@@ -798,15 +798,15 @@
     {
       "file": "backend/routes/content_map.py",
       "profile": "content_rate_limit_profile",
-      "source_sha256": "5e65f96a3476d29b01f7745cb26af9e860d57d482571407eeacb1b87572894b2",
+      "source_sha256": "419a64bf191fe3801f780bb9252628638424e7551f85a7026a6a97a00d3ec9ba",
       "reads": [
         {
-          "line": 72,
+          "line": 89,
           "name": "WRITING_FEEDBACK_RATE_LIMIT_PER_MINUTE",
           "access": "os.environ.get"
         },
         {
-          "line": 76,
+          "line": 93,
           "name": "WRITING_FEEDBACK_RATE_LIMIT_WINDOW_SECONDS",
           "access": "os.environ.get"
         }
@@ -839,25 +839,25 @@
     {
       "file": "backend/scripts/build_api_contract.py",
       "profile": "cli_profile",
-      "source_sha256": "3214d8dca7387b30479de4c92267ee2dcf3413ab0a92b86c6440e05b33d6d19c",
+      "source_sha256": "35e9e1ed34a2af3163eada0fe65be128a6f4fd01ba4ded4c1aec540d72738f85",
       "reads": [
         {
-          "line": 620,
+          "line": 632,
           "name": "TEMP",
           "access": "os.environ.get"
         },
         {
-          "line": 620,
+          "line": 632,
           "name": "TMP",
           "access": "os.environ.get"
         },
         {
-          "line": 627,
+          "line": 639,
           "name": "<dynamic>",
           "access": "os.environ.get"
         },
         {
-          "line": 645,
+          "line": 657,
           "name": "<dynamic>",
           "access": "os.environ[]"
         }
@@ -985,10 +985,10 @@
     {
       "file": "backend/services/content_catalog_service.py",
       "profile": "content_source_profile",
-      "source_sha256": "25392c33342b5f50a4e3c4d0ddbd3d3fe385f9138d0b6d4c53db0b31b74846b3",
+      "source_sha256": "07df9340f84390b8dfb6c7d44466ba3be82b9b60064f3740a55c12e62853b7fd",
       "reads": [
         {
-          "line": 314,
+          "line": 350,
           "name": "CONTENT_DIR",
           "access": "os.environ.get"
         }
@@ -1056,20 +1056,20 @@
     {
       "file": "backend/services/media_url_service.py",
       "profile": "media_delivery_profile",
-      "source_sha256": "565e46d13cd0c0add7d2c6afe48599c251cb522832aee96de5c0aba71e38c518",
+      "source_sha256": "cb6c4f5ee37727ad2e1d1b711e19b1768b1f7468d7f5325e37778d910341f602",
       "reads": [
         {
-          "line": 75,
+          "line": 76,
           "name": "SAFEHOME_ENV",
           "access": "os.environ.get"
         },
         {
-          "line": 80,
+          "line": 81,
           "name": "SAFEHOME_MEDIA_ROOT",
           "access": "os.environ.get"
         },
         {
-          "line": 86,
+          "line": 87,
           "name": "SAFEHOME_LOCAL_MEDIA_FALLBACK",
           "access": "os.environ.get"
         }

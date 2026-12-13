@@ -172,6 +172,22 @@ def test_participant_can_withdraw_pending_supervision_request(tmp_path, monkeypa
     again = client.post(f"/api/supervision/{req_id}/withdraw", headers=_headers(owner["token"]))
     assert again.status_code == 409
 
+    # Neither an acknowledgement, a reply nor a resolution can revive a withdrawal.
+    for action in ("acknowledge", "reply", "resolve"):
+        denied = client.post(
+            f"/api/supervision/{req_id}/{action}", headers=_headers(reviewer["token"]),
+            json={"reply": "补充反馈"},
+        )
+        assert denied.status_code == 409
+    with app.app_context():
+        from database import get_connection
+
+        with get_connection() as conn:
+            actions = conn.execute(
+                "SELECT action FROM supervision_request_events WHERE request_id = ?", (req_id,)
+            ).fetchall()
+            assert sorted(row["action"] for row in actions) == ["created", "withdrawn"]
+
     # Already acknowledged request cannot be withdrawn -> 409
     second = client.post(
         "/api/supervision",
@@ -190,3 +206,39 @@ def test_participant_can_withdraw_pending_supervision_request(tmp_path, monkeypa
     by_id = {item["id"]: item for item in mine.get_json()["data"]["items"]}
     assert by_id[req_id]["status"] == "closed"
     assert by_id[req_id]["resolution_reason"] == "user_withdrawn"
+
+
+def test_lost_status_update_returns_conflict_without_side_effects(tmp_path, monkeypatch):
+    """Force a zero-row CAS after a valid read, for all four mutation paths."""
+    app = _fresh_app(tmp_path, monkeypatch)
+    client = app.test_client()
+    owner = _register(client, "cas-owner")
+    reviewer = _register(client, "cas-reviewer")
+    _promote(app, reviewer["user"]["id"], "supervisor")
+    created = client.post("/api/supervision", headers=_headers(owner["token"]), json={"message": "想留言。"})
+    assert created.status_code == 201
+    req_id = created.get_json()["data"]["id"]
+    with app.app_context():
+        from database import get_connection
+
+        with get_connection() as conn:
+            conn.execute("""
+                CREATE TRIGGER simulate_lost_transition BEFORE UPDATE OF status ON supervision_requests
+                BEGIN SELECT RAISE(IGNORE); END
+            """)
+            conn.commit()
+        for action in ("withdraw", "acknowledge", "reply", "resolve"):
+            account = owner if action == "withdraw" else reviewer
+            result = client.post(
+                f"/api/supervision/{req_id}/{action}", headers=_headers(account["token"]),
+                json={"reply": "补充反馈"},
+            )
+            assert result.status_code == 409, action
+            assert result.get_json()["error"]["code"] == "invalid_status_transition"
+        with get_connection() as conn:
+            for query, expected in (
+                ("SELECT action FROM supervision_request_events WHERE request_id = ?", "created"),
+                ("SELECT action FROM audit_logs WHERE target_id = ?", "supervision_requested"),
+                ("SELECT status FROM supervision_requests WHERE id = ?", "pending"),
+            ):
+                assert [row[0] for row in conn.execute(query, (req_id,))] == [expected]

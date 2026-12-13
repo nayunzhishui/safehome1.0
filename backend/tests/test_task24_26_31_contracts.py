@@ -71,6 +71,7 @@ def test_research_queue_is_paginated_minimal_and_assignment_scoped(tmp_path, mon
     client = app.test_client()
     assigned_user, _assigned_token = _login(client, "queue-participant-assigned")
     other_user, _other_token = _login(client, "queue-participant-other")
+    supervisor_id, supervisor_token = _login(client, "queue-supervisor")
     researcher_id, researcher_token = _login(client, "queue-researcher")
     participant_id, participant_token = _login(client, "queue-plain-participant")
 
@@ -78,6 +79,7 @@ def test_research_queue_is_paginated_minimal_and_assignment_scoped(tmp_path, mon
         from database import get_connection, now_iso
 
         with get_connection() as conn:
+            conn.execute("UPDATE users SET role = 'supervisor' WHERE id = ?", (supervisor_id,))
             conn.execute("UPDATE users SET role = 'researcher' WHERE id = ?", (researcher_id,))
             conn.execute(
                 """
@@ -95,7 +97,15 @@ def test_research_queue_is_paginated_minimal_and_assignment_scoped(tmp_path, mon
                 """
                 INSERT INTO research_scope_assignments (
                     id, enrollment_id, actor_id, assignment_role, status, assigned_by, created_at, updated_at
-                ) VALUES ('queue-assignment', 'queue-enrollment', ?, 'researcher', 'active', 'admin-test', ?, ?)
+                ) VALUES ('queue-assignment-sup', 'queue-enrollment', ?, 'supervisor', 'active', 'admin-test', ?, ?)
+                """,
+                (supervisor_id, now_iso(), now_iso()),
+            )
+            conn.execute(
+                """
+                INSERT INTO research_scope_assignments (
+                    id, enrollment_id, actor_id, assignment_role, status, assigned_by, created_at, updated_at
+                ) VALUES ('queue-assignment-res', 'queue-enrollment', ?, 'researcher', 'active', 'admin-test', ?, ?)
                 """,
                 (researcher_id, now_iso(), now_iso()),
             )
@@ -112,8 +122,9 @@ def test_research_queue_is_paginated_minimal_and_assignment_scoped(tmp_path, mon
 
     first_page = client.get(
         "/api/research/queues?queue=supervision&page=1&page_size=1",
-        headers=_headers(researcher_token),
+        headers=_headers(supervisor_token),
     )
+    researcher_denied = client.get("/api/research/queues?queue=supervision", headers=_headers(researcher_token))
     participant_denied = client.get("/api/research/queues?queue=supervision", headers=_headers(participant_token))
 
     assert first_page.status_code == 200
@@ -125,8 +136,9 @@ def test_research_queue_is_paginated_minimal_and_assignment_scoped(tmp_path, mon
     assert data["items"][0]["wait_minutes"] >= 0
     body = first_page.get_data(as_text=True)
     assert "PRIVATE" not in body and "message" not in data["items"][0]
+    assert researcher_denied.status_code == 403
     assert participant_denied.status_code == 403
-    assert participant_id != researcher_id
+    assert participant_id != supervisor_id
 
 
 def test_research_queue_validates_enum_and_pagination_contract(tmp_path, monkeypatch):

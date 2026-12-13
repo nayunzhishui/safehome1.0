@@ -21206,15 +21206,12 @@ export const GENERATED_API_ENDPOINTS = [
     "handler": "supervision.create_supervision_request",
     "module": "routes.supervision",
     "access": {
-      "mode": "owner_or_authorized",
+      "mode": "role",
       "roles": [
         "parent",
-        "student",
-        "researcher",
-        "supervisor",
-        "admin"
+        "student"
       ],
-      "legacy_admin_token": true,
+      "legacy_admin_token": false,
       "showcase_read_bypass": false
     },
     "object_scope": "self_only_or_dedicated_domain_command",
@@ -21229,7 +21226,6 @@ export const GENERATED_API_ENDPOINTS = [
         "message",
         "nickname",
         "risk_hint",
-        "risk_level",
         "source_id",
         "source_title",
         "source_type"
@@ -21631,7 +21627,7 @@ export const GENERATED_API_ENDPOINTS = [
     "response": {
       "envelope": "standard",
       "request_id": true,
-      "data_contract": "routes.supervision.withdraw_own_supervision_request.data"
+      "data_contract": "routes.supervision.withdraw_my_supervision_request.data"
     },
     "error_envelope": {
       "ok": false,
@@ -21694,7 +21690,7 @@ export const GENERATED_API_ENDPOINTS = [
     "response": {
       "envelope": "standard",
       "request_id": true,
-      "data_contract": "routes.supervision.list_own_supervision_requests.data"
+      "data_contract": "routes.supervision.list_my_supervision_requests.data"
     },
     "error_envelope": {
       "ok": false,

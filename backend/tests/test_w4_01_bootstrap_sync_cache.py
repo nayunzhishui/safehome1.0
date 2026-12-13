@@ -71,9 +71,15 @@ def test_phrase_source_zero_drift_and_triage_redline():
     content = json.loads((ROOT / "content/phrase_library.json").read_text(encoding="utf-8"))
     assert [len(content[key]) for key in ("phrases", "swaps", "parent_voices")] == [250, 80, 60]
     assert all(item["reply_when_resisted"] for item in content["swaps"][48:])
+    assert [p["id"] for p in content["phrases"] if p.get("review_status") == "production_approved"] == [
+        f"P-{n:03d}" for n in range(187, 251)
+    ]
+    assert [s["id"] for s in content["swaps"] if s.get("review_status") == "production_approved"] == [
+        f"G-{n:02d}" for n in range(49, 81)
+    ]
     triage = json.loads((ROOT / "content/scene_cluster_triage_routing.json").read_text(encoding="utf-8"))
-    assert triage["enabled_for_production"] is False
-    assert triage["review_status"] == "pending_clinical_review"
+    assert triage["enabled_for_production"] is True
+    assert triage["review_status"] == "production_approved"
     assert triage["safety_redline_interceptor"]["emergency_routes"] == ["/pages/emergency-guide/index", "/pages/emergency-resources/index"]
     assert [item["cluster_id"] for item in triage["scene_clusters"]] == [f"CL-{index:02d}" for index in range(1, 8)]
 
@@ -357,3 +363,23 @@ def test_workshop_rejects_cross_user_writes_and_authenticated_card_preview_is_pr
     denied = client.get("/api/cards?include_unapproved=true", headers=owner[1])
     assert denied.status_code == 403
     assert denied.headers["Cache-Control"] == "no-store"
+
+
+def test_production_bootstrap_does_not_republish_pending_triage(app, monkeypatch):
+    app.config.update(APP_ENV="production")
+    monkeypatch.delenv("SAFEHOME_ALLOW_CLINICAL_PREVIEW", raising=False)
+    client = app.test_client()
+    triage = client.get("/api/home/bootstrap").get_json()["data"]["triage_clusters"]
+    assert triage == client.get("/api/content-map/triage-clusters").get_json()["data"]
+    assert len(triage["scene_clusters"]) == 7 and len(triage["expanded_scenes"]) == 16
+    assert triage["safety_redline_interceptor"]["bypass_paywall_on_high_risk"] is True
+
+    # 合成待审或关闭路由在生产环境仍不得发布，仅保留紧急求助兜底。
+    content_map_routes = importlib.import_module("routes.content_map")
+    source = content_map_routes.load_required_content("scene_cluster_triage_routing.json")
+    pending_payload = {**source, "review_status": "pending_clinical_review", "enabled_for_production": False}
+    monkeypatch.setattr(content_map_routes, "load_required_content", lambda _: pending_payload)
+    blocked = client.get("/api/home/bootstrap").get_json()["data"]["triage_clusters"]
+    assert blocked == client.get("/api/content-map/triage-clusters").get_json()["data"]
+    assert blocked["scene_clusters"] == blocked["expanded_scenes"] == []
+    assert blocked["safety_redline_interceptor"]["bypass_paywall_on_high_risk"] is True

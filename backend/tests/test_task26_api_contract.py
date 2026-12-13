@@ -64,6 +64,11 @@ def test_parent_2c_contract_excludes_internal_endpoints():
     assert parent_contract["audience"] == "parent-2c"
     assert 0 < len(parent_contract["endpoints"]) < len(contract["endpoints"])
     assert not list((PROJECT_ROOT / "apps" / "miniprogram").rglob("api-contract.generated.js"))
+    allowed_parent_supervision = {
+        ("POST", "/api/supervision"),
+        ("GET", "/api/supervision/mine"),
+        ("POST", "/api/supervision/<request_id>/withdraw"),
+    }
     internal_paths = re.compile(
         r"/api/(?:admin|research|ai-qa|therapeutic-assessment|offline-benchmarks|"
         r"operations-governance|security(?:-controls)?|reliability|ux-governance|"
@@ -74,8 +79,21 @@ def test_parent_2c_contract_excludes_internal_endpoints():
     for endpoint in parent_contract["endpoints"]:
         assert endpoint in contract["endpoints"]
         assert endpoint["access"]["mode"] == "public" or "parent" in endpoint["access"]["roles"]
-        assert not internal_paths.search(endpoint["path"]), endpoint["path"]
+        if endpoint["path"].startswith("/api/supervision"):
+            assert (endpoint["method"], endpoint["path"]) in allowed_parent_supervision, endpoint
+        else:
+            assert not internal_paths.search(endpoint["path"]), endpoint["path"]
     operations = {(endpoint["method"], endpoint["path"]) for endpoint in parent_contract["endpoints"]}
+    assert allowed_parent_supervision <= operations
+    for forbidden_supervision in (
+        ("GET", "/api/supervision"),
+        ("GET", "/api/supervision/<request_id>"),
+        ("GET", "/api/supervision/<request_id>/reviewer"),
+        ("POST", "/api/supervision/<request_id>/acknowledge"),
+        ("POST", "/api/supervision/<request_id>/reply"),
+        ("POST", "/api/supervision/<request_id>/resolve"),
+    ):
+        assert forbidden_supervision not in operations, forbidden_supervision
     assert {
         ("GET", "/healthz"), ("GET", "/readyz"), ("POST", "/api/goals"),
         ("POST", "/api/diaries"), ("POST", "/api/feedback/generate"),

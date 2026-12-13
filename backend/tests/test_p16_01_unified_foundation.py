@@ -576,7 +576,7 @@ def test_triage_clusters_3layer_stage_adaptive_16_expanded_scenes_and_platform_n
 
     cards_data = json.loads((PROJECT_ROOT / "content" / "training_cards.json").read_text(encoding="utf-8"))
     cards_by_id = {c["id"]: c for c in cards_data["cards"] if c.get("id")}
-    assert sum(1 for c in cards_data["cards"] if c.get("review_status") == "production_approved") == 76
+    assert sum(1 for c in cards_data["cards"] if c.get("review_status") == "production_approved") == 86
 
     # 1. API endpoint contract
     resp = client.get("/api/content-map/triage-clusters")
@@ -633,3 +633,26 @@ def test_triage_clusters_3layer_stage_adaptive_16_expanded_scenes_and_platform_n
     assert "在小程序里" not in guide_json
     assert "在自己的账号里" in guide_json
     assert "在小程序里" not in (BACKEND_ROOT / "services" / "supportive_review_service.py").read_text(encoding="utf-8")
+
+
+def test_production_triage_hides_disabled_routes_but_keeps_emergency_fallback(tmp_path, monkeypatch):
+    app = _fresh_app(tmp_path / "triage_gate", monkeypatch)
+    app.config.update(APP_ENV="production")
+    monkeypatch.delenv("SAFEHOME_ALLOW_CLINICAL_PREVIEW", raising=False)
+    routes = importlib.import_module("routes.content_map")
+    source = routes.load_required_content("scene_cluster_triage_routing.json")
+    payload = dict(source)
+    monkeypatch.setattr(routes, "load_required_content", lambda _: payload)
+    client = app.test_client()
+
+    def read():
+        return client.get("/api/content-map/triage-clusters").get_json()["data"]
+
+    for status, enabled in (("pending_clinical_review", True), ("production_approved", False)):
+        payload.update(review_status=status, enabled_for_production=enabled)
+        data = read()
+        assert data["enabled_for_production"] is False
+        assert data["scene_clusters"] == data["expanded_scenes"] == data["temperature_bands"] == []
+        assert data["safety_redline_interceptor"] == source["safety_redline_interceptor"]
+    payload.update(review_status="production_approved", enabled_for_production=True)
+    assert len(read()["scene_clusters"]) == 7

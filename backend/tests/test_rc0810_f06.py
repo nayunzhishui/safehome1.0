@@ -715,11 +715,8 @@ def test_research_export_requires_admin_capability(tmp_path, monkeypatch):
     assert assessments.get_json()["data"]["count"] == 0
 
 
-def test_production_showcase_header_is_temporary_owner_exception(tmp_path, monkeypatch):
-    """2026-10-13 负责人批准展示模式在生产生效，直到招募真实参与者或正式发布前移除。
-
-    因此生产里普通研究者仍只能看分配范围，带展示模式头时才允许全量查看；这不是正式权限验收。
-    """
+def test_production_showcase_header_preserves_formal_scope(tmp_path, monkeypatch):
+    """Production no longer permits the temporary showcase exception."""
     app = _fresh_app(tmp_path, monkeypatch)
     researcher_headers = _seed_actor(app, "researcher-showcase-f06", "researcher")
     participant_headers = _seed_actor(app, "participant-showcase-f06", "parent")
@@ -741,7 +738,13 @@ def test_production_showcase_header_is_temporary_owner_exception(tmp_path, monke
     )
 
     assert response.status_code == 200
-    assert response.get_json()["data"]["total"] == 1
+    assert app.config["APP_ENV"] == "production"
+    assert response.get_json()["data"]["total"] == 0
+    denied = client.get(
+        "/api/research/participants",
+        headers={**participant_headers, "X-SafeHome-Researcher-Workspace": "1"},
+    )
+    assert denied.status_code == 403
 
 
 def test_assignment_transfer_revokes_old_scope_and_grants_new_scope_atomically(tmp_path, monkeypatch):
@@ -832,7 +835,7 @@ def test_authorization_inventory_verifier_and_expiry_migration_are_recoverable(
             ).fetchone()
             assert row["expires_at"] is None
     verified = subprocess.run(
-        [sys.executable, str(ROOT / "scripts" / "verify_rc0810_f06_authorization.py")],
+        [sys.executable, "-B", str(ROOT / "scripts" / "verify_rc0810_f06_authorization.py")],
         cwd=ROOT,
         check=False,
         capture_output=True,
