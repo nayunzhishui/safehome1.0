@@ -1,5 +1,6 @@
 const { captureAuthSession, isCurrentAuthSession } = require("../../utils/authGuard");
 const { createSafeHomeApi } = require("../../services/api");
+const { formatLocalDateParts } = require("../../utils/chart");
 const { buildDimensionVisualization } = require("../../utils/assessment-dimension-visualization");
 const { buildEmotionInsightsView } = require("../../utils/emotion-insights-view");
 const { fetchScaleExplainer } = require("../../utils/companionGuides");
@@ -27,8 +28,10 @@ const estW = (t, sz) => String(t || "").split("").reduce((s, ch) => s + (ch.char
 const parseJson = (v, fb) => { if (!v) return fb; if (typeof v === "object") return v; try { return JSON.parse(v); } catch (e) { return fb; } };
 const fmtNum = (v) => { const n = Number(v); return !Number.isFinite(n) ? (v == null ? "" : String(v)) : (Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10)); };
 const methodText = (m) => (String(m || "sum") === "sum" ? "合计" : String(m || "").includes("mean") ? "均值" : "得分");
-const shortMD = (v) => { const m = String(v || "").match(/^\d{4}-(\d{2})-(\d{2})/); return m ? `${Number(m[1])}/${Number(m[2])}` : ""; };
+const shortMD = (v) => formatLocalDateParts(v).mdText;
 const fmtDelta = (v) => { const n = Number(v); if (!Number.isFinite(n)) return ""; if (Math.abs(n) < 0.05) return "持平"; const r = Math.round(n * 10) / 10; return r > 0 ? `+${r}` : `${r}`; };
+const CODE_RE = /\b(?:K-\d{2,3}|CL-0[1-7]|LF-[A-E]|L[0-3])\b[：:\s-]*/g;
+const cleanCopy = (raw) => String(raw || "").replace(CODE_RE, "").replace(/\s{2,}/g, " ").trim();
 
 function buildProfileSummary(result) {
   if (!result || result.category !== "学生画像") return null;
@@ -76,9 +79,9 @@ const decorateViz = (v) => (v ? { ...v, dimensions: (v.dimensions || []).map(dec
 
 function buildResultMeta(result, ws) {
   if (!result) return "";
-  const m = String(result.created_at || "").match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2}))?/);
+  const p = formatLocalDateParts(result.created_at);
   const parts = [];
-  if (m) parts.push(`${Number(m[2])}月${Number(m[3])}日${m[4] ? ` ${m[4]}:${m[5]}` : ""}`);
+  if (p.ym) parts.push(`${p.monthText}${Number(p.dayNum)}日${p.timeText ? ` ${p.timeText}` : ""}`);
   const ans = parseJson(result.answers_json, null);
   const qn = (ws && Array.isArray(ws.questions) && ws.questions.length) || (Array.isArray(result.answers) && result.answers.length) || (Array.isArray(ans) && ans.length) || 0;
   if (qn) parts.push(`${qn} 题`);
@@ -87,12 +90,12 @@ function buildResultMeta(result, ws) {
 
 function buildCoreObs({ profilePosition, profileSummary, scaleVisualization, resultSummaryText }) {
   if (profilePosition && profilePosition.profileName) {
-    return profilePosition.explanation ? `本次更贴近「${profilePosition.profileName}」：${String(profilePosition.explanation).slice(0, 68)}` : `本次作答更贴近「${profilePosition.profileName}」参考位置，可结合下方维度继续观察。`;
+    return cleanCopy(profilePosition.explanation ? `本次更贴近「${profilePosition.profileName}」：${String(profilePosition.explanation).slice(0, 68)}` : `本次作答更贴近「${profilePosition.profileName}」参考位置，可结合下方维度继续观察。`);
   }
   if (profileSummary && profileSummary.profileName) {
-    return profileSummary.supportiveExplanation ? String(profileSummary.supportiveExplanation).slice(0, 72) : `当前阶段性线索偏向「${profileSummary.profileName}」，可先选一件轻量练习试一试。`;
+    return cleanCopy(profileSummary.supportiveExplanation ? String(profileSummary.supportiveExplanation).slice(0, 72) : `当前阶段性线索偏向「${profileSummary.profileName}」，可先选一件轻量练习试一试。`);
   }
-  if (resultSummaryText) return String(resultSummaryText).slice(0, 80);
+  if (resultSummaryText) return cleanCopy(String(resultSummaryText)).slice(0, 80);
   const dims = (scaleVisualization && scaleVisualization.dimensions) || [];
   if (dims.length) {
     const hi = dims.filter((d) => d.hasComparableRange && d.positionPercent >= 67).map((d) => d.label);
@@ -109,25 +112,33 @@ function buildHistoryCompare(hp, currentId) {
   if (!hp || !Array.isArray(hp.points) || hp.points.length < 2) return null;
   const pts = hp.points;
   const useTot = pts.every((p) => typeof p.total_score === "number" && Number.isFinite(p.total_score));
-  const series = pts.map((p) => {
+  const series = pts.map((p, i) => {
     let val = useTot ? Number(p.total_score) : null;
     if (val === null && Array.isArray(p.dimensions) && p.dimensions.length) {
       const nums = p.dimensions.map((d) => Number(d.score)).filter(Number.isFinite);
       if (nums.length) val = Math.round((nums.reduce((a, b) => a + b, 0) / nums.length) * 10) / 10;
     }
-    return { id: p.id, dateLabel: shortMD(p.created_at), value: val, isCurrent: p.id === currentId };
+    return {
+      id: p.id, dateLabel: shortMD(p.created_at), value: val, isCurrent: p.id === currentId,
+      comparableToPrevious: i === 0 ? false : p.comparable_to_previous !== false,
+    };
   }).filter((p) => p.value !== null);
   const latest = pts[pts.length - 1], ld = hp.latest_delta || null;
+  const hasLatestDelta = Boolean(ld && (typeof ld.total_delta === "number" || (ld.dimension_deltas && Object.keys(ld.dimension_deltas).length)));
+  const latestIncompatible = !hasLatestDelta && (hp.latest_delta === null || (latest && latest.comparable_to_previous === false) || hp.comparable_pairs === 0);
   let deltaBadge = "";
-  if (hp.comparable_pairs === 0) deltaBadge = "跨版本并列参考";
+  if (latestIncompatible) deltaBadge = "跨版本并列参考";
   else if (ld && typeof ld.total_delta === "number") deltaBadge = `较上次 ${fmtDelta(ld.total_delta)}`;
   else if (ld && ld.dimension_deltas && Object.keys(ld.dimension_deltas).length) deltaBadge = `共 ${Object.keys(ld.dimension_deltas).length} 项维度可对照`;
+  const latestIncomparableNote = latestIncompatible ? "最近两次作答口径或版本不同，仅并列展示，不直接计算较上次变化。" : "";
   const dd = (ld && ld.dimension_deltas) || {};
+  const count = hp.count || pts.length;
   const dimensionDeltas = ((latest && latest.dimensions) || []).slice(0, 6).map((d) => {
     const k = String(d.key || d.label || "");
-    return { key: k, label: d.label || k, scoreText: fmtNum(d.score), deltaText: dd[k] !== undefined ? fmtDelta(dd[k]) : "首次记录" };
+    const deltaText = dd[k] !== undefined ? fmtDelta(dd[k]) : (!hasLatestDelta ? "跨版本不直接比较" : (count >= 2 ? "暂无对照" : "首次记录"));
+    return { key: k, label: d.label || k, scoreText: fmtNum(d.score), deltaText };
   });
-  return { count: hp.count || pts.length, comparablePairs: hp.comparable_pairs || 0, deltaBadge, series, hasSeries: series.length >= 2, dimensionDeltas };
+  return { count, comparablePairs: hp.comparable_pairs || 0, hasLatestDelta, latestIncomparableNote, deltaBadge, series, hasSeries: series.length >= 2, dimensionDeltas };
 }
 
 function buildSourceNotice(ws, ps) {
@@ -217,24 +228,46 @@ function buildProfilePositionSummary(pl) {
   };
 }
 
-function buildTrainingRec(ws, ps, cardsPl, result) {
-  if (ps && !ps.allowAutoFeedback) return null;
+function isRecommendationBlocked(result, ps) {
+  if (ps && !ps.allowAutoFeedback) return true;
+  const sc = parseJson(result && result.scores_json, {});
+  const risk = (result && (result.risk || result.risk_assessment)) || (sc && sc.risk);
+  if (risk && (risk.risk_level === "high" || risk.risk_tier === "high" || risk.allow_recommended_training_cards === false)) return true;
+  if (result && (result.risk_level === "high" || result.recommendation_blocked === true || result.allow_training_recommendation === false)) return true;
   const snap = (result && (result.content_snapshot || parseJson(result.content_snapshot_json, {}))) || {};
-  const matched = Array.isArray(snap.recommendation && snap.recommendation.rules) ? snap.recommendation.rules : [];
-  const wsRules = (ws && Array.isArray(ws.training_recommendation_rules)) ? ws.training_recommendation_rules : [];
-  const rules = matched.length ? matched : wsRules.filter((r) => !(r.trigger_condition || {}).dimension);
+  const rec = snap && snap.recommendation && typeof snap.recommendation === "object" ? snap.recommendation : null;
+  if (rec && (rec.allowed === false || rec.blocked === true || rec.suppressed === true)) return true;
+  if (rec && Array.isArray(rec.rules) && rec.rules.length === 0) return true;
+  if (result && Array.isArray(result.training_recommendation_rules) && result.training_recommendation_rules.length === 0 && (result.allow_training_recommendation === false || result.snapshot_projection_notice || rec)) return true;
+  return false;
+}
+
+function buildTrainingRec(ws, ps, cardsPl, result) {
+  if (isRecommendationBlocked(result, ps)) return null;
+  const snap = (result && (result.content_snapshot || parseJson(result.content_snapshot_json, {}))) || {};
+  const rec = snap && snap.recommendation && typeof snap.recommendation === "object" ? snap.recommendation : null;
+  let rules;
+  if (rec && Array.isArray(rec.rules)) rules = rec.rules;
+  else if (result && Array.isArray(result.training_recommendation_rules)) rules = result.training_recommendation_rules;
+  else {
+    const wsRules = (ws && Array.isArray(ws.training_recommendation_rules)) ? ws.training_recommendation_rules : [];
+    rules = wsRules.filter((r) => !(r.trigger_condition || {}).dimension);
+  }
   const rule = rules.find((r) => { const c = r.trigger_condition || {}; return !(c.profile_code && ps && ps.profileCode) || c.profile_code === ps.profileCode; });
   if (!rule) return null;
   const cmap = {}, rmap = {};
   ((cardsPl && cardsPl.items) || []).forEach((c) => { cmap[c.id] = c; });
   (rule.card_roles || []).forEach((it) => { if (it && it.card_id) rmap[it.card_id] = it.role || ""; });
-  const recommendedCards = (rule.recommended_card_ids || []).slice(0, 3).map((id, i) => ({
-    id, title: cmap[id] ? cmap[id].title : `练习卡 ${i + 1}`, purpose: cmap[id] ? cmap[id].purpose : "", role: rmap[id] || "推荐练习",
-  }));
+  const recommendedCards = (rule.recommended_card_ids || []).slice(0, 3).map((id, i) => {
+    const c = cmap[id] || {};
+    const title = cleanCopy(c.user_facing_title || c.title) || `练习卡 ${i + 1}`;
+    return { id, title, purpose: cleanCopy(c.purpose || ""), role: cleanCopy(rmap[id] || "推荐练习") };
+  });
   if (!recommendedCards.length) return null;
   return {
-    reason: rule.reason || "", todaySuggestion: rule.today_suggestion || "", longTermSuggestion: rule.long_term_suggestion || "",
-    boundaryNotice: rule.boundary_notice || "", recommendedCards, cardIds: recommendedCards.map((c) => c.id),
+    reason: cleanCopy(rule.reason || ""), todaySuggestion: cleanCopy(rule.today_suggestion || ""),
+    longTermSuggestion: cleanCopy(rule.long_term_suggestion || ""), boundaryNotice: cleanCopy(rule.boundary_notice || ""),
+    recommendedCards, cardIds: recommendedCards.map((c) => c.id),
   };
 }
 
@@ -261,7 +294,7 @@ Page({
     this._hidden = false;
     this.setData({ uiThemeClass: getUiThemeClass() });
     if (this._readSession && !isCurrentAuthSession(this._readSession)) {
-      this.setData({ result: null, worksheet: null, profileSummary: null, profilePosition: null, exploratoryAnalysis: null, scaleDimensions: [], scaleVisualization: null, historyCompare: null, expandedDimMap: {}, coreObservation: "", unifiedBoundaryText: "", trainingRecommendation: null, riskSummary: null, highRisk: false, nextSteps: [], sourceNotice: null, totalScoreText: "", recommendedCardsText: "", guideStrip: null, specialtyBridge: null });
+      this.setData({ result: null, worksheet: null, profileSummary: null, profilePosition: null, exploratoryAnalysis: null, scaleDimensions: [], scaleVisualization: null, historyCompare: null, expandedDimMap: {}, coreObservation: "", unifiedBoundaryText: "", trainingRecommendation: null, recommendationBlocked: false, riskSummary: null, highRisk: false, nextSteps: [], sourceNotice: null, totalScoreText: "", recommendedCardsText: "", guideStrip: null, specialtyBridge: null });
       this.loadResult();
     } else if (this.data.loading && this._readSession) this.loadResult();
   },
@@ -271,7 +304,7 @@ Page({
     uiThemeClass: getUiThemeClass(),
     resultId: "", worksheetId: "", effectiveWorksheetId: "", result: null, worksheet: null, loading: true, errorMessage: "",
     resultMetaText: "", coreObservation: "", unifiedBoundaryText: "", totalScoreText: "", recommendedCardsText: "",
-    profileSummary: null, sourceNotice: null, trainingRecommendation: null, scaleDimensions: [], scaleVisualization: null,
+    profileSummary: null, sourceNotice: null, trainingRecommendation: null, recommendationBlocked: false, scaleDimensions: [], scaleVisualization: null,
     expandedDimMap: {}, historyCompare: null, riskSummary: null, highRisk: false, nextSteps: [], profilePosition: null, exploratoryAnalysis: null, guideStrip: null, specialtyBridge: null,
   },
   onLoad(options = {}) {
@@ -326,10 +359,11 @@ Page({
       const highRisk = Boolean((riskSummary && riskSummary.riskLevel === "high") || (profileSummary && profileSummary.riskLevel === "high"));
       if (highRisk) safetyState.applyRiskAssessment((result && result.risk_assessment) || { risk_tier: "high" });
       else if (result && result.risk_assessment) safetyState.applyRiskAssessment(result.risk_assessment);
+      const recommendationBlocked = Boolean(highRisk || isRecommendationBlocked(result, profileSummary));
       const trainingRecommendation = highRisk ? null : buildTrainingRec(worksheet, profileSummary, cards, result);
-      if (highRisk || (profileSummary && !profileSummary.allowAutoFeedback)) { delStore(REC_KEY); delStore(PLAN_KEY); }
+      if (highRisk || recommendationBlocked || (profileSummary && !profileSummary.allowAutoFeedback)) { delStore(REC_KEY); delStore(PLAN_KEY); }
       else cacheRec(trainingRecommendation);
-      const resultSummaryText = !profileSummary && result && result.result_summary ? String(result.result_summary) : "";
+      const resultSummaryText = !profileSummary && result && result.result_summary ? cleanCopy(String(result.result_summary)) : "";
       const historyCompare = highRisk ? null : buildHistoryCompare(histPl || (result && result.history), result && result.id);
       const bridgeRiskLevel = highRisk
         ? "high"
@@ -355,9 +389,9 @@ Page({
         coreObservation: highRisk ? "" : buildCoreObs({ profilePosition, profileSummary, scaleVisualization, resultSummaryText }),
         unifiedBoundaryText: buildUnifiedBoundary(sourceNotice), loading: false,
         totalScoreText: result && result.total_score != null ? `${result.total_score}` : "本工作表不自动计分",
-        recommendedCardsText: profileSummary ? profileSummary.recommendedCardsText : (worksheet && worksheet.recommended_card_ids && worksheet.recommended_card_ids.length ? "已为你准备练习建议" : "暂无固定推荐"),
+        recommendedCardsText: profileSummary ? profileSummary.recommendedCardsText : (trainingRecommendation ? "已为你准备练习建议" : "暂无固定推荐"),
         profileSummary, scaleDimensions, scaleVisualization, expandedDimMap: {}, historyCompare, resultSummaryText,
-        sourceNotice, trainingRecommendation, riskSummary, highRisk, nextSteps: [], profilePosition,
+        sourceNotice, trainingRecommendation, recommendationBlocked, riskSummary, highRisk, nextSteps: [], profilePosition,
         exploratoryAnalysis: buildEmotionInsightsView(expPl), guideStrip, specialtyBridge,
       }, () => { this.drawProfilePositionCharts(); this.drawScaleDimensionChart(); this.drawHistoryTrendChart(); });
     } catch (e) {
@@ -405,12 +439,23 @@ Page({
         ctx.fillStyle = C.muted; ctx.fillText(fmtNum(tk), pL - 6, y);
       });
       const cs = s.map((pt, i) => ({ x: pL + (pW * i) / Math.max(1, s.length - 1), y: yFor(pt.value), pt }));
+      const segments = [];
+      let seg = [];
+      cs.forEach((c, i) => {
+        if (i === 0) { seg = [c]; return; }
+        if (c.pt.comparableToPrevious !== false) seg.push(c);
+        else { segments.push(seg); seg = [c]; }
+      });
+      if (seg.length) segments.push(seg);
       const g = ctx.createLinearGradient(0, pT, 0, pT + pH);
       g.addColorStop(0, "rgba(35,102,110,0.18)"); g.addColorStop(1, "rgba(35,102,110,0.01)");
-      ctx.beginPath(); ctx.moveTo(cs[0].x, cs[0].y); cs.slice(1).forEach((c) => ctx.lineTo(c.x, c.y));
-      ctx.lineTo(cs[cs.length - 1].x, pT + pH); ctx.lineTo(cs[0].x, pT + pH); ctx.closePath(); ctx.fillStyle = g; ctx.fill();
-      ctx.beginPath(); ctx.moveTo(cs[0].x, cs[0].y); cs.slice(1).forEach((c) => ctx.lineTo(c.x, c.y));
-      ctx.strokeStyle = C.primary; ctx.lineWidth = 2.2; ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.stroke();
+      segments.forEach((items) => {
+        if (items.length < 2) return;
+        ctx.beginPath(); ctx.moveTo(items[0].x, items[0].y); items.slice(1).forEach((c) => ctx.lineTo(c.x, c.y));
+        ctx.lineTo(items[items.length - 1].x, pT + pH); ctx.lineTo(items[0].x, pT + pH); ctx.closePath(); ctx.fillStyle = g; ctx.fill();
+        ctx.beginPath(); ctx.moveTo(items[0].x, items[0].y); items.slice(1).forEach((c) => ctx.lineTo(c.x, c.y));
+        ctx.strokeStyle = C.primary; ctx.lineWidth = 2.2; ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.stroke();
+      });
       const step = cs.length <= 4 ? 1 : Math.ceil(cs.length / 4);
       cs.forEach((c, i) => {
         if (c.pt.isCurrent) { ctx.beginPath(); ctx.arc(c.x, c.y, 8, 0, Math.PI * 2); ctx.fillStyle = "rgba(35,102,110,0.18)"; ctx.fill(); }
@@ -483,14 +528,14 @@ Page({
   },
   retestWorksheet() { const wid = this.data.effectiveWorksheetId || this.data.worksheetId; if (wid) nav(`/pages/assessment-detail/index?id=${encodeURIComponent(wid)}`); },
   openRecommendedCardItem(e) {
-    const ps = this.data.profileSummary;
-    if ((this.data.riskSummary && this.data.riskSummary.riskLevel === "high") || (ps && !ps.canOpenRecommendedCards)) return wx.showToast({ title: "当前没有普通训练卡推荐，请先查看现实支持提示。", icon: "none" });
+    const ps = this.data.profileSummary, tr = this.data.trainingRecommendation;
+    if ((this.data.riskSummary && this.data.riskSummary.riskLevel === "high") || (ps && !ps.canOpenRecommendedCards) || (!tr && this.data.recommendationBlocked)) return wx.showToast({ title: "当前没有普通训练卡推荐，请先查看现实支持提示。", icon: "none" });
     const cid = String((e.currentTarget.dataset && e.currentTarget.dataset.cardId) || "");
     return cid ? nav(`/pages/task-detail/index?card_id=${encodeURIComponent(cid)}`) : this.openRecommendedCards();
   },
   openRecommendedCards() {
     const ps = this.data.profileSummary, tr = this.data.trainingRecommendation;
-    if ((this.data.riskSummary && this.data.riskSummary.riskLevel === "high") || (ps && !ps.canOpenRecommendedCards)) return wx.showToast({ title: "当前没有普通训练卡推荐，请先查看现实支持提示。", icon: "none" });
+    if ((this.data.riskSummary && this.data.riskSummary.riskLevel === "high") || (ps && !ps.canOpenRecommendedCards) || (!tr && this.data.recommendationBlocked)) return wx.showToast({ title: "当前没有普通训练卡推荐，请先查看现实支持提示。", icon: "none" });
     if (tr && tr.cardIds && tr.cardIds.length) return nav(`/pages/task-detail/index?card_ids=${encodeURIComponent(tr.cardIds.join(","))}&source=assessment`);
     if (ps && ps.recommendedCardIds && ps.recommendedCardIds.length) return nav(`/pages/task-detail/index?card_ids=${encodeURIComponent(ps.recommendedCardIds.join(","))}&source=assessment`);
     const target = (this.data.result && this.data.result.target_url) || (this.data.profilePosition && this.data.profilePosition.target_url) || "";

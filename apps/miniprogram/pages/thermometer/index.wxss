@@ -17,8 +17,14 @@ page { background-color: var(--p3-journal-paper); }
 .thermo-quick-emotions { display: flex; flex-direction: column; gap: 14rpx; }
 .thermo-quick-emotions__label { color: var(--p3-journal-ink-soft); font-size: 26rpx; line-height: 40rpx; }
 .thermo-chips { display: flex; flex-wrap: wrap; gap: 14rpx; }
-.thermo-chip { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: auto; min-height: 88rpx; margin: 0; padding: 0 28rpx; border-radius: var(--p3-radius-capsule); background: var(--p3-journal-paper); border: none; color: var(--p3-ink); font-size: 28rpx; line-height: 40rpx; }
+.thermo-scene-scroll { width: 100%; white-space: nowrap; }
+.thermo-scene-row { display: inline-flex; align-items: center; gap: 12rpx; }
+.thermo-chip { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: auto; min-height: 88rpx; margin: 0; padding: 0 28rpx; border-radius: var(--p3-radius-capsule); background: var(--p3-journal-paper); border: none; color: var(--p3-ink); font-size: 28rpx; line-height: 40rpx; white-space: nowrap; }
 .thermo-chip--active { background: var(--p3-choice-active-bg); box-shadow: inset 0 0 0 2rpx var(--p3-choice-active-border); color: var(--p3-primary); font-weight: 500; }
+.thermo-high-tip { display: flex; flex-direction: column; gap: 12rpx; padding: 20rpx 24rpx; border-radius: 20rpx; background: var(--p3-journal-warm-card); border: none; }
+.thermo-high-tip__body { color: var(--p3-journal-warm-ink); font-size: 26rpx; line-height: 42rpx; }
+.thermo-high-tip__links { display: flex; flex-wrap: wrap; gap: 12rpx; }
+.thermo-high-tip__link { display: inline-flex; align-items: center; justify-content: center; width: auto; min-height: 88rpx; margin: 0; padding: 0 24rpx; border-radius: var(--p3-radius-capsule); background: var(--p3-journal-sheet); border: none; color: var(--p3-primary); font-size: 26rpx; line-height: 38rpx; font-weight: 500; }
 .thermo-details { border-top: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-dash); padding-top: 8rpx; }
 .thermo-details__toggle { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; width: 100%; min-height: 88rpx; padding: 12rpx 0; text-align: left; }
 .thermo-details__title { flex: 1 0 0; min-width: 0; color: var(--p3-journal-ink-soft); font-size: 26rpx; line-height: 40rpx; }
@@ -62,7 +68,8 @@ page { background-color: var(--p3-journal-paper); }
 .thermo-record--divided { border-bottom: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-dash); }
 .thermo-record__badge { display: flex; align-items: center; justify-content: center; width: 72rpx; height: 72rpx; flex: 0 0 auto; border-radius: 50%; color: var(--p3-ink); font-size: 32rpx; line-height: 48rpx; font-weight: 500; font-variant-numeric: tabular-nums; }
 .thermo-record__text { flex: 1 0 0; min-width: 0; display: flex; flex-direction: column; gap: 4rpx; overflow-wrap: anywhere; }
-.thermo-record__head { display: flex; align-items: flex-start; gap: var(--p3-tight); }
+.thermo-record__head { display: flex; align-items: center; gap: var(--p3-tight); }
 .thermo-record__time { flex: 1 0 0; color: var(--p3-ink); font-size: 30rpx; line-height: 44rpx; font-weight: 500; font-variant-numeric: tabular-nums; }
 .thermo-record__level, .thermo-record__meta { color: var(--p3-journal-ink-soft); font-size: 26rpx; line-height: 40rpx; font-variant-numeric: tabular-nums; }
+.thermo-record__undo { flex: 0 0 auto; width: auto; min-height: 88rpx; margin: -20rpx 0; padding: 0 18rpx; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--p3-radius-capsule); background: transparent; border: none; color: var(--p3-journal-ink-soft); font-size: 26rpx; line-height: 38rpx; }
 .thermo-record__brief { color: var(--p3-ink); font-size: 28rpx; line-height: 44rpx; }

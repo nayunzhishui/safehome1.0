@@ -1,184 +1,142 @@
 <view class="thermo-page {{uiThemeClass}}" role="main" aria-label="情绪温度计">
-  <view class="thermo-head">
-    <view class="journal-folio-bar">
-      <text class="journal-folio-bar__text">情绪温度观测 | {{date}}</text>
-    </view>
-    <text class="thermo-head__title" role="heading" aria-level="1">情绪温度计</text>
-  </view>
-
-  <view class="journal-slip thermo-now">
-    <view class="thermo-now__head">
-      <view class="thermo-now__label-col">
-        <text class="thermo-now__title">现在的强度</text>
-        <text class="thermo-now__semantic thermo-tone--{{intensityTone}}">{{intensityLevel}} 分 / {{semanticLabel}}</text>
-      </view>
-      <view class="thermo-now__score">
-        <text class="thermo-now__value thermo-tone--{{intensityTone}}">{{intensityLevel}}</text>
-        <text class="thermo-now__range">/ 10</text>
-      </view>
-    </view>
-
-    <p3-thermometer
-      value="{{intensityLevel}}"
-      aria-label="情绪强度，当前 {{intensityLevel}} 分，{{semanticLabel}}，可左右拖动或点刻度调整"
-      bind:pick="onIntensityChange"
-    />
-
-    <thermometer-anchor-note
-      bands="{{anchorBands}}"
-      mine="{{anchorMine}}"
-      value="{{intensityLevel}}"
-      editable="{{true}}"
-      saving="{{savingAnchors}}"
-      bind:save="saveAnchors"
-    />
-
-    <view class="journal-slip__divider" aria-hidden="true"></view>
-
-    <view class="thermo-quick-emotions">
-      <text class="thermo-quick-emotions__label">此刻更像哪种感受</text>
-      <view class="thermo-chips" role="group" aria-label="高频情绪词快选">
-        <button
-          wx:for="{{quickEmotions}}"
-          wx:key="*this"
-          class="thermo-chip {{emotionLabel === item ? 'thermo-chip--active' : ''}}"
-          aria-pressed="{{emotionLabel === item}}"
-          data-word="{{item}}"
-          bindtap="pickQuickEmotion"
-        >{{item}}</button>
-      </view>
-    </view>
-
-    <view class="thermo-details">
-      <button class="thermo-details__toggle" aria-expanded="{{showDetails}}" bindtap="toggleDetails">
-        <text class="thermo-details__title">{{showDetails ? '收起身体唤起与备注' : '补充身体唤起、可控感或一句话备注（可选）'}}</text>
-        <view class="thermo-details__chevron {{showDetails ? 'thermo-details__chevron--open' : ''}}" aria-hidden="true">
-          <p3-icon name="chevron-down" size="20" tone="muted" />
-        </view>
-      </button>
-
-      <view wx:if="{{showDetails}}" class="thermo-details__body">
-        <view class="thermo-micro">
-          <text class="micro-value">愉悦度 {{valenceLevel}} / 10</text>
-          <p3-intensity-slider class="micro-slider" min="1" max="10" value="{{valenceLevel}}" aria-label="调整愉悦度" bind:change="onValenceChange" />
-        </view>
-        <view class="thermo-micro">
-          <text class="micro-value">身体唤起 {{arousalLevel}} / 10</text>
-          <p3-intensity-slider class="micro-slider" min="1" max="10" value="{{arousalLevel}}" aria-label="调整身体唤起" bind:change="onArousalChange" />
-        </view>
-        <view class="thermo-micro">
-          <text class="micro-value">可控感 {{controlLevel}} / 10</text>
-          <p3-intensity-slider class="micro-slider" min="1" max="10" value="{{controlLevel}}" aria-label="调整可控感" bind:change="onControlChange" />
-        </view>
-        <view class="p3-field">
-          <text class="p3-field__label">自定义情绪名称（可选）</text>
-          <input class="p3-field__input" value="{{emotionLabel}}" maxlength="40" placeholder="例如：着急、烦躁、平静" aria-label="情绪名称，可选，最多40字" placeholder-class="p3-field__placeholder" bindinput="onEmotionLabelInput" />
-          <text class="p3-field__hint">{{emotionLabel.length || 0}} / 40</text>
-        </view>
-        <view class="p3-field">
-          <text class="p3-field__label">简短备注（可选）</text>
-          <textarea class="p3-field__input p3-field__input--multi" value="{{briefText}}" maxlength="200" placeholder="用一句话写下刚才发生了什么。" aria-label="简短备注，可选，最多200字" placeholder-class="p3-field__placeholder" bindinput="onBriefInput" />
-          <text class="p3-field__hint">{{briefText.length || 0}} / 200</text>
-        </view>
-      </view>
-    </view>
-
-    <view class="thermo-save">
-      <text wx:if="{{saveError}}" class="p3-form-message p3-form-message--error" role="alert">{{saveError}}</text>
-      <button class="p3-btn p3-btn--primary" loading="{{saving}}" disabled="{{saving}}" bindtap="saveRecord">{{saving ? '正在记录…' : '记录此刻'}}</button>
-    </view>
-  </view>
-
-  <view wx:if="{{receipt}}" class="p3-notice thermo-receipt" aria-label="本次记录回执">
-    <view class="thermo-receipt__head">
-      <text class="p3-notice__title">已记下此刻温度</text>
-      <button class="thermo-receipt__close" aria-label="收起记录回执" bindtap="dismissReceipt">×</button>
-    </view>
-    <text wx:for="{{receipt.messages}}" wx:key="*this" class="p3-notice__body">{{item}}</text>
-    <text wx:if="{{receipt.boundary_notice}}" class="thermo-receipt__boundary">{{receipt.boundary_notice}}</text>
-    <view class="thermo-receipt__actions">
-      <button class="p3-btn p3-btn--primary thermo-receipt__action" bindtap="openDiaryWithTemperature">带着此刻温度去记一件事</button>
-      <button wx:if="{{receipt.practice_available}}" class="p3-btn p3-btn--secondary thermo-receipt__action" bindtap="openPractice">去练一张卡</button>
-    </view>
-  </view>
-
-  <view class="thermo-section" aria-busy="{{loading}}">
-    <view class="thermo-section__head">
-      <p3-section-header
-        class="thermo-section__header"
-        title="{{rangeTitle}}"
-        subtitle="{{summary.count ? '共 ' + summary.count + ' 次，平均 ' + (summary.avg || '-') : ''}}"
-      />
-      <button class="p3-link" bindtap="loadTrend">刷新</button>
-    </view>
-
-    <view class="p3-segment thermo-range-tabs" role="tablist" aria-label="曲线时间范围">
-      <button
-        wx:for="{{rangeOptions}}"
-        wx:key="key"
-        class="p3-segment__item thermo-range-tabs__item {{activeRange === item.key ? 'p3-segment__item--active' : ''}}"
-        role="tab"
-        aria-selected="{{activeRange === item.key}}"
-        data-range="{{item.key}}"
-        bindtap="switchRange"
-      >{{item.label}}</button>
-    </view>
-
-    <page-state wx:if="{{loading}}" kind="loading" title="正在读取情绪温度记录" />
-    <page-state wx:elif="{{errorMessage}}" kind="error" title="暂时没能完成" description="{{errorMessage}}" action-label="重试读取" bind:action="loadTrend" />
-    <view wx:elif="{{trendPoints.length}}" class="thermo-curve-card">
-      <view class="thermo-curve-card__head">
-        <text class="thermo-curve-card__title">{{rangeTitle}}</text>
-        <text class="thermo-curve-card__meta">共 {{trendPoints.length}} 个观察点</text>
-      </view>
-      <view class="thermo-curve-card__body">
-        <canvas
-          type="2d"
-          id="thermoTrendCanvas"
-          class="thermo-curve__canvas"
-          aria-label="{{rangeTitle}}，共 {{trendPoints.length}} 个观察点，详细记录见下方列表"
-          bindtap="onCanvasTap"
-        ></canvas>
-        <view wx:if="{{selectedPoint}}" class="thermo-selected" aria-live="polite">
-          <view class="thermo-selected__head">
-            <text class="thermo-selected__title">{{selectedPoint.fullLabel}}</text>
-            <text class="thermo-selected__score">{{selectedPoint.displayLevel}}</text>
-          </view>
-          <view wx:if="{{selectedPoint.emotion || selectedPoint.rangeMeta}}" class="thermo-selected__tags">
-            <text wx:if="{{selectedPoint.emotion}}" class="thermo-selected__pill">{{selectedPoint.emotion}}</text>
-            <text wx:if="{{selectedPoint.rangeMeta}}" class="thermo-selected__meta">{{selectedPoint.rangeMeta}}</text>
-          </view>
-          <text class="thermo-selected__body">{{selectedPoint.brief || '这次没有写备注。'}}</text>
-        </view>
-      </view>
-    </view>
-    <page-state wx:else kind="empty" title="{{rangeEmptyHint}}" description="先记录一次，就能看到平滑的情绪温度丝带。" />
-  </view>
-
-  <view wx:if="{{recentRecords.length}}" class="thermo-section">
-    <p3-section-header title="{{activeRange === 'today' ? '今天的记录' : '区间内的记录'}}" />
-    <view class="p3-group thermo-group">
-      <view
-        wx:for="{{recentRecords}}"
-        wx:key="id"
-        class="thermo-record {{index < recentRecords.length - 1 ? 'thermo-record--divided' : ''}}"
-        role="button"
-        aria-label="查看 {{item.timeLabel}} 强度 {{item.intensity_level}} 分记录"
-        data-index="{{index}}"
-        bindtap="selectRecordRow"
-      >
-        <view class="thermo-record__badge" style="background: var(--p3-intensity-{{item.badgeLevel}});">{{item.intensity_level}}</view>
-        <view class="thermo-record__text">
-          <view class="thermo-record__head">
-            <text class="thermo-record__time">{{item.timeLabel}}</text>
-            <text class="thermo-record__level">强度 {{item.intensity_level}} / 10</text>
-          </view>
-          <text wx:if="{{item.metaText}}" class="thermo-record__meta">{{item.metaText}}</text>
-          <text class="thermo-record__brief">{{item.brief_text || '没有备注'}}</text>
-        </view>
-      </view>
-    </view>
-  </view>
-
-  <text class="journal-colophon">心安处  家庭情绪陪伴手账（{{boundaryNotice}}）</text>
+<view class="thermo-head">
+<view class="journal-folio-bar">
+<text class="journal-folio-bar__text">情绪温度观测 | {{date}}</text>
+</view>
+<text class="thermo-head__title" role="heading" aria-level="1">情绪温度计</text>
+</view>
+<view class="journal-slip thermo-now">
+<view class="thermo-now__head">
+<view class="thermo-now__label-col">
+<text class="thermo-now__title">现在的强度</text>
+<text class="thermo-now__semantic thermo-tone--{{intensityTone}}">{{intensityLevel}} 分 / {{semanticLabel}}</text>
+</view>
+<view class="thermo-now__score">
+<text class="thermo-now__value thermo-tone--{{intensityTone}}">{{intensityLevel}}</text>
+<text class="thermo-now__range">/ 10</text>
+</view>
+</view>
+<p3-thermometer value="{{intensityLevel}}" aria-label="情绪强度，当前 {{intensityLevel}} 分，{{semanticLabel}}，可左右拖动或点刻度调整" bind:pick="onIntensityChange" />
+<thermometer-anchor-note bands="{{anchorBands}}" mine="{{anchorMine}}" value="{{intensityLevel}}" editable="{{true}}" saving="{{savingAnchors}}" bind:save="saveAnchors" />
+<view class="journal-slip__divider" aria-hidden="true"></view>
+<view class="thermo-quick-emotions">
+<text class="thermo-quick-emotions__label">此刻更像哪种感受</text>
+<view class="thermo-chips" role="group" aria-label="高频情绪词快选">
+<button wx:for="{{quickEmotions}}" wx:key="*this" class="thermo-chip {{emotionLabel === item ? 'thermo-chip--active' : ''}}" aria-pressed="{{emotionLabel === item}}" data-word="{{item}}" bindtap="pickQuickEmotion">{{item}}</button>
+</view>
+</view>
+<view class="thermo-quick-emotions">
+<text class="thermo-quick-emotions__label">刚才大致在哪个场景（可选）</text>
+<scroll-view class="thermo-scene-scroll" scroll-x enable-flex enhanced show-scrollbar="{{false}}" aria-label="场景标签快选">
+<view class="thermo-scene-row" role="group">
+<button wx:for="{{quickScenes}}" wx:key="*this" class="thermo-chip {{sceneLabel === item ? 'thermo-chip--active' : ''}}" aria-pressed="{{sceneLabel === item}}" data-scene="{{item}}" bindtap="pickQuickScene">{{item}}</button>
+</view>
+</scroll-view>
+</view>
+<view wx:if="{{intensityLevel>= 8}}" class="thermo-high-tip" role="region" aria-label="高强度安全提示">
+<text class="thermo-high-tip__body">此刻紧绷度偏高，如需立即支援请看安全指引（12356 / 120 / 110 / 12338），也可留一条督导回访说明（非实时值班）。</text>
+<view class="thermo-high-tip__links">
+<button class="thermo-high-tip__link" bindtap="openEmergencyGuide">查看安全指引</button>
+<button class="thermo-high-tip__link" bindtap="openSupervision">留一条督导回访说明</button>
+</view>
+</view>
+<view class="thermo-details">
+<button class="thermo-details__toggle" aria-expanded="{{showDetails}}" bindtap="toggleDetails">
+<text class="thermo-details__title">{{showDetails ? '收起身体唤起与备注' : '补充身体唤起、可控感或一句话备注（可选）'}}</text>
+<view class="thermo-details__chevron {{showDetails ? 'thermo-details__chevron--open' : ''}}" aria-hidden="true">
+<p3-icon name="chevron-down" size="20" tone="muted" />
+</view>
+</button>
+<view wx:if="{{showDetails}}" class="thermo-details__body">
+<view class="thermo-micro">
+<text class="micro-value">愉悦度 {{valenceLevel}} / 10</text>
+<p3-intensity-slider class="micro-slider" min="1" max="10" value="{{valenceLevel}}" aria-label="调整愉悦度" bind:change="onValenceChange" />
+</view>
+<view class="thermo-micro">
+<text class="micro-value">身体唤起 {{arousalLevel}} / 10</text>
+<p3-intensity-slider class="micro-slider" min="1" max="10" value="{{arousalLevel}}" aria-label="调整身体唤起" bind:change="onArousalChange" />
+</view>
+<view class="thermo-micro">
+<text class="micro-value">可控感 {{controlLevel}} / 10</text>
+<p3-intensity-slider class="micro-slider" min="1" max="10" value="{{controlLevel}}" aria-label="调整可控感" bind:change="onControlChange" />
+</view>
+<view class="p3-field">
+<text class="p3-field__label">自定义情绪名称（可选）</text>
+<input class="p3-field__input" value="{{emotionLabel}}" maxlength="40" placeholder="例如：着急、烦躁、平静" aria-label="情绪名称，可选，最多40字" placeholder-class="p3-field__placeholder" bindinput="onEmotionLabelInput" />
+<text class="p3-field__hint">{{emotionLabel.length || 0}} / 40</text>
+</view>
+<view class="p3-field">
+<text class="p3-field__label">简短备注（可选）</text>
+<textarea class="p3-field__input p3-field__input--multi" value="{{briefText}}" maxlength="200" placeholder="用一句话写下刚才发生了什么。" aria-label="简短备注，可选，最多200字" placeholder-class="p3-field__placeholder" bindinput="onBriefInput" />
+<text class="p3-field__hint">{{briefText.length || 0}} / 200</text>
+</view>
+</view>
+</view>
+<view class="thermo-save">
+<text wx:if="{{saveError}}" class="p3-form-message p3-form-message--error" role="alert">{{saveError}}</text>
+<button class="p3-btn p3-btn--primary" loading="{{saving}}" disabled="{{saving}}" bindtap="saveRecord">{{saving ? '正在记录…' : '记录此刻'}}</button>
+</view>
+</view>
+<view wx:if="{{receipt}}" class="p3-notice thermo-receipt" aria-label="本次记录回执">
+<view class="thermo-receipt__head">
+<text class="p3-notice__title">已记下此刻温度</text>
+<button class="thermo-receipt__close" aria-label="收起记录回执" bindtap="dismissReceipt">×</button>
+</view>
+<text wx:for="{{receipt.messages}}" wx:key="*this" class="p3-notice__body">{{item}}</text>
+<text wx:if="{{receipt.boundary_notice}}" class="thermo-receipt__boundary">{{receipt.boundary_notice}}</text>
+<view class="thermo-receipt__actions">
+<button class="p3-btn p3-btn--primary thermo-receipt__action" bindtap="openDiaryWithTemperature">带着此刻温度去记一件事</button>
+<button wx:if="{{receipt.practice_available}}" class="p3-btn p3-btn--secondary thermo-receipt__action" bindtap="openPractice">去练一张卡</button>
+</view>
+</view>
+<view class="thermo-section" aria-busy="{{loading}}">
+<view class="thermo-section__head">
+<p3-section-header class="thermo-section__header" title="{{rangeTitle}}" subtitle="{{summary.count ? '共 ' + summary.count + ' 次，平均 ' + (summary.avg !== null && summary.avg !== undefined ? summary.avg : '-') : ''}}" />
+<button class="p3-link" bindtap="loadTrend">刷新</button>
+</view>
+<view class="p3-segment thermo-range-tabs" role="tablist" aria-label="曲线时间范围">
+<button wx:for="{{rangeOptions}}" wx:key="key" class="p3-segment__item thermo-range-tabs__item {{activeRange === item.key ? 'p3-segment__item--active' : ''}}" role="tab" aria-selected="{{activeRange === item.key}}" data-range="{{item.key}}" bindtap="switchRange">{{item.label}}</button>
+</view>
+<page-state wx:if="{{loading}}" kind="loading" title="正在读取情绪温度记录" />
+<page-state wx:elif="{{errorMessage}}" kind="error" title="暂时没能完成" description="{{errorMessage}}" action-label="重试读取" bind:action="loadTrend" />
+<view wx:elif="{{trendPoints.length}}" class="thermo-curve-card">
+<view class="thermo-curve-card__head">
+<text class="thermo-curve-card__title">{{rangeTitle}}</text>
+<text class="thermo-curve-card__meta">共 {{trendPoints.length}} 个观察点</text>
+</view>
+<view class="thermo-curve-card__body">
+<canvas type="2d" id="thermoTrendCanvas" class="thermo-curve__canvas" aria-label="{{rangeTitle}}，共 {{trendPoints.length}} 个观察点，详细记录见下方列表" bindtap="onCanvasTap"></canvas>
+<view wx:if="{{selectedPoint}}" class="thermo-selected" aria-live="polite">
+<view class="thermo-selected__head">
+<text class="thermo-selected__title">{{selectedPoint.fullLabel}}</text>
+<text class="thermo-selected__score">{{selectedPoint.displayLevel}}</text>
+</view>
+<view wx:if="{{selectedPoint.emotion || selectedPoint.rangeMeta}}" class="thermo-selected__tags">
+<text wx:if="{{selectedPoint.emotion}}" class="thermo-selected__pill">{{selectedPoint.emotion}}</text>
+<text wx:if="{{selectedPoint.rangeMeta}}" class="thermo-selected__meta">{{selectedPoint.rangeMeta}}</text>
+</view>
+<text class="thermo-selected__body">{{selectedPoint.brief || '这次没有写备注。'}}</text>
+</view>
+</view>
+</view>
+<page-state wx:else kind="empty" title="{{rangeEmptyHint}}" description="先记录一次，就能看到平滑的情绪温度丝带。" />
+</view>
+<view wx:if="{{recentRecords.length}}" class="thermo-section">
+<p3-section-header title="{{activeRange === 'today' ? '今天的记录' : '区间内的记录'}}" />
+<view class="p3-group thermo-group">
+<view wx:for="{{recentRecords}}" wx:key="id" class="thermo-record {{index < recentRecords.length - 1 ? 'thermo-record--divided' : ''}}" role="button" aria-label="查看 {{item.timeLabel}} 强度 {{item.intensity_level}} 分记录" data-index="{{index}}" bindtap="selectRecordRow">
+<view class="thermo-record__badge" style="background: var(--p3-intensity-{{item.badgeLevel}});">{{item.intensity_level}}</view>
+<view class="thermo-record__text">
+<view class="thermo-record__head">
+<text class="thermo-record__time">{{item.timeLabel}}</text>
+<text class="thermo-record__level">强度 {{item.intensity_level}} / 10</text>
+<button class="thermo-record__undo" data-id="{{item.id}}" aria-label="撤回 {{item.timeLabel}} 的这条记录" catchtap="confirmDeleteRecord">撤回</button>
+</view>
+<text wx:if="{{item.metaText}}" class="thermo-record__meta">{{item.metaText}}</text>
+<text class="thermo-record__brief">{{item.brief_text || '没有备注'}}</text>
+</view>
+</view>
+</view>
+</view>
+<text class="journal-colophon">心安处  家庭情绪陪伴手账（{{boundaryNotice}}）</text>
 </view>

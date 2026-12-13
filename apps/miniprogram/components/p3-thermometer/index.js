@@ -1,8 +1,13 @@
-const TICKS = Array.from({ length: 10 }, (_, i) => ({
-  value: i + 1,
-  position: `calc(80rpx + (100% - 108rpx) * ${Math.round((i / 9) * 10000) / 10000})`,
+const TICKS = Array.from({ length: 11 }, (_, i) => ({
+  value: i,
+  position: `calc(80rpx + (100% - 108rpx) * ${Math.round((i / 10) * 10000) / 10000})`,
 }));
 const vibe = () => { try { wx.vibrateShort && wx.vibrateShort({ type: "light" }); } catch (e) {} };
+const normVal = (v) => {
+  if (v === null || v === undefined || v === "" || typeof v === "boolean") return 0;
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.max(0, Math.min(10, Math.round(n))) : 0;
+};
 const rpxRatio = () => {
   try {
     const info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
@@ -21,19 +26,20 @@ Component({
   lifetimes: {
     attached() {
       this._rpx = rpxRatio();
-      this._last = Math.round(Number(this.data.value) || 0);
+      this._last = normVal(this.data.value);
       this.refresh();
       this.measure();
     },
   },
   observers: {
-    value(v) { this._last = Math.max(0, Math.min(10, Math.round(Number(v) || 0))); this.refresh(); },
+    value(v) { this._last = normVal(v); this.refresh(); },
   },
   methods: {
     refresh() {
-      const v = Math.max(0, Math.min(10, Math.round(Number(this.data.value) || 0)));
-      if (!v) return this.setData({ mercuryWidth: "", markerLeft: "" });
-      const f = Math.round(((v - 1) / 9) * 10000) / 10000;
+      const raw = Number(this.data.value);
+      if (!Number.isFinite(raw) || raw < 0) return this.setData({ mercuryWidth: "", markerLeft: "" });
+      const v = Math.max(0, Math.min(10, Math.round(raw)));
+      const f = Math.round((v / 10) * 10000) / 10000;
       this.setData({
         mercuryWidth: `calc(32rpx + (100% - 108rpx) * ${f})`,
         markerLeft: `calc(56rpx + (100% - 108rpx) * ${f})`,
@@ -50,10 +56,10 @@ Component({
       const r = this._rect;
       if (!r || !r.width || !Number.isFinite(x)) return null;
       const ratio = this._rpx || rpxRatio();
-      return Math.max(1, Math.min(10, Math.round(((x - (r.left + 80 * ratio)) / Math.max(1, r.width - 108 * ratio)) * 9) + 1));
+      return Math.max(0, Math.min(10, Math.round(((x - (r.left + 80 * ratio)) / Math.max(1, r.width - 108 * ratio)) * 10)));
     },
     emit(v) {
-      if (!Number.isInteger(v) || v < 1 || v > 10 || v === this._last) return;
+      if (!Number.isInteger(v) || v < 0 || v > 10 || v === this._last) return;
       this._last = v;
       vibe();
       this.triggerEvent("pick", { value: v });
@@ -75,7 +81,7 @@ Component({
     pick(e) {
       if (!this.data.interactive) return;
       const v = Number(e.currentTarget.dataset.value);
-      if (v >= 1 && v <= 10) {
+      if (Number.isInteger(v) && v >= 0 && v <= 10) {
         if (v !== this._last) { this._last = v; vibe(); }
         this.triggerEvent("pick", { value: v });
       }

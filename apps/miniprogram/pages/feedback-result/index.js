@@ -21,13 +21,28 @@ const badgeOf = (ov, hi) => (hi || !ov ? "" : [
   ov.intensity && ov.intensity !== "未记录" ? String(ov.intensity).replace(/\s+/g, "") : "",
   ov.scene || "",
 ].filter(Boolean).join(" / "));
+const WORKSHOP_RULES = [
+  [/刷群|班群|比较|成绩|别人家/, { key: "compare", title: "刷群 60 秒降温断比较", minutes: 3 }],
+  [/睡前|熬夜|回放|失眠|晚上/, { key: "bedtime", title: "睡前 90 秒合上今天", minutes: 2 }],
+  [/分工|伴侣|长辈|家务|拖累/, { key: "handoff", title: "低风险放手分工小约定", minutes: 5 }],
+  [/吼|发火|失控|后悔|顶嘴|冲突|冷战/, { key: "repair", title: "失控后 3 步去羞耻修复", minutes: 4 }],
+  [/作业|规条|必须|催促|拖延|出门/, { key: "rule", title: "规则松动与三层拆解", minutes: 4 }],
+  [/自责|完美|不够好|内疚|苛责/, { key: "referee", title: "内在裁判调音台", minutes: 3 }],
+  [/气话|说重|沟通|手机/, { key: "phrases", title: "气话换法翻卡", minutes: 3 }],
+];
+const matchDiaryWorkshop = (scene, emotion, tags) => {
+  const hay = [scene, emotion, ...(Array.isArray(tags) ? tags : [])].filter(Boolean).join(" ");
+  const hit = WORKSHOP_RULES.find(([re]) => re.test(hay));
+  const m = hit ? hit[1] : { key: "up", title: "先降温，再对自己说", minutes: 3 };
+  return { ...m, url: `/subpackages/workshops/pages/workshop-hub/index?workshop=${m.key}` };
+};
 
 Page({
   onShow() {
     this._hidden = false;
     this.setData({ uiThemeClass: getUiThemeClass(), isMinimalTheme: getUiTheme() === THEME_MINIMAL });
     if (this._readSession && !isCurrentAuthSession(this._readSession)) {
-      this.setData({ feedback: null, trainingRecommendation: null, recommendedTrainings: [], alternativeTrainings: [], patternCards: [], emotionOverview: null, emotionBadgeText: "", nextSayText: "", riskSupportText: "", labelsText: "", nextAction: null, feedbackEvaluation: "", feedbackEvaluationSaving: false, isHighRisk: false, canShowTraining: false, specialtyBridge: null });
+      this.setData({ feedback: null, trainingRecommendation: null, recommendedTrainings: [], alternativeTrainings: [], patternCards: [], emotionOverview: null, emotionBadgeText: "", nextSayText: "", riskSupportText: "", labelsText: "", nextAction: null, feedbackEvaluation: "", feedbackEvaluationSaving: false, isHighRisk: false, canShowTraining: false, specialtyBridge: null, workshopBridge: null });
       this.loadFeedback(this.data.diaryId);
     } else if (this.data.loading && this._readSession) this.loadFeedback(this.data.diaryId);
   },
@@ -37,7 +52,7 @@ Page({
     uiThemeClass: getUiThemeClass(), isMinimalTheme: getUiTheme() === THEME_MINIMAL,
     diaryId: "", loading: true, errorMessage: "", feedback: null, isHighRisk: false, canShowTraining: true, missingDiaryId: false,
     nextAction: null, labelsText: "", patternCards: [], emotionOverview: null, emotionBadgeText: "", nextSayText: "",
-    trainingRecommendation: null, recommendedTrainings: [], alternativeTrainings: [], riskSupportText: "", feedbackEvaluation: "", feedbackEvaluationSaving: false, specialtyBridge: null,
+    trainingRecommendation: null, recommendedTrainings: [], alternativeTrainings: [], riskSupportText: "", feedbackEvaluation: "", feedbackEvaluationSaving: false, specialtyBridge: null, workshopBridge: null,
   },
   onLoad(options = {}) {
     this._consentDisposed = false;
@@ -83,8 +98,15 @@ Page({
             scene: bridgeScene,
             riskLevel: (feedback && feedback.risk_level) || "low",
           });
+      const workshopBridge = isHighRisk
+        ? null
+        : matchDiaryWorkshop(
+            emotionOverview && emotionOverview.scene,
+            emotionOverview && emotionOverview.mainEmotion !== "这次记录中的感受" ? emotionOverview.mainEmotion : "",
+            feedback.labels || feedback.tags,
+          );
       this.setData({
-        feedback, isHighRisk, canShowTraining, specialtyBridge,
+        feedback, isHighRisk, canShowTraining, specialtyBridge, workshopBridge,
         labelsText: (feedback.labels || feedback.tags || []).join("、"),
         patternCards: this.buildPatternCards(feedback),
         emotionOverview, emotionBadgeText: badgeOf(emotionOverview, isHighRisk),
@@ -174,6 +196,11 @@ Page({
   openSupervision() {
     const id = String(this.data.diaryId || "");
     nav(`/subpackages/staff/pages/supervision/index${id ? `?diary_id=${encodeURIComponent(id)}` : ""}`);
+  },
+  openWorkshopBridge() {
+    const wb = this.data.workshopBridge;
+    if (this.data.isHighRisk || !wb || !wb.url) return;
+    nav(wb.url);
   },
   openSpecialtyBridge() {
     const bridge = this.data.specialtyBridge;

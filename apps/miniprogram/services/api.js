@@ -789,6 +789,10 @@ function createSafeHomeApi(options = {}) {
       return request(`${API_ENDPOINTS.emotionThermometerTrend}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
     },
 
+    deleteEmotionThermometer(id) {
+      return request(`${API_ENDPOINTS.emotionThermometer}/${encodeURIComponent(id)}`, { method: "DELETE", requiresAuth: true });
+    },
+
     generateFeedback(data) {
       return request(API_ENDPOINTS.feedbackGenerate, {
         method: "POST",

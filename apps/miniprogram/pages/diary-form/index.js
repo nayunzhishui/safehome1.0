@@ -28,7 +28,7 @@ const P_GROUPS = emotionEntry.emotionGroups("parent");
 const P_PRESET = new Set(P_GROUPS.reduce((a, g) => a.concat(g.words || []), []));
 const C_GROUPS = emotionEntry.emotionGroups("child");
 const B_REGIONS = emotionEntry.bodyRegions();
-const DRAFT_FIELDS = ["entryMode", "goalId", "selectedScene", "customScene", "eventDescription", "parentEmotions", "parentIntensity", "parentIntensitySet", "childEmotions", "childIntensity", "childIntensitySet", "automaticThought", "bodySensations", "bodySensationNote", "behavior", "childReaction", "shortTermResult", "longTermImpact", "showMoreFields"];
+const DRAFT_FIELDS = ["entryMode", "goalId", "selectedScene", "customScene", "eventDescription", "parentEmotions", "parentIntensity", "parentIntensitySet", "childEmotions", "childIntensity", "childIntensitySet", "automaticThought", "bodySensations", "bodySensationNote", "behavior", "rewritePhrase", "childReaction", "shortTermResult", "longTermImpact", "showMoreFields"];
 
 const decSixBody = (s) => { const set = new Set(Array.isArray(s) ? s : []); return SIX_BODY.map((word) => ({ word, selected: set.has(word) })); };
 const decQuick = (s) => TOP_PARENT.map((word) => ({ word, order: (s || []).findIndex((it) => !it.custom && it.word === word) + 1 }));
@@ -49,7 +49,7 @@ Page({
     customParentWord: "", customParentCategoryIndex: -1, customChildWord: "", customChildCategoryIndex: -1,
     parentGroups: emotionEntry.decorateEmotionGroups(P_GROUPS, []), childGroups: emotionEntry.decorateEmotionGroups(C_GROUPS, []),
     parentCustom: [], childCustom: [], bodyRegions: emotionEntry.decorateBodyRegions(B_REGIONS, []),
-    automaticThought: "", bodySensations: [], bodySensationNote: "", behavior: "", childReaction: "", shortTermResult: "", longTermImpact: "",
+    automaticThought: "", bodySensations: [], bodySensationNote: "", behavior: "", rewritePhrase: "", childReaction: "", shortTermResult: "", longTermImpact: "",
     showMoreFields: false, errorMessage: "", saveStatus: "尚未填写", draftRestored: false, slowSubmitting: false,
     guideStrip: getPageGuide("diary_free"), instantFeedbackMode: "", crisisGuidance: {}, qualityCheck: {}, instantFeedback: {}, submittedDiaryId: "",
   },
@@ -60,9 +60,10 @@ Page({
   onShow() { this.setData({ uiThemeClass: getUiThemeClass() }); },
   loadAfterConsent(options = {}) {
     const goalId = options && options.goal_id ? safeDecode(options.goal_id) : "";
-    const pi = options && options.intensity !== undefined ? Number(options.intensity) : NaN;
+    const hasPi = options && options.intensity !== undefined && options.intensity !== "";
+    const pi = hasPi ? Number(options.intensity) : NaN;
     const pe = options && options.emotion ? safeDecode(options.emotion).trim() : "";
-    const qp = [goalId ? `goal_id=${encodeURIComponent(goalId)}` : "", Number.isFinite(pi) && pi >= 1 && pi <= 10 ? `intensity=${Math.round(pi)}` : "", pe ? `emotion=${encodeURIComponent(pe)}` : ""].filter(Boolean);
+    const qp = [goalId ? `goal_id=${encodeURIComponent(goalId)}` : "", Number.isFinite(pi) && pi >= 0 && pi <= 10 ? `intensity=${Math.round(pi)}` : "", pe ? `emotion=${encodeURIComponent(pe)}` : ""].filter(Boolean);
     if (!requireLogin({ redirectUrl: qp.length ? `/pages/diary-form/index?${qp.join("&")}` : "/pages/diary-form/index", message: "请先登录后再记录事件。" })) return;
     if (options && options.mode === "six_step") this.setData({ entryMode: "six_step", guideStrip: getPageGuide("diary_six_step") });
     if (goalId) this.setData({ goalId });
@@ -79,7 +80,7 @@ Page({
       this.setData({ ...restored.values, showCustomScene: Boolean(restored.values && restored.values.customScene), guideStrip: getPageGuide(m === "six_step" ? "diary_six_step" : "diary_free"), saveStatus: restored.saveStatus, draftRestored: true });
     }
     const patch = {};
-    if (Number.isFinite(pi) && pi >= 1 && pi <= 10 && !this.data.parentIntensitySet) { patch.parentIntensity = Math.round(pi); patch.parentIntensitySet = true; }
+    if (Number.isFinite(pi) && pi >= 0 && pi <= 10 && !this.data.parentIntensitySet) { patch.parentIntensity = Math.round(pi); patch.parentIntensitySet = true; }
     if (pe && (!Array.isArray(this.data.parentEmotions) || !this.data.parentEmotions.length)) {
       if (P_PRESET.has(pe)) { const r = emotionEntry.toggleEmotion([], pe); if (!r.error) patch.parentEmotions = r.selected; }
       else { patch.customParentWord = pe.slice(0, emotionEntry.CUSTOM_MAX_LENGTH); patch.showFullParentVocab = true; }
@@ -167,7 +168,7 @@ Page({
     this.setData({
       selectedScene: "", customScene: "", showCustomScene: false, eventDescription: "", parentEmotions: [], parentIntensity: 0, parentIntensitySet: false,
       childEmotions: [], childIntensity: 0, childIntensitySet: false, automaticThought: "", bodySensations: [], bodySensationNote: "",
-      behavior: "", childReaction: "", shortTermResult: "", longTermImpact: "", showMoreFields: false, showFullParentVocab: false,
+      behavior: "", rewritePhrase: "", childReaction: "", shortTermResult: "", longTermImpact: "", showMoreFields: false, showFullParentVocab: false,
       showChildSection: false, showBodySection: false, errorMessage: "", saveStatus: "尚未填写", draftRestored: false,
       instantFeedbackMode: "", qualityCheck: {}, instantFeedback: {}, submittedDiaryId: "",
     }, () => this.refreshChoiceViews());
@@ -178,12 +179,13 @@ Page({
     const scene = (this.data.customScene.trim() || this.data.selectedScene || (six ? "养育完美主义" : "")).trim();
     const desc = this.data.eventDescription.trim();
     const eff = this.data.parentEmotions.length ? this.data.parentEmotions : (six ? [{ word: "着急", category: "anxious", label: "焦虑紧绷", order: 1 }] : []);
-    const rawText = [this.data.childReaction.trim() ? `孩子反应：${this.data.childReaction.trim()}` : "", this.data.shortTermResult.trim() ? `短期结果：${this.data.shortTermResult.trim()}` : "", this.data.longTermImpact.trim() ? `长期影响：${this.data.longTermImpact.trim()}` : ""].filter(Boolean).join("\n");
+    const rw = String(this.data.rewritePhrase || "").trim();
+    const rawText = [rw ? `重来想换的一句：${rw}` : "", this.data.childReaction.trim() ? `孩子反应：${this.data.childReaction.trim()}` : "", this.data.shortTermResult.trim() ? `短期结果：${this.data.shortTermResult.trim()}` : "", this.data.longTermImpact.trim() ? `长期影响：${this.data.longTermImpact.trim()}` : ""].filter(Boolean).join("\n");
     if (!scene) return this.setData({ errorMessage: "请选一个场景，或者点「+ 其他」写一个。" });
     if (!desc) return this.setData({ errorMessage: "请先写下发生了什么。" });
     if (!eff.length) return this.setData({ errorMessage: "请至少选一个你当时的情绪。" });
     if (!this.data.parentIntensitySet) return this.setData({ errorMessage: "请在强度条上选一下主要情绪有多强。" });
-    const rev = evaluateWritingAndBuildFeedback({ kind: "diary", text: [desc, this.data.automaticThought.trim(), this.data.behavior.trim()].filter(Boolean).join(" "), scene, emotion: emotionEntry.composeEmotions(eff), intensity: this.data.parentIntensity, thought: this.data.automaticThought.trim(), behavior: this.data.behavior.trim() });
+    const rev = evaluateWritingAndBuildFeedback({ kind: "diary", text: [desc, this.data.automaticThought.trim(), this.data.behavior.trim(), rw].filter(Boolean).join(" "), scene, emotion: emotionEntry.composeEmotions(eff), intensity: this.data.parentIntensity, thought: this.data.automaticThought.trim(), behavior: this.data.behavior.trim() });
     if (rev.crisisIntercept && rev.safetyGuidance) {
       safetyState.applyRiskAssessment(rev.risk_assessment || { risk_tier: "high" });
       return this.setData({ instantFeedbackMode: "crisis", crisisGuidance: rev.safetyGuidance, instantFeedback: {}, errorMessage: "" });

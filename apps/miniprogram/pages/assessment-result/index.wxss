@@ -19,6 +19,7 @@ page { background-color: var(--p3-journal-paper); }
 .history-compare__kicker { color: var(--p3-ink); font-family: var(--p3-journal-serif); font-size: 32rpx; line-height: 44rpx; font-weight: 500; }
 .history-compare__sub { color: var(--p3-journal-ink-soft); font-size: 26rpx; line-height: 38rpx; font-variant-numeric: tabular-nums; }
 .history-compare__delta { flex: 0 0 auto; padding: 6rpx 18rpx; border-radius: var(--p3-radius-capsule); background: var(--p3-journal-celadon-card); border: none; color: var(--p3-primary); font-size: 26rpx; line-height: 38rpx; font-weight: 500; font-variant-numeric: tabular-nums; }
+.history-compare__note { display: block; color: var(--p3-journal-ink-soft); font-size: 26rpx; line-height: 40rpx; }
 .history-compare__canvas { display: block; width: 100%; height: 280rpx; }
 .history-compare__dims { display: flex; flex-direction: column; gap: 12rpx; padding-top: 16rpx; border-top: 1rpx var(--p3-journal-dash-style, dashed) var(--p3-journal-dash); }
 .history-compare__dim-row { display: flex; align-items: center; gap: 14rpx; font-size: 26rpx; line-height: 40rpx; font-variant-numeric: tabular-nums; }

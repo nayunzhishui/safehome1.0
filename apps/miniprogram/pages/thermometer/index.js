@@ -1,5 +1,5 @@
 const { createSafeHomeApi } = require("../../services/api");
-const { formatTime } = require("../../utils/chart");
+const { formatLocalDateParts } = require("../../utils/chart");
 const { buildTrendPoints, drawThermometerRibbon } = require("../../utils/thermometer-curve");
 const { requireLogin, captureAuthSession, isCurrentAuthSession } = require("../../utils/authGuard");
 const { getUiThemeClass } = require("../../utils/uiTheme");
@@ -7,14 +7,16 @@ const safetyState = require("../../utils/safetyState");
 
 const api = createSafeHomeApi();
 const QUICK = ["着急", "烦躁", "生气", "担心", "无力", "疲惫", "委屈", "平静"];
+const QUICK_SCENES = ["作业催促", "睡前拉扯", "早晨出门", "手机沟通", "情绪过载", "日常平静"];
 const RANGES = [
   { key: "today", label: "今日", title: "今日情绪丝带", emptyHint: "今天还没有记录" },
   { key: "7d", label: "近 7 天", title: "近 7 天情绪丝带", emptyHint: "近 7 天还没有记录" },
   { key: "30d", label: "近 30 天", title: "近 30 天情绪丝带", emptyHint: "近 30 天还没有记录" },
 ];
-const LABELS = ["", "很平稳", "较放松", "轻微波动", "有点在意", "开始绷紧", "有些拉紧", "明显着急", "接近过载", "非常紧绷", "快撑不住了"];
+const LABELS = ["平静松弛", "很平稳", "较放松", "轻微波动", "有点在意", "开始绷紧", "有些拉紧", "明显着急", "接近过载", "非常紧绷", "快撑不住了"];
 const toneFor = (v) => (v <= 3 ? "calm" : v <= 5 ? "mid" : v <= 7 ? "tense" : "high");
 const vibe = () => { try { wx.vibrateShort && wx.vibrateShort({ type: "light" }); } catch (e) {} };
+const cleanSceneLabel = (raw) => String(raw || "").replace(/(?:CL|K)-\d+/gi, "").replace(/\s+/g, " ").trim().slice(0, 40);
 const nav = (url, fb) => wx.navigateTo && wx.navigateTo({
   url,
   fail: () => (fb && wx.redirectTo
@@ -22,10 +24,9 @@ const nav = (url, fb) => wx.navigateTo && wx.navigateTo({
     : wx.showToast && wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" })),
 });
 const fmtTime = (val, range) => {
-  const t = formatTime(val);
-  if (range === "today") return t;
-  const m = String(val || "").match(/^\d{4}-(\d{2})-(\d{2})/);
-  return m ? `${Number(m[1])}/${Number(m[2])} ${t}` : t;
+  const p = formatLocalDateParts(val);
+  if (range === "today") return p.timeText;
+  return p.mdText && p.timeText ? `${p.mdText} ${p.timeText}` : (p.timeText || p.mdText);
 };
 const metaOf = (it) => [it.emotion_label, it.valence_level ? `愉悦 ${it.valence_level}` : "", it.arousal_level ? `唤起 ${it.arousal_level}` : "", it.control_level ? `可控 ${it.control_level}` : ""].filter(Boolean).join(" / ");
 const todayKey = () => {
@@ -37,7 +38,7 @@ Page({
   data: {
     uiThemeClass: getUiThemeClass(),
     date: todayKey(), intensityLevel: 5, intensityPercent: 50, intensityTone: "mid", semanticLabel: LABELS[5],
-    quickEmotions: QUICK, showDetails: false, detailsTouched: false,
+    quickEmotions: QUICK, quickScenes: QUICK_SCENES, sceneLabel: "", showDetails: false, detailsTouched: false,
     valenceLevel: 5, arousalLevel: 5, controlLevel: 5, emotionLabel: "", briefText: "",
     activeRange: "today", rangeOptions: RANGES, rangeTitle: RANGES[0].title, rangeEmptyHint: RANGES[0].emptyHint,
     records: [], recentRecords: [], trendPoints: [], selectedPointIndex: -1, selectedPoint: null,
@@ -49,10 +50,12 @@ Page({
   onLoad(options = {}) {
     this._disposed = false;
     this.setData({ uiThemeClass: getUiThemeClass() });
-    const init = Number(options.intensity);
-    const start = init >= 1 && init <= 10 ? init : this.data.intensityLevel;
+    const hasInit = options && options.intensity !== undefined && options.intensity !== "";
+    const init = hasInit ? Number(options.intensity) : NaN;
+    const validInit = Number.isFinite(init) && init >= 0 && init <= 10;
+    const start = validInit ? Math.round(init) : this.data.intensityLevel;
     if (!requireLogin({
-      redirectUrl: init >= 1 && init <= 10 ? `/pages/thermometer/index?intensity=${Math.round(init)}` : "/pages/thermometer/index",
+      redirectUrl: validInit ? `/pages/thermometer/index?intensity=${start}` : "/pages/thermometer/index",
       message: "请先登录后再记录情绪温度。",
     })) return;
     this.loadAnchors();
@@ -84,10 +87,14 @@ Page({
       wx.showToast({ title: err.message || "刻度保存失败", icon: "none" });
     });
   },
-  clampIntensity(v) { return Math.max(1, Math.min(10, Math.round(Number(v) || 1))); },
+  clampIntensity(v) {
+    if (v === null || v === undefined || v === "" || typeof v === "boolean") return 0;
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.max(0, Math.min(10, Math.round(n))) : 0;
+  },
   syncIntensityVisual(v) {
     const l = this.clampIntensity(v);
-    this.setData({ intensityLevel: l, intensityPercent: l * 10, intensityTone: toneFor(l), semanticLabel: LABELS[l] || "平稳" });
+    this.setData({ intensityLevel: l, intensityPercent: l * 10, intensityTone: toneFor(l), semanticLabel: LABELS[l] || LABELS[0] });
   },
   onIntensityChange(e) { this.syncIntensityVisual(e.detail.value); },
   decreaseIntensity() { this.syncIntensityVisual(this.data.intensityLevel - 1); },
@@ -98,10 +105,16 @@ Page({
     vibe();
     this.setData({ emotionLabel: this.data.emotionLabel === w ? "" : w, saveError: "" });
   },
+  pickQuickScene(e) {
+    const w = cleanSceneLabel((e.currentTarget.dataset && e.currentTarget.dataset.scene) || "");
+    if (!w) return;
+    vibe();
+    this.setData({ sceneLabel: this.data.sceneLabel === w ? "" : w, saveError: "" });
+  },
   toggleDetails() { this.setData({ showDetails: !this.data.showDetails }); },
-  onValenceChange(event) { this.setData({ valenceLevel: this.clampIntensity(event.detail.value), detailsTouched: true }); },
-  onArousalChange(event) { this.setData({ arousalLevel: this.clampIntensity(event.detail.value), detailsTouched: true }); },
-  onControlChange(event) { this.setData({ controlLevel: this.clampIntensity(event.detail.value), detailsTouched: true }); },
+  onValenceChange(event) { this.setData({ valenceLevel: Math.max(1, this.clampIntensity(event.detail.value)), detailsTouched: true }); },
+  onArousalChange(event) { this.setData({ arousalLevel: Math.max(1, this.clampIntensity(event.detail.value)), detailsTouched: true }); },
+  onControlChange(event) { this.setData({ controlLevel: Math.max(1, this.clampIntensity(event.detail.value)), detailsTouched: true }); },
   onEmotionLabelInput(e) { this.setData({ emotionLabel: e.detail.value }); },
   onBriefInput(e) { this.setData({ briefText: e.detail.value }); },
   switchRange(e) {
@@ -123,9 +136,10 @@ Page({
       try { d = await api.getEmotionThermometerTrend({ range, date: this.data.date }); }
       catch (err) { if (range === "today") d = await api.getEmotionThermometerDay({ date: this.data.date }); else throw err; }
       if (this._disposed || id !== this._dayLoadId || !isCurrentAuthSession(s)) return;
-      const records = (Array.isArray(d && d.items) ? d.items : []).map((it) => ({
-        ...it, badgeLevel: this.clampIntensity(it.intensity_level), timeLabel: fmtTime(it.created_at, range), metaText: metaOf(it),
-      }));
+      const records = (Array.isArray(d && d.items) ? d.items : []).map((it) => {
+        const lv = this.clampIntensity(it.intensity_level);
+        return { ...it, intensity_level: lv, badgeLevel: Math.max(1, lv), timeLabel: fmtTime(it.created_at, range), metaText: metaOf(it) };
+      });
       const pts = buildTrendPoints(range, d || {});
       const idx = pts.length ? pts.length - 1 : -1;
       this.setData({
@@ -179,11 +193,37 @@ Page({
     const idx = rec ? this.data.trendPoints.findIndex((p) => p.id === rec.id) : -1;
     if (idx >= 0) this.setData({ selectedPointIndex: idx, selectedPoint: this.data.trendPoints[idx] }, () => this.drawTrendCanvas());
   },
+  confirmDeleteRecord(e) {
+    const id = String((e.currentTarget.dataset && e.currentTarget.dataset.id) || "");
+    if (!id || this._disposed) return;
+    wx.showModal && wx.showModal({
+      title: "撤回这条记录？",
+      content: "撤回后这条情绪温度记录将从列表和趋势中移除。",
+      confirmText: "确认撤回",
+      cancelText: "保留",
+      success: (res) => { if (res && res.confirm) this.performDeleteRecord(id); },
+    });
+  },
+  async performDeleteRecord(id) {
+    const s = captureAuthSession();
+    try {
+      await api.deleteEmotionThermometer(id);
+      if (this._disposed || !isCurrentAuthSession(s)) return;
+      const records = this.data.records.filter((r) => r.id !== id);
+      const recentRecords = this.data.recentRecords.filter((r) => r.id !== id);
+      this.setData({ records, recentRecords });
+      wx.showToast && wx.showToast({ title: "已撤回这条记录", icon: "success" });
+      this.loadTrend();
+    } catch (err) {
+      if (!this._disposed && isCurrentAuthSession(s)) wx.showToast && wx.showToast({ title: (err && err.message) || "撤回失败，请稍后再试", icon: "none" });
+    }
+  },
   saveRecord() {
     if (this.data.saving || this._disposed) return;
     const s = captureAuthSession();
-    const lv = this.data.intensityLevel;
+    const lv = this.clampIntensity(this.data.intensityLevel);
     const em = String(this.data.emotionLabel || "").trim();
+    const sc = cleanSceneLabel(this.data.sceneLabel);
     const ex = this.data.showDetails || this.data.detailsTouched;
     this.setData({ saving: true, saveError: "" });
     api.createEmotionThermometer({
@@ -192,6 +232,7 @@ Page({
       arousal_level: ex ? this.data.arousalLevel : undefined,
       control_level: ex ? this.data.controlLevel : undefined,
       emotion_label: em,
+      scene_label: sc || undefined,
       brief_text: this.data.briefText,
     }).then((rec) => {
       const ra = rec && rec.risk_assessment;
@@ -201,13 +242,13 @@ Page({
       if (this._disposed || !isCurrentAuthSession(s)) return;
       if (hi) {
         const sub = (ra && ra.risk_subtype && ra.risk_subtype !== "none" ? ra.risk_subtype : "") || (rec && rec.risk_subtype && rec.risk_subtype !== "none" ? rec.risk_subtype : "");
-        this.setData({ briefText: "", emotionLabel: "", saving: false, receipt: null });
+        this.setData({ briefText: "", emotionLabel: "", sceneLabel: "", saving: false, receipt: null });
         return nav(`/pages/emergency-guide/index${sub ? `?subtype=${encodeURIComponent(sub)}` : ""}`, true);
       }
       vibe();
       wx.showToast({ title: "已记录", icon: "success" });
       this.setData({
-        briefText: "", emotionLabel: "", saving: false, detailsTouched: false,
+        briefText: "", emotionLabel: "", sceneLabel: "", saving: false, detailsTouched: false,
         lastSavedIntensity: lv, lastSavedEmotion: em,
         receipt: (rec && rec.receipt) || { messages: [`已记下此刻 ${lv} 分的情绪温度。`], practice_available: true },
       });
@@ -218,11 +259,17 @@ Page({
       wx.showToast({ title: err.message || "保存失败", icon: "none" });
     });
   },
+  resolveSavedIntensity() {
+    const v = this.data.lastSavedIntensity;
+    return v !== null && v !== undefined ? v : this.data.intensityLevel;
+  },
   openDiaryWithTemperature() {
-    const q = [`intensity=${encodeURIComponent(String(this.data.lastSavedIntensity || this.data.intensityLevel))}`];
+    const q = [`intensity=${encodeURIComponent(String(this.resolveSavedIntensity()))}`];
     if (this.data.lastSavedEmotion) q.push(`emotion=${encodeURIComponent(this.data.lastSavedEmotion)}`);
     nav(`/pages/diary-form/index?${q.join("&")}`);
   },
-  openPractice() { nav(`/pages/task-detail/index?intensity=${encodeURIComponent(String(this.data.lastSavedIntensity || this.data.intensityLevel))}&source=thermometer`); },
+  openPractice() { nav(`/pages/task-detail/index?intensity=${encodeURIComponent(String(this.resolveSavedIntensity()))}&source=thermometer`); },
+  openEmergencyGuide() { nav("/pages/emergency-guide/index", true); },
+  openSupervision() { nav("/subpackages/staff/pages/supervision/index"); },
   dismissReceipt() { this.setData({ receipt: null }); },
 });

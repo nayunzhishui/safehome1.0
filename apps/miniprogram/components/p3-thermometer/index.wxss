@@ -1,142 +1,38 @@
-/* 横放玻璃管情绪温度计：支持触摸连续滑动与点按刻度，每跨越 1 档触发轻震动。 */
-:host {
-  display: block;
-  width: 100%;
-}
-
-.thermo {
-  position: relative;
-  width: 100%;
-  height: 136rpx;
-  touch-action: none;
-}
-
-.thermo__tube {
-  position: absolute;
-  left: 52rpx;
-  right: 0;
-  top: 28rpx;
-  height: 32rpx;
-  box-sizing: border-box;
-  border-radius: 16rpx;
-  background: var(--p3-mist);
-  box-shadow: inset 0 0 0 2rpx var(--p3-hairline);
-}
-
-.thermo__mercury {
-  position: absolute;
-  left: 52rpx;
-  top: 34rpx;
-  height: 20rpx;
-  border-radius: 10rpx;
-  transition: width 80ms ease-out;
-}
-
-.thermo--dragging .thermo__mercury,
-.thermo--dragging .thermo__marker {
-  transition: none;
-}
-
-.thermo__mercury--1 { background: var(--p3-intensity-1); }
-.thermo__mercury--2 { background: var(--p3-intensity-2); }
-.thermo__mercury--3 { background: var(--p3-intensity-3); }
-.thermo__mercury--4 { background: var(--p3-intensity-4); }
-.thermo__mercury--5 { background: var(--p3-intensity-5); }
-.thermo__mercury--6 { background: var(--p3-intensity-6); }
-.thermo__mercury--7 { background: var(--p3-intensity-7); }
-.thermo__mercury--8 { background: var(--p3-intensity-8); }
-.thermo__mercury--9 { background: var(--p3-intensity-9); }
-.thermo__mercury--10 { background: var(--p3-intensity-10); }
-
-.thermo__bulb {
-  position: absolute;
-  left: 0;
-  top: 8rpx;
-  width: 72rpx;
-  height: 72rpx;
-}
-
-.thermo__shine {
-  position: absolute;
-  left: 18rpx;
-  top: 24rpx;
-  width: 18rpx;
-  height: 18rpx;
-}
-
-.thermo__tick {
-  position: absolute;
-  top: 66rpx;
-  width: 3rpx;
-  height: 12rpx;
-  margin-left: -1.5rpx;
-  border-radius: 2rpx;
-  background: var(--p3-hairline);
-}
-
-.thermo__tick--current {
-  height: 16rpx;
-  background: var(--p3-primary);
-}
-
-.thermo__label {
-  position: absolute;
-  top: 84rpx;
-  width: 48rpx;
-  margin-left: -24rpx;
-  color: var(--p3-muted);
-  font-size: 26rpx;
-  line-height: 40rpx;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-}
-
-.thermo__label--current {
-  color: var(--p3-ink);
-  font-weight: 600;
-}
-
-.thermo__hit {
-  position: absolute;
-  top: 0;
-  width: 56rpx;
-  height: 136rpx;
-  margin-left: -28rpx;
-}
-
-.thermo__marker {
-  position: absolute;
-  top: 20rpx;
-  width: 48rpx;
-  height: 48rpx;
-  border-radius: 50%;
-  border: 6rpx solid var(--p3-on-primary);
-  box-sizing: border-box;
-  box-shadow: var(--p3-shadow-knob);
-  transition: left 80ms ease-out, transform 120ms ease;
-}
-
-.thermo__marker--dragging {
-  transform: scale(1.12);
-}
-
-.thermo__marker--1 { background: var(--p3-intensity-1); }
-.thermo__marker--2 { background: var(--p3-intensity-2); }
-.thermo__marker--3 { background: var(--p3-intensity-3); }
-.thermo__marker--4 { background: var(--p3-intensity-4); }
-.thermo__marker--5 { background: var(--p3-intensity-5); }
-.thermo__marker--6 { background: var(--p3-intensity-6); }
-.thermo__marker--7 { background: var(--p3-intensity-7); }
-.thermo__marker--8 { background: var(--p3-intensity-8); }
-.thermo__marker--9 { background: var(--p3-intensity-9); }
-.thermo__marker--10 { background: var(--p3-intensity-10); }
-
-@media (prefers-reduced-motion: reduce) {
-  .thermo__mercury,
-  .thermo__marker {
-    transition: none;
-  }
-  .thermo__marker--dragging {
-    transform: none;
-  }
-}
+/* 横放玻璃管情绪温度计：支持 0-10 触摸连续滑动与点按刻度，每跨越 1 档触发轻震动。 */
+:host{display:block;width:100%}
+.thermo{position:relative;width:100%;height:136rpx;touch-action:none}
+.thermo__tube{position:absolute;left:52rpx;right:0;top:28rpx;height:32rpx;box-sizing:border-box;border-radius:16rpx;background:var(--p3-mist);box-shadow:inset 0 0 0 2rpx var(--p3-hairline)}
+.thermo__mercury{position:absolute;left:52rpx;top:34rpx;height:20rpx;border-radius:10rpx;transition:width 80ms ease-out}
+.thermo--dragging .thermo__mercury,.thermo--dragging .thermo__marker{transition:none}
+.thermo__mercury--0{background:var(--p3-intensity-1)}
+.thermo__mercury--1{background:var(--p3-intensity-1)}
+.thermo__mercury--2{background:var(--p3-intensity-2)}
+.thermo__mercury--3{background:var(--p3-intensity-3)}
+.thermo__mercury--4{background:var(--p3-intensity-4)}
+.thermo__mercury--5{background:var(--p3-intensity-5)}
+.thermo__mercury--6{background:var(--p3-intensity-6)}
+.thermo__mercury--7{background:var(--p3-intensity-7)}
+.thermo__mercury--8{background:var(--p3-intensity-8)}
+.thermo__mercury--9{background:var(--p3-intensity-9)}
+.thermo__mercury--10{background:var(--p3-intensity-10)}
+.thermo__bulb{position:absolute;left:0;top:8rpx;width:72rpx;height:72rpx}
+.thermo__shine{position:absolute;left:18rpx;top:24rpx;width:18rpx;height:18rpx}
+.thermo__tick{position:absolute;top:66rpx;width:3rpx;height:12rpx;margin-left:-1.5rpx;border-radius:2rpx;background:var(--p3-hairline)}
+.thermo__tick--current{height:16rpx;background:var(--p3-primary)}
+.thermo__label{position:absolute;top:84rpx;width:48rpx;margin-left:-24rpx;color:var(--p3-muted);font-size:26rpx;line-height:40rpx;font-variant-numeric:tabular-nums;text-align:center}
+.thermo__label--current{color:var(--p3-ink);font-weight:600}
+.thermo__hit{position:absolute;top:0;width:52rpx;height:136rpx;margin-left:-26rpx}
+.thermo__marker{position:absolute;top:20rpx;width:48rpx;height:48rpx;border-radius:50%;border:6rpx solid var(--p3-on-primary);box-sizing:border-box;box-shadow:var(--p3-shadow-knob);transition:left 80ms ease-out,transform 120ms ease}
+.thermo__marker--dragging{transform:scale(1.12)}
+.thermo__marker--0{background:var(--p3-intensity-1)}
+.thermo__marker--1{background:var(--p3-intensity-1)}
+.thermo__marker--2{background:var(--p3-intensity-2)}
+.thermo__marker--3{background:var(--p3-intensity-3)}
+.thermo__marker--4{background:var(--p3-intensity-4)}
+.thermo__marker--5{background:var(--p3-intensity-5)}
+.thermo__marker--6{background:var(--p3-intensity-6)}
+.thermo__marker--7{background:var(--p3-intensity-7)}
+.thermo__marker--8{background:var(--p3-intensity-8)}
+.thermo__marker--9{background:var(--p3-intensity-9)}
+.thermo__marker--10{background:var(--p3-intensity-10)}
+@media (prefers-reduced-motion:reduce){.thermo__mercury,.thermo__marker{transition:none}.thermo__marker--dragging{transform:none}}
