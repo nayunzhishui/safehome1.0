@@ -544,6 +544,13 @@ function createSafeHomeApi(options = {}) {
     return "请求暂时没有完成，请稍后再试。";
   }
 
+  function pickDeepWindow(params) {
+    const raw = params && typeof params === "object" ? params.window_days : params;
+    if (typeof raw === "boolean" || raw === null || raw === undefined || raw === "") return null;
+    const n = Number(raw);
+    return n === 7 || n === 30 || n === 90 ? n : null;
+  }
+
   function queryString(params = {}) {
     const query = Object.keys(params)
       .filter((key) => params[key] !== undefined && params[key] !== "")
@@ -1053,20 +1060,23 @@ function createSafeHomeApi(options = {}) {
       });
     },
 
-    getDeepReportPreview() {
-      return request(API_ENDPOINTS.deepReportPreview, { requiresAuth: true });
+    getDeepReportPreview(params = {}) {
+      const days = pickDeepWindow(params);
+      return request(`${API_ENDPOINTS.deepReportPreview}${days ? queryString({ window_days: days }) : ""}`, { requiresAuth: true });
     },
 
-    generateDeepReport() {
+    generateDeepReport(params = {}) {
+      const days = pickDeepWindow(params);
       return request(API_ENDPOINTS.deepReport, {
         method: "POST",
-        data: {},
+        data: days ? { window_days: days } : {},
         requiresAuth: true,
       });
     },
 
-    getLatestDeepReport() {
-      return request(API_ENDPOINTS.deepReportLatest, { requiresAuth: true });
+    getLatestDeepReport(params = {}) {
+      const days = pickDeepWindow(params);
+      return request(`${API_ENDPOINTS.deepReportLatest}${days ? queryString({ window_days: days }) : ""}`, { requiresAuth: true });
     },
 
     getCommerceSkus() {

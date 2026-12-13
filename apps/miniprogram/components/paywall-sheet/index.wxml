@@ -1,112 +1,49 @@
 <page-container wx:if="{{!commerceBlocked}}" show="{{effectiveShow}}" position="bottom" round bind:afterleave="onClose">
-  <view class="paywall" role="dialog" aria-label="进阶陪伴与图谱样张说明">
-    <view class="paywall__handle" aria-hidden="true"></view>
-    <scroll-view scroll-y class="paywall__scroll">
-      <view class="paywall__body">
-        <view class="paywall__header">
-          <view class="journal-folio-bar paywall__folio">
-            <text class="journal-folio-bar__text">示例样张 | 透明说明</text>
-          </view>
-          <text class="paywall__title" role="heading" aria-level="2">个人养育压力模式图谱</text>
-          <text class="paywall__subtitle">以下为示例样张，真实图谱由你本人的记录整理而成，已购快照永久可读。</text>
-        </view>
-
-        <view class="paywall__preview" aria-label="脱敏个人养育压力模式图谱示例">
-          <view class="paywall__module">
-            <view class="paywall__module-head">
-              <text class="paywall__module-title">高频耗电时段</text>
-            </view>
-            <view class="paywall__slot-list">
-              <view wx:for="{{sampleMap.drainSlots}}" wx:key="rank" class="paywall__slot-item">
-                <view class="paywall__slot-copy">
-                  <text class="paywall__slot-time">{{item.slot}}</text>
-                  <text class="paywall__slot-note">{{item.note}}</text>
-                </view>
-              </view>
-            </view>
-          </view>
-
-          <view class="paywall__module">
-            <view class="paywall__module-head">
-              <text class="paywall__module-title">五维压力结构</text>
-            </view>
-            <view class="paywall__bars">
-              <view wx:for="{{sampleMap.stressDimensions}}" wx:key="label" class="paywall__bar-row">
-                <view class="paywall__bar-head">
-                  <text class="paywall__bar-label">{{item.label}}</text>
-                  <text class="paywall__bar-val">{{item.pct}}%</text>
-                </view>
-                <view class="paywall__bar-track">
-                  <view class="paywall__bar-fill paywall__bar-fill--{{item.tone}}" style="width: {{item.pct}}%;"></view>
-                </view>
-              </view>
-            </view>
-          </view>
-
-          <view class="paywall__module">
-            <view class="paywall__module-head">
-              <text class="paywall__module-title">实测最有效降温微卡</text>
-            </view>
-            <view class="paywall__card-list">
-              <view wx:for="{{sampleMap.effectiveCards}}" wx:key="title" class="paywall__card-item">
-                <text class="paywall__card-name">{{item.title}}</text>
-                <text class="paywall__card-delta">{{item.delta}}</text>
-              </view>
-            </view>
-          </view>
-
-          <view class="paywall__module paywall__module--last">
-            <view class="paywall__module-head">
-              <text class="paywall__module-title">未来 2 周极轻微调</text>
-            </view>
-            <text class="paywall__tip-text">{{sampleMap.twoWeekTip}}</text>
-          </view>
-        </view>
-
-        <view class="paywall__fit">
-          <view class="paywall__fit-block">
-            <text class="journal-pill journal-pill--celadon paywall__fit-pill">适合谁</text>
-            <view class="journal-slip__divider" aria-hidden="true"></view>
-            <text class="paywall__fit-text">想看清反复消耗自己的亲子触发点、复盘哪些降温微动作最管用、并慢慢松动自我苛责的家长。</text>
-          </view>
-          <view class="paywall__fit-block paywall__fit-block--boundary">
-            <text class="journal-pill journal-pill--clay paywall__fit-pill">不适合谁</text>
-            <view class="journal-slip__divider" aria-hidden="true"></view>
-            <text class="paywall__fit-text">如正处于急性危机、需要临床诊断或持续失眠低落，请优先使用官方求助渠道（12356、120、110、12338）与医院精神心理科门诊，不必购买。</text>
-          </view>
-        </view>
-
-        <block wx:if="{{hasSaleableSku}}">
-          <view wx:for="{{saleableSkus}}" wx:key="id" class="paywall__sku">
-            <view class="paywall__head">
-              <text class="paywall__name">{{item.name}}</text>
-              <text wx:if="{{item.priceText}}" class="paywall__price">¥{{item.priceText}}</text>
-            </view>
-            <text wx:if="{{item.includesText}}" class="paywall__includes">包含内容：{{item.includesText}}</text>
-            <button
-              wx:if="{{purchasable}}"
-              class="p3-btn {{index === 0 ? 'p3-btn--primary' : 'p3-btn--secondary'}} paywall__buy-btn"
-              loading="{{buyingSkuId === item.id}}"
-              disabled="{{!!buyingSkuId || commerceBlocked}}"
-              data-sku="{{item.id}}"
-              bindtap="onBuy"
-            >{{buyingSkuId === item.id ? '正在确认…' : '开启这项陪伴'}}</button>
-          </view>
-          <view wx:if="{{!purchasable}}" class="paywall__note">当前设备环境暂不支持直接开通，日常分诊、急救降温卡、温度计与记录均可照常免费使用。</view>
-        </block>
-
-        <view wx:else class="paywall__note">当前进阶图谱与专题工具包仍在内测筹备中，日常分诊、急救降温卡、温度计与记录均可免费使用。</view>
-
-        <view wx:if="{{errorMessage}}" class="paywall__error" role="alert">{{errorMessage}}</view>
-
-        <view class="paywall__boundary">
-          <text class="paywall__footnote">所有记录整理与练习仅用于家庭日常自我观察，不替代医学诊断或心理治疗。透明标价、不设限时倒计时与焦虑促销，服务与退款规则详见用户协议。</text>
-        </view>
-      </view>
-    </scroll-view>
-
-    <view class="paywall__footer">
-      <button class="p3-btn p3-btn--secondary paywall__close-btn" bindtap="onClose">继续使用免费功能</button>
-    </view>
-  </view>
+<view class="pw" role="dialog" aria-label="进阶陪伴与图谱样张说明">
+<view class="pw-bar" aria-hidden="true"></view>
+<scroll-view scroll-y class="pw-scr">
+<view class="pw-bd">
+<view class="pw-hd">
+<view class="journal-folio-bar"><text class="journal-folio-bar__text">示例样张 | 透明说明</text></view>
+<text class="pw-t" role="heading" aria-level="2">个人养育压力模式图谱</text>
+<text class="pw-sub">以下为示例样张，真实图谱由你本人的记录整理而成，已购快照永久可读。</text>
+</view>
+<view class="pw-box" aria-label="脱敏个人养育压力模式图谱示例">
+<view class="pw-mod">
+<text class="pw-mt">一日耗电时段示例</text>
+<view class="pw-bars">
+<view wx:for="{{sampleMap.drainSlots}}" wx:key="key" class="pw-br"><view class="pw-bh"><text class="pw-st">{{item.label}}</text><text class="pw-sn">{{item.note}}</text></view><view class="pw-trk"><view class="pw-fl pw-sf--{{item.tone}}" style="width:{{item.pct}}%"></view></view></view>
+</view>
+</view>
+<view class="pw-mod">
+<view class="pw-bh"><text class="pw-mt">五维压力结构（占比合 100%）</text><text class="pw-sn">虚线为上期对照</text></view>
+<view class="pw-bars">
+<view wx:for="{{sampleMap.stressDimensions}}" wx:key="label" class="pw-br"><view class="pw-bh"><text class="pw-bl">{{item.label}}</text><text class="pw-bv">{{item.pct}}%</text></view><view class="pw-trk"><view class="pw-fl pw-bf--{{item.tone}}" style="width:{{item.pct}}%"></view><view class="pw-pm" style="left:{{item.prevPct}}%" aria-hidden="true"></view></view></view>
+</view>
+</view>
+<view class="pw-mod">
+<text class="pw-mt">实测最有效降温微卡</text>
+<view class="pw-cl"><view wx:for="{{sampleMap.effectiveCards}}" wx:key="title" class="pw-ci"><text class="pw-cn">{{item.title}}</text><text class="pw-cd">{{item.delta}}</text></view></view>
+</view>
+<view class="pw-mod pw-mod--last"><text class="pw-mt">未来 2 周极轻微调</text><text class="pw-tip">{{sampleMap.twoWeekTip}}</text></view>
+</view>
+<view class="pw-fit">
+<view class="pw-fb"><text class="journal-pill journal-pill--celadon pw-fp">适合谁</text><view class="journal-slip__divider" aria-hidden="true"></view><text class="pw-ft">想看清反复消耗自己的亲子触发点、复盘哪些降温微动作最管用、并慢慢松动自我苛责的家长。</text></view>
+<view class="pw-fb pw-fb--b"><text class="journal-pill journal-pill--clay pw-fp">不适合谁</text><view class="journal-slip__divider" aria-hidden="true"></view><text class="pw-ft">如正处于急性危机、需要临床诊断或持续失眠低落，请优先使用官方求助渠道（12356、120、110、12338）与医院精神心理科门诊，不必购买。</text></view>
+</view>
+<block wx:if="{{hasSaleableSku}}">
+<view wx:for="{{saleableSkus}}" wx:key="id" class="pw-sku">
+<view class="pw-sh"><text class="pw-nm">{{item.name}}</text><text wx:if="{{item.priceText}}" class="pw-pr">¥{{item.priceText}}</text></view>
+<text wx:if="{{item.includesText}}" class="pw-sn">包含内容：{{item.includesText}}</text>
+<button wx:if="{{purchasable}}" class="p3-btn {{index === 0 ? 'p3-btn--primary' : 'p3-btn--secondary'}} pw-btn" loading="{{buyingSkuId === item.id}}" disabled="{{!!buyingSkuId || commerceBlocked}}" data-sku="{{item.id}}" bindtap="onBuy">{{buyingSkuId === item.id ? '正在确认…' : '开启这项陪伴'}}</button>
+</view>
+<view wx:if="{{!purchasable}}" class="pw-note">当前设备环境暂不支持直接开通，日常分诊、急救降温卡、温度计与记录均可照常免费使用。</view>
+</block>
+<view wx:else class="pw-note">当前进阶图谱与专题工具包仍在内测筹备中，日常分诊、急救降温卡、温度计与记录均可免费使用。</view>
+<view wx:if="{{errorMessage}}" class="pw-err" role="alert">{{errorMessage}}</view>
+<view class="pw-end"><text class="pw-sn">所有记录整理与练习仅用于家庭日常自我观察，不替代医学诊断或心理治疗。透明标价、不设限时倒计时与焦虑促销，服务与退款规则详见用户协议。</text></view>
+</view>
+</scroll-view>
+<view class="pw-ftb"><button class="p3-btn p3-btn--secondary pw-btn" bindtap="onClose">继续使用免费功能</button></view>
+</view>
 </page-container>

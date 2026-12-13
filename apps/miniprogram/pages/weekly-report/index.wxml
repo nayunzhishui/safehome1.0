@@ -1,273 +1,110 @@
-<view class="weekly-page {{uiThemeClass}}" role="main" aria-label="本周复盘">
-  <view class="weekly-head">
-    <view class="journal-folio-bar">
-      <text class="journal-folio-bar__text">每周手账回看</text>
-    </view>
-    <text class="weekly-head__title" role="heading" aria-level="1">{{activeTab === 'deep' ? '模式图谱' : '本周复盘'}}</text>
-  </view>
-  <view class="p3-segment weekly-segment" role="tablist" aria-label="复盘周期切换">
-    <button
-      class="p3-segment__item weekly-segment__item {{activeTab === 'weekly' ? 'p3-segment__item--active' : ''}}"
-      role="tab"
-      aria-selected="{{activeTab === 'weekly'}}"
-      data-tab="weekly"
-      bindtap="switchTab"
-    >本周复盘</button>
-    <button
-      class="p3-segment__item weekly-segment__item {{activeTab === 'deep' ? 'p3-segment__item--active' : ''}}"
-      role="tab"
-      aria-selected="{{activeTab === 'deep'}}"
-      data-tab="deep"
-      bindtap="switchTab"
-    >模式图谱</button>
-  </view>
-
-  <block wx:if="{{activeTab === 'deep'}}">
-    <page-state
-      wx:if="{{needsLogin}}"
-      kind="empty"
-      title="登录后查看本周复盘"
-      description="记录过情绪或练习后，这里会自动为你整理本周节奏。"
-      action-label="去登录"
-      bind:action="goLogin"
-    />
-    <page-state wx:elif="{{deepLoading}}" kind="loading" title="正在读取模式图谱进度" />
-    <page-state wx:elif="{{deepErrorMessage}}" kind="empty" title="个人养育压力模式图谱" description="{{deepErrorMessage}}" action-label="重新读取" bind:action="loadDeepTab" />
-    <block wx:else>
-      <deep-report-view
-        preview="{{deepPreview}}"
-        report="{{deepReport}}"
-        history-snapshots="{{historySnapshots}}"
-        generating="{{generatingDeep}}"
-        bind:generate="onGenerateDeepReport"
-        bind:purchase="openPaywall"
-        bind:selectsnapshot="onSelectHistorySnapshot"
-      />
-      <button class="p3-btn p3-btn--quiet weekly-growth-link" bindtap="openGrowthDashboard">查看长期成长档案明细 ›</button>
-    </block>
-  </block>
-
-  <block wx:else>
-    <page-state wx:if="{{loading}}" kind="loading" title="正在整理本周复盘" />
-
-    <page-state wx:elif="{{errorMessage}}" kind="error" title="周报暂时没有加载成功" description="{{errorMessage}}" action-label="重新加载" bind:action="refreshReport" />
-
-    <page-state
-      wx:elif="{{needsLogin || !report}}"
-      kind="empty"
-      title="登录后查看本周复盘"
-      description="记录过情绪或练习后，这里会自动为你整理本周节奏。"
-      action-label="去登录"
-      bind:action="goLogin"
-    />
-
-    <block wx:elif="{{isWeekEmpty}}">
-      <view class="journal-slip weekly-empty-card" role="region" aria-label="本周暂无记录">
-        <text wx:if="{{rangeText}}" class="weekly-empty-card__range">{{rangeText}}</text>
-        <text class="weekly-empty-card__text">本周还没有记录，可以先随手记一笔或测一次情绪温度。</text>
-        <view class="weekly-empty-card__actions">
-          <button class="p3-btn p3-btn--primary" bindtap="goDiaryForm">记一件事</button>
-          <button class="p3-btn p3-btn--secondary" bindtap="goThermometer">情绪温度计</button>
-        </view>
-      </view>
-
-      <button class="weekly-deep-card" data-tab="deep" bindtap="switchTab">
-        <text class="weekly-deep-card__title">查看模式图谱</text>
-        <p3-icon name="chevron-right" size="24" tone="ink" />
-      </button>
-
-      <button class="p3-btn p3-btn--quiet weekly-growth-link" bindtap="openGrowthDashboard">查看长期成长档案明细 ›</button>
-
-      <text class="journal-colophon">心安处  家庭情绪陪伴手账（这份复盘只用于自己回看，不是诊断或评价）</text>
-    </block>
-
-    <block wx:else>
-      <view class="weekly-kpi-strip" aria-label="本周记录概览">
-        <view wx:if="{{rangeText}}" class="weekly-kpi-strip__head">
-          <text class="weekly-kpi-strip__range">{{rangeText}}</text>
-        </view>
-        <view class="weekly-kpi-row">
-          <view wx:for="{{primaryStatCells}}" wx:key="label" class="weekly-kpi-cell {{index > 0 ? 'weekly-kpi-cell--divided' : ''}}">
-            <text class="weekly-kpi-cell__value">{{item.value}}</text>
-            <text class="weekly-kpi-cell__label">{{item.label}}</text>
-          </view>
-        </view>
-      </view>
-
-      <baseline-card wx:if="{{baseline}}" baseline="{{baseline}}" />
-
-      <view wx:if="{{peerSceneItems.length}}" class="weekly-peers">
-        <text class="weekly-peers__kicker">本周同行共振</text>
-        <text wx:for="{{peerSceneItems}}" wx:key="scene" class="weekly-peers__line">本周有 {{item.n}} 位家长也记了「{{item.scene}}」</text>
-      </view>
-
-      <view wx:if="{{progressSummary}}" class="weekly-section">
-        <p3-section-header title="近 7 天阶段反馈" />
-        <view class="journal-action-plate weekly-progress">
-          <view class="weekly-progress__top">
-            <view class="weekly-progress__copy">
-              <status-pill class="weekly-progress__pill" label="{{progressSummary.statusText}}" tone="{{progressSummary.status === 'low_confidence' ? 'neutral' : 'success'}}" />
-              <text class="weekly-progress__summary">{{progressSummary.summaryText}}</text>
-            </view>
-            <journal-stamp wx:if="{{!isHighRisk}}" text="周复盘" size="sm" tone="celadon" />
-          </view>
-          <view class="weekly-progress__next-row">
-            <text class="weekly-progress__next">下一步：{{progressSummary.nextAction}}</text>
-            <button wx:if="{{!isHighRisk}}" class="weekly-progress__cta" bindtap="openNextPractice">去试一步 ›</button>
-          </view>
-        </view>
-      </view>
-
-      <view wx:if="{{hasProfileClues}}" class="p3-notice">
-        <text class="p3-notice__title">阶段性画像线索</text>
-        <text class="p3-notice__body">本周画像可以作为理解近期压力状态的补充线索。</text>
-        <text wx:if="{{profileTrendNamesText}}" class="p3-notice__body">{{profileTrendNamesText}}</text>
-        <text wx:if="{{report.profile_trend && report.profile_trend.requires_review_count}}" class="p3-notice__body">若近期有持续高紧绷或安全困扰，请优先查看紧急求助安全指引或联系线下专业机构。</text>
-      </view>
-
-      <view wx:if="{{hasAssessments}}" class="weekly-section">
-        <p3-section-header title="本周测评记录" />
-        <view class="p3-group weekly-group">
-          <block wx:if="{{dimensionGroups.length}}">
-            <view
-              wx:for="{{dimensionGroups}}"
-              wx:key="worksheetId"
-              wx:for-item="group"
-              class="weekly-assessment {{index > 0 ? 'weekly-assessment--divided' : ''}}"
-            >
-              <button
-                class="weekly-assessment__head"
-                data-result-id="{{group.resultId}}"
-                data-worksheet-id="{{group.worksheetId}}"
-                bindtap="openAssessmentResult"
-              >
-                <text class="weekly-assessment__title">{{group.worksheetTitle}}</text>
-                <view class="weekly-assessment__go">
-                  <text class="weekly-assessment__go-text">查看报告</text>
-                  <p3-icon name="chevron-right" size="18" tone="muted" />
-                </view>
-              </button>
-              <view wx:for="{{group.dimensions}}" wx:key="key" class="weekly-row {{index < group.dimensions.length - 1 ? 'weekly-row--divided' : ''}}">
-                <text class="weekly-row__name">{{item.label}}</text>
-                <text class="weekly-delta weekly-delta--{{item.tone}}">{{item.arrow}}{{item.direction}} {{item.deltaText}}</text>
-              </view>
-            </view>
-          </block>
-          <text wx:elif="{{assessmentNamesText}}" class="weekly-group__text">{{assessmentNamesText}}</text>
-          <view wx:if="{{recommendedCardItems.length && !isHighRisk}}" class="weekly-rec-cards">
-            <text class="weekly-rec-cards__kicker">可顺手练习</text>
-            <button
-              wx:for="{{recommendedCardItems}}"
-              wx:key="id"
-              class="weekly-rec-cards__item {{index > 0 ? 'weekly-rec-cards__item--divided' : ''}}"
-              data-card-id="{{item.id}}"
-              bindtap="openPracticeCard"
-            >
-              <text class="weekly-rec-cards__title">{{item.title}}</text>
-              <p3-icon name="chevron-right" size="18" tone="muted" />
-            </button>
-          </view>
-        </view>
-      </view>
-
-      <view wx:if="{{hasThermometerData}}" class="weekly-section">
-        <p3-section-header title="情绪温度趋势" />
-        <view class="weekly-trend-card">
-          <view wx:if="{{trendPoints.length}}" class="weekly-trend-canvas-wrap">
-            <canvas
-              type="2d"
-              id="weeklyTrendCanvas"
-              class="weekly-trend-canvas"
-              aria-label="本周 7 天情绪温度迷你丝带"
-            ></canvas>
-          </view>
-          <text wx:if="{{report.thermometer_trend && report.thermometer_trend.trend_text}}" class="weekly-text">{{report.thermometer_trend.trend_text}}</text>
-          <text wx:if="{{thermometerDetailText && thermometerDetailText !== '本周还没有情绪温度记录。'}}" class="weekly-text weekly-text--muted weekly-nums">{{thermometerDetailText}}</text>
-        </view>
-      </view>
-
-      <view wx:if="{{topMoments.length}}" class="weekly-section">
-        <p3-section-header title="本周情绪较高的三次时刻" />
-        <view class="p3-group weekly-group">
-          <view wx:for="{{topMoments}}" wx:key="key" class="weekly-row {{index < topMoments.length - 1 ? 'weekly-row--divided' : ''}}">
-            <view class="weekly-moment__info">
-              <text class="weekly-row__name">{{item.scene}}</text>
-              <text wx:if="{{item.timeLabel}}" class="weekly-moment__time">{{item.timeLabel}}</text>
-            </view>
-            <text class="weekly-row__value">强度 {{item.intensity}} / 10</text>
-          </view>
-        </view>
-      </view>
-
-      <view wx:if="{{practicePairs.length}}" class="weekly-section">
-        <p3-section-header title="练习前后感受对照" />
-        <view class="p3-group weekly-group">
-          <view
-            wx:for="{{practicePairs}}"
-            wx:key="key"
-            class="weekly-pair {{index < practicePairs.length - 1 ? 'weekly-row--divided' : ''}}"
-            role="button"
-            aria-label="查看练习卡 {{item.title}}"
-            data-card-id="{{item.cardId}}"
-            bindtap="openPracticeCard"
-          >
-            <view class="weekly-pair__head">
-              <text class="weekly-pair__title">{{item.title}}</text>
-              <text wx:if="{{item.timeLabel}}" class="weekly-pair__time">{{item.timeLabel}}</text>
-            </view>
-            <before-after-badge before="{{item.before}}" after="{{item.after}}" />
-          </view>
-        </view>
-      </view>
-
-      <view wx:if="{{hasTrainingData}}" class="weekly-section">
-        <p3-section-header title="训练效用线索" />
-        <view class="weekly-trend-card">
-          <text wx:if="{{hasPerCardEffectiveness}}" class="weekly-text">{{trainingEffectivenessText}}</text>
-          <text wx:if="{{completedCardsText}}" class="weekly-text weekly-text--muted">已记录练习：{{completedCardsText}}</text>
-        </view>
-      </view>
-
-      <view wx:if="{{commonRows.length}}" class="weekly-section">
-        <p3-section-header title="本周常见" />
-        <view class="p3-group weekly-group">
-          <view wx:for="{{commonRows}}" wx:key="key" class="weekly-row {{index < commonRows.length - 1 ? 'weekly-row--divided' : ''}}">
-            <text class="weekly-row__name">{{item.kind}}｜{{item.name}}</text>
-            <text class="weekly-row__value">{{item.count}} 次</text>
-          </view>
-        </view>
-      </view>
-
-      <view wx:if="{{hasNextWeekCard}}" class="weekly-next">
-        <text class="weekly-next__kicker">下周可以继续的一小步</text>
-        <text wx:if="{{nextWeekSuggestionText}}" class="weekly-next__text">{{nextWeekSuggestionText}}</text>
-        <button wx:if="{{report.next_week_support}}" class="p3-btn p3-btn--primary weekly-next__support" bindtap="openNextWeekSupport">{{report.next_week_support.label || '查看紧急安全指引'}}</button>
-      </view>
-
-      <button wx:if="{{!isHighRisk}}" class="weekly-deep-card" data-tab="deep" bindtap="switchTab">
-        <text class="weekly-deep-card__title">查看近 30 天回看与模式图谱</text>
-        <p3-icon name="chevron-right" size="24" tone="ink" />
-      </button>
-
-      <next-step-card wx:if="{{!isHighRisk && nextSteps.length}}" items="{{nextSteps}}" />
-
-      <view class="weekly-actions">
-        <button class="p3-btn p3-btn--secondary" bindtap="refreshReport">刷新复盘</button>
-        <button class="p3-btn p3-btn--quiet weekly-growth-link" bindtap="openGrowthDashboard">查看长期成长档案明细 ›</button>
-        <button class="p3-btn p3-btn--quiet" bindtap="goHome">回到首页</button>
-      </view>
-
-      <text class="journal-colophon">心安处  家庭情绪陪伴手账（这份复盘只用于自己回看，不是诊断或评价）</text>
-    </block>
-  </block>
-
-  <paywall-sheet
-    show="{{paywallShow}}"
-    skus="{{paywallSkus}}"
-    platform="{{platform}}"
-    source="{{paywallSource}}"
-    suppressed="{{paywallSuppressed}}"
-    bind:purchased="onDeepReportPurchased"
-    bind:close="closePaywall"
-  />
+<view class="wk-page {{uiThemeClass}}" role="main" aria-label="本周复盘">
+<view class="wk-head"><view class="journal-folio-bar"><text class="journal-folio-bar__text">每周手账回看</text></view><text class="wk-title" role="heading" aria-level="1">{{activeTab === 'deep' ? '模式图谱' : '本周复盘'}}</text></view>
+<view class="p3-segment wk-seg" role="tablist" aria-label="复盘周期切换">
+<button class="p3-segment__item wk-seg-i {{activeTab === 'weekly' ? 'p3-segment__item--active' : ''}}" role="tab" aria-selected="{{activeTab === 'weekly'}}" data-tab="weekly" bindtap="switchTab">本周复盘</button>
+<button class="p3-segment__item wk-seg-i {{activeTab === 'deep' ? 'p3-segment__item--active' : ''}}" role="tab" aria-selected="{{activeTab === 'deep'}}" data-tab="deep" bindtap="switchTab">模式图谱</button>
+</view>
+<block wx:if="{{activeTab === 'deep'}}">
+<page-state wx:if="{{needsLogin}}" kind="empty" title="登录后查看本周复盘" description="记录过情绪或练习后，这里会自动为你整理本周节奏。" action-label="去登录" bind:action="goLogin" />
+<page-state wx:elif="{{deepLoading}}" kind="loading" title="正在读取模式图谱进度" />
+<page-state wx:elif="{{deepErrorMessage}}" kind="empty" title="个人养育压力模式图谱" description="{{deepErrorMessage}}" action-label="{{deepProductionClosed ? '' : '重新读取'}}" bind:action="loadDeepTab" />
+<block wx:else>
+<deep-report-view preview="{{deepPreview}}" report="{{deepReport}}" window-days="{{deepWindowDays}}" high-risk="{{isHighRisk}}" history-blocked="{{deepHistoryBlocked}}" history-snapshots="{{historySnapshots}}" generating="{{generatingDeep}}" bind:changewindow="onSelectDeepWindow" bind:generate="onGenerateDeepReport" bind:purchase="openPaywall" bind:selectsnapshot="onSelectHistorySnapshot" />
+<button wx:if="{{!isHighRisk}}" class="p3-btn p3-btn--quiet wk-link" bindtap="openGrowthDashboard">查看长期成长档案明细 ›</button>
+</block>
+</block>
+<block wx:else>
+<page-state wx:if="{{loading}}" kind="loading" title="正在整理本周复盘" />
+<page-state wx:elif="{{errorMessage}}" kind="error" title="周报暂时没有加载成功" description="{{errorMessage}}" action-label="重新加载" bind:action="refreshReport" />
+<page-state wx:elif="{{needsLogin || !report || !wk}}" kind="empty" title="登录后查看本周复盘" description="记录过情绪或练习后，这里会自动为你整理本周节奏。" action-label="去登录" bind:action="goLogin" />
+<block wx:elif="{{wk.empty}}">
+<view class="journal-slip wk-empty" role="region" aria-label="本周暂无记录">
+<text wx:if="{{wk.range}}" class="wk-range">{{wk.range}}</text>
+<text class="wk-body">本周还没有记录，可以先随手记一笔或测一次情绪温度。</text>
+<view class="wk-acts"><button class="p3-btn p3-btn--primary" bindtap="goDiaryForm">记一件事</button><button class="p3-btn p3-btn--secondary" bindtap="goThermometer">情绪温度计</button></view>
+</view>
+<button wx:if="{{!isHighRisk}}" class="wk-deep" data-tab="deep" bindtap="switchTab"><text class="wk-deep-t">查看 7 / 30 / 90 天可视化模式图谱</text><p3-icon name="chevron-right" size="24" tone="ink" /></button>
+<button class="p3-btn p3-btn--quiet wk-link" bindtap="openGrowthDashboard">查看长期成长档案明细 ›</button>
+<text class="journal-colophon">心安处  家庭情绪陪伴手账（这份复盘只用于自己回看，不是诊断或评价）</text>
+</block>
+<block wx:else>
+<view class="wk-kpi" aria-label="本周记录概览">
+<view wx:if="{{wk.range}}" class="wk-kpi-h"><text class="wk-range">{{wk.range}}</text></view>
+<view class="wk-kpi-r"><view wx:for="{{wk.stats}}" wx:key="label" class="wk-kpi-c {{index > 0 ? 'wk-kpi-c--d' : ''}}"><text class="wk-kpi-v">{{item.value}}</text><text class="wk-sub">{{item.label}}</text></view></view>
+</view>
+<baseline-card wx:if="{{baseline}}" baseline="{{baseline}}" />
+<view wx:if="{{wk.peers.length}}" class="wk-peers"><text class="wk-peers-k">本周同行共振</text><text wx:for="{{wk.peers}}" wx:key="scene" class="wk-txt wk-nums">本周有 {{item.n}} 位家长也记了「{{item.scene}}」</text></view>
+<view wx:if="{{wk.prog}}" class="wk-sec">
+<p3-section-header title="近 7 天阶段反馈" />
+<view class="journal-action-plate wk-prog">
+<view class="wk-prog-t"><view class="wk-prog-c"><status-pill label="{{wk.prog.statusText}}" tone="{{wk.prog.status === 'low_confidence' ? 'neutral' : 'success'}}" /><text class="wk-body">{{wk.prog.summaryText}}</text></view><journal-stamp wx:if="{{!isHighRisk}}" text="周复盘" size="sm" tone="celadon" /></view>
+<view class="wk-prog-n"><text class="wk-sub wk-flex">{{wk.prog.nextAction}}</text><button wx:if="{{!isHighRisk}}" class="wk-cta" bindtap="openNextPractice">去试一步 ›</button></view>
+</view>
+</view>
+<view wx:if="{{wk.hasP}}" class="p3-notice">
+<text class="p3-notice__title">阶段性画像线索</text>
+<text class="p3-notice__body">本周画像可以作为理解近期压力状态的补充线索。</text>
+<text wx:if="{{wk.pNames}}" class="p3-notice__body">{{wk.pNames}}</text>
+<text wx:if="{{report.profile_trend && report.profile_trend.requires_review_count}}" class="p3-notice__body">若近期有持续高紧绷或安全困扰，请优先查看紧急求助安全指引或联系线下专业机构。</text>
+</view>
+<view wx:if="{{wk.hasA}}" class="wk-sec">
+<p3-section-header title="本周测评记录" />
+<view class="p3-group wk-grp">
+<block wx:if="{{dimensionGroups.length}}">
+<view wx:for="{{dimensionGroups}}" wx:key="worksheetId" wx:for-item="group" class="wk-as {{index > 0 ? 'wk-as--d' : ''}}">
+<button class="wk-as-h" data-result-id="{{group.resultId}}" data-worksheet-id="{{group.worksheetId}}" bindtap="openAssessmentResult"><text class="wk-as-t">{{group.worksheetTitle}}</text><view class="wk-go"><text class="wk-go-t">查看报告</text><p3-icon name="chevron-right" size="18" tone="muted" /></view></button>
+<view wx:for="{{group.dimensions}}" wx:key="key" class="wk-row {{index < group.dimensions.length - 1 ? 'wk-row--d' : ''}}"><text class="wk-row-n">{{item.label}}</text><text class="wk-delta wk-delta--{{item.tone}}">{{item.arrow}}{{item.direction}} {{item.deltaText}}</text></view>
+</view>
+</block>
+<text wx:elif="{{wk.aNames}}" class="wk-grp-t">{{wk.aNames}}</text>
+<view wx:if="{{wk.recs.length && !isHighRisk}}" class="wk-rec">
+<text class="wk-sub">可顺手练习</text>
+<button wx:for="{{wk.recs}}" wx:key="id" class="wk-rec-i {{index > 0 ? 'wk-as--d' : ''}}" data-card-id="{{item.id}}" bindtap="openPracticeCard"><text class="wk-rec-t">{{item.title}}</text><p3-icon name="chevron-right" size="18" tone="muted" /></button>
+</view>
+</view>
+</view>
+<view wx:if="{{wk.hasTh}}" class="wk-sec">
+<p3-section-header title="情绪温度趋势" />
+<view class="journal-slip wk-card">
+<view wx:if="{{!isHighRisk && trendPoints.length}}" class="wk-cv-w"><canvas type="2d" id="weeklyTrendCanvas" class="wk-cv" bindtap="onTapWeeklyCanvas" aria-label="本周 7 天情绪温度迷你丝带"></canvas></view>
+<view wx:if="{{!isHighRisk && selectedWeeklyPoint}}" class="wk-strip" aria-live="polite">
+<view class="wk-strip-h"><text class="wk-strip-d">{{selectedWeeklyPoint.fullLabel}}</text><text class="wk-strip-v">{{selectedWeeklyPoint.displayLevel}}</text></view>
+<text wx:if="{{selectedWeeklyPoint.rangeMeta || selectedWeeklyPoint.emotion}}" class="wk-sub">{{selectedWeeklyPoint.rangeMeta}}{{selectedWeeklyPoint.rangeMeta && selectedWeeklyPoint.emotion ? '，' : ''}}{{selectedWeeklyPoint.emotion}}</text>
+<text wx:if="{{selectedWeeklyPoint.brief}}" class="wk-sub">{{selectedWeeklyPoint.brief}}</text>
+</view>
+<text wx:if="{{report.thermometer_trend && report.thermometer_trend.trend_text}}" class="wk-txt">{{report.thermometer_trend.trend_text}}</text>
+<text wx:if="{{wk.thDet}}" class="wk-txt wk-muted wk-nums">{{wk.thDet}}</text>
+</view>
+</view>
+<view wx:if="{{wk.moments.length}}" class="wk-sec">
+<p3-section-header title="本周情绪较高的三次时刻" />
+<view class="p3-group wk-grp">
+<view wx:for="{{wk.moments}}" wx:key="key" class="wk-row {{index < wk.moments.length - 1 ? 'wk-row--d' : ''}}"><view class="wk-col"><text class="wk-row-n">{{item.scene}}</text><text wx:if="{{item.timeLabel}}" class="wk-sub wk-nums">{{item.timeLabel}}</text></view><text class="wk-row-v">强度 {{item.intensity}} / 10</text></view>
+</view>
+</view>
+<view wx:if="{{wk.pairs.length}}" class="wk-sec">
+<p3-section-header title="练习前后感受对照" />
+<view class="p3-group wk-grp">
+<view wx:for="{{wk.pairs}}" wx:key="key" class="wk-pair {{index < wk.pairs.length - 1 ? 'wk-row--d' : ''}}" role="button" aria-label="查看练习卡 {{item.title}}" data-card-id="{{item.cardId}}" bindtap="openPracticeCard"><view class="wk-pair-h"><text class="wk-rec-t">{{item.title}}</text><text wx:if="{{item.timeLabel}}" class="wk-sub wk-nums">{{item.timeLabel}}</text></view><before-after-badge before="{{item.before}}" after="{{item.after}}" /></view>
+</view>
+</view>
+<view wx:if="{{wk.hasTr}}" class="wk-sec">
+<p3-section-header title="训练效用线索" />
+<view class="journal-slip wk-card"><text wx:if="{{wk.hasEff}}" class="wk-txt">{{wk.trTxt}}</text><text wx:if="{{wk.cardsTxt}}" class="wk-txt wk-muted">已记录练习：{{wk.cardsTxt}}</text></view>
+</view>
+<view wx:if="{{wk.rows.length}}" class="wk-sec">
+<p3-section-header title="本周常见" />
+<view class="p3-group wk-grp"><view wx:for="{{wk.rows}}" wx:key="key" class="wk-row {{index < wk.rows.length - 1 ? 'wk-row--d' : ''}}"><text class="wk-row-n">{{item.kind}}｜{{item.name}}</text><text class="wk-row-v">{{item.count}} 次</text></view></view>
+</view>
+<view wx:if="{{wk.hasNext}}" class="wk-next"><text class="wk-next-k">下周可以继续的一小步</text><text wx:if="{{wk.nextTxt}}" class="wk-next-t">{{wk.nextTxt}}</text><button wx:if="{{report.next_week_support}}" class="p3-btn p3-btn--primary wk-next-b" bindtap="openNextWeekSupport">{{report.next_week_support.label || '查看紧急安全指引'}}</button></view>
+<button wx:if="{{!isHighRisk}}" class="wk-deep" data-tab="deep" bindtap="switchTab"><text class="wk-deep-t">查看 7 / 30 / 90 天可视化模式图谱</text><p3-icon name="chevron-right" size="24" tone="ink" /></button>
+<view class="wk-acts">
+<button class="p3-btn p3-btn--secondary" bindtap="refreshReport">刷新复盘</button>
+<button class="p3-btn p3-btn--quiet wk-link" bindtap="openGrowthDashboard">查看长期成长档案明细 ›</button>
+<button class="p3-btn p3-btn--quiet" bindtap="goHome">回到首页</button>
+</view>
+<text class="journal-colophon">心安处  家庭情绪陪伴手账（这份复盘只用于自己回看，不是诊断或评价）</text>
+</block>
+</block>
+<paywall-sheet show="{{paywallShow}}" skus="{{paywallSkus}}" platform="{{platform}}" source="{{paywallSource}}" suppressed="{{paywallSuppressed}}" bind:purchased="onDeepReportPurchased" bind:close="closePaywall" />
 </view>
