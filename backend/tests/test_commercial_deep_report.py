@@ -401,3 +401,59 @@ def test_deep_report_latest_null_preview_support_first_and_completed_checkins(tm
         resp = getattr(client, method)(path, headers=student_headers)
         assert resp.status_code == 403
         assert resp.get_json()["error"]["code"] == "age_verification_required"
+
+
+def test_live_safety_controls_cached_preview_generation_and_history(tmp_path):
+    app = _fresh_app(tmp_path)
+    client = app.test_client()
+    user_id, headers = _register(client, "deep-live-safety")
+    database = importlib.import_module("database")
+    service = importlib.import_module("services.deep_report_service")
+    now = datetime.now(BEIJING)
+    days = _eight_diaries(database, user_id, now.date().isoformat())
+    for diary_id in days[:3]:
+        _insert_checkin(database, user_id, diary_id, 7, 3, now.date().isoformat())
+
+    def update_state(tier, until):
+        # Keep updated_at constant to exercise the cache hit path.
+        with database.get_connection() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO user_safety_states (user_id, current_tier, cooldown_until_iso, updated_at) "
+                "VALUES (?, ?, ?, ?)", (user_id, tier, until, now.isoformat()),
+            )
+            conn.commit()
+
+    def read(method, path):
+        response = getattr(client, method)("/api/deep-report" + path, headers=headers)
+        assert response.status_code == 200, response.get_json()
+        return response.get_json()["data"]
+
+    update_state("low", None)
+    assert read("get", "/preview")["show_support_first"] is False
+    saved = read("post", "")
+    assert saved["pattern_map"]["two_week_micro_route"]["week_1"]["micro_action"]
+    assert saved["plan_seed"]["card_ids"]
+
+    for tier, until in (("high", None), ("medium", (now + timedelta(hours=1)).isoformat())):
+        update_state(tier, until)
+        preview = read("get", "/preview")
+        assert preview["show_support_first"] is True
+        assert preview["payment_ready"] is False
+        for snapshot in (read("post", ""), read("get", "/latest")):
+            assert snapshot["safety"]["show_support_first"] is True
+            assert snapshot["sections"]["support"]["available"]
+            assert snapshot["plan_seed"] == {"card_ids": []}
+            assert snapshot["pattern_map"]["two_week_micro_route"] == {}
+            assert snapshot["period_series"] == saved["period_series"]
+    assert service.get_latest(user_id) == saved
+
+    update_state("medium", (now - timedelta(hours=1)).isoformat())
+    assert read("get", "/preview")["show_support_first"] is False
+    assert read("get", "/latest")["pattern_map"]["two_week_micro_route"] == saved["pattern_map"]["two_week_micro_route"]
+
+    legacy = {"recommended_cards": ["card"], "sections": {"next_steps": ["try"]},
+              "pattern_map": {"two_week_plan": {"week_1": "try"}}}
+    projected = service._apply_safety_overlay(legacy, True)
+    assert projected["recommended_cards"] == [] and projected["sections"]["next_steps"] == []
+    assert projected["pattern_map"]["two_week_plan"] == {}
+    assert legacy["sections"]["next_steps"] == ["try"]

@@ -1,4 +1,5 @@
-// Author: Antigravity | Date: 2026-12-10 | Tool created by Antigravity
+// Author: Antigravity | Date: 2026-12-14 | Tool created by Antigravity
+// 松动完美 10 工坊三阶全集（入门 / 深化 / 沉淀）+ 4 能力轻筛选 + 全量 22 键云同步防覆写。
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { getAuthSessionRevision, getToken, getUser, subscribeAuthSession } from "../../services/authState";
 import { CompanionShell } from "../../components/CompanionShell";
@@ -6,6 +7,8 @@ import {
   CoolingCompassionWorkshop,
   FRIEND_PRESETS,
 } from "../../components/topic/CoolingCompassionWorkshop";
+import { CoreWorkshopTiersPanel } from "../../components/topic/CoreWorkshopTiersPanel";
+import { ExtensionWorkshopsPanel } from "../../components/topic/ExtensionWorkshopsPanel";
 import {
   MicroExperimentWorkshop,
   SAFE_EXPERIMENTS,
@@ -27,115 +30,61 @@ import {
 } from "../../components/topic/ValuePieWorkshop";
 import { WritingFeedbackPanel } from "../../components/topic/WritingFeedbackPanel";
 import {
+  appendIfThenAnchor,
+  markPhraseEffective,
+  normalizePhraseText,
+  nowIsoStamp,
+  recordWorkshopMastery,
+  usePerfectionismCloudSync,
+  type BedtimeClosureRecord,
   type CloudSyncStatus,
   type CoolDownNoteRecord,
+  type EffectivePhraseRecord,
   type ExperimentRecord,
+  type IfThenAnchorRecord,
+  type PreventionNoteRecord,
   type RefereeRewriteRecord,
+  type RepairRecord,
+  type RuleRewriteRecord,
   type WorkshopCloudPatch,
-  normalizePhraseText,
-  usePerfectionismCloudSync,
+  type WorkshopMasteryMap,
 } from "../../components/topic/perfectionismCloudSync";
+import {
+  CAPABILITY_FILTERS,
+  CHILD_STAGE_OPTIONS,
+  DK09_OFFICIAL_HOTLINES,
+  filterWorkshopsByCapability,
+  formatDisplayTimestamp,
+  formatMasterySummary,
+  getFullWorkshopMeta,
+  isCoreWorkshopKey,
+  loadSavedChildStage,
+  normalizeChildStage,
+  normalizeTierKey,
+  resolveFullWorkshopRoute,
+  saveChildStageLocal,
+  TIER_OPTIONS,
+  type CapabilityFilterKey,
+  type ChildStageId,
+  type ExperimentLadderItem,
+  type FullWorkshopKey,
+  type RuleSubMode,
+  type WorkshopTierKey,
+} from "../../components/topic/workshopSeriesData";
 import { AppLink, navigate, useLocationState } from "../../router";
 import {
   getPhraseLibrary,
   requestWritingFeedback,
+  type PhraseSceneMeta,
   type PhraseSwapItem,
   type WritingFeedbackResponse,
 } from "../../services/domains/contentLibraryApi";
-
-type WorkshopKey = "pie" | "referee" | "experiment" | "up" | "phrases";
-
-const WORKSHOP_KEYS: WorkshopKey[] = ["pie", "referee", "experiment", "up", "phrases"];
+import type { PerfectionismSnapshot } from "../../services/domains/parentCompanionApi";
 
 const PIE_SNAPSHOT_KEY = "safehome:web:topicPieSnapshots";
 const TONIGHT_PHRASE_KEY = "safehome:web:tonightPhrases";
 const TOPIC_LOGS_KEY = "safehome:web:topicPracticeLogs";
 const LEGACY_CUSTOM_SWAPS_KEY = "safehome:customPhraseSwaps";
-
-const WORKSHOP_META: Record<
-  WorkshopKey,
-  {
-    label: string;
-    scene: string;
-    guideTitle: string;
-    steps: string[];
-    vagueExample: string;
-    concreteExample: string;
-    writeInstruction: string;
-    emptyHistoryCopy: string;
-  }
-> = {
-  pie: {
-    label: "自我价值饼图",
-    scene: "养育完美主义",
-    guideTitle: "自我价值饼图：看看日常角色占比",
-    steps: [
-      "在「现在的分配」里向外拖动任意扇区拉出观察，或拖动边缘圆点与滑块调节占比（总和自动保持 100%）。",
-      "留意每一块目前在圆盘里占了多少空间，以及拉出不同角色时心里的直观感受。",
-      "切到「想松动一点」，从你当前的分配出发微调比例，或试试「切开新一块」为自己留出一小块留白。",
-    ],
-    vagueExample: "我整天围着家里转，好累。",
-    concreteExample: "刚才拉出「养育与陪伴」那块，发现平时绝大部分心思都放在这儿，孩子一顶嘴我整个人就慌；我想把「独处喘息」切出一小块。",
-    writeInstruction: "在右侧写下 1–2 句：拉出某块或切开新块时你注意到了什么？今晚想先给哪一小块留 5 分钟？",
-    emptyHistoryCopy: "保存第一张饼图快照后，你每次的角色分配与观察都会留在这里，方便回看松动变化。",
-  },
-  referee: {
-    label: "内在裁判调音台",
-    scene: "自责内疚",
-    guideTitle: "内在裁判调音台：三步调小苛责音量",
-    steps: [
-      "先把刚才脑子里责备自己的原话放进卡片，点「语音引导」听一听它听起来有多急。",
-      "把卡片从「脑海里」拖进或移入「屋角收音机」，再用推子把音量慢慢调到 3 格附近。",
-      "选一句或在右侧改写一句更贴近事实的友善回应，不必说大话，只说此刻站得住脚的话。",
-    ],
-    vagueExample: "我今天又没做好，很烦。",
-    concreteExample: "九点半盯数学题没忍住声音大了，脑子里脱口骂“你真没耐心”。移到外面并拧到 3 格后，我想告诉自己：我只是太累了。",
-    writeInstruction: "在右侧微调那句给自己的友善回应，写完即可保存并获取即时回应。",
-    emptyHistoryCopy: "把苛责声调低并保存回应后，最近 5 次改写记录会留在这里，下次自责时能直接回看。",
-  },
-  experiment: {
-    label: "微瑕实验对照尺",
-    scene: "养育完美主义",
-    guideTitle: "微瑕实验对照尺：安全对照担心与实际",
-    steps: [
-      "自己写一件或从安全低后果清单挑 1 件留一点小瑕疵、也不会伤害安全或承诺的日常小事。",
-      "标记事前「有多担心会出事」0–10，并在右侧如实记下那句最担心的预测。",
-      "做完后（或回想最近一次类似小事），标记事后实际刻度并补写「实际发生了什么」，看看真实落差。",
-    ],
-    vagueExample: "担心不好，后来还行。",
-    concreteExample: "选了“客厅留一点乱”，本来担心家人会抱怨家里乱糟糟（担心 7）；实际大家吃完饭聊了会儿天，根本没人提客厅的事（实际 1）。",
-    writeInstruction: "在右侧填完「担心会发生」和「实际发生了」两行，保存后即可回看事前与事后落差。",
-    emptyHistoryCopy: "保存微瑕小实验后，每次「事前担心 vs 实际发生」的真实落差都会留在这里，可随时点开补记事后结果。",
-  },
-  up: {
-    label: "先降温，再对自己说",
-    scene: "情绪失控",
-    guideTitle: "先降温再书写：身体稳住后再安慰自己",
-    steps: [
-      "先拉情绪温度滑轨（8 分以上先停在 1 分钟着陆暂停卡），再在人体轮廓上点出紧绷部位。",
-      "跟着动态呼吸圆环做 30 秒吸 4 秒 / 呼 6 秒，让身体先松开一点。",
-      "在卡片正面写下你会怎么安慰好朋友，再翻到背面完成自我关怀三句话并保存。",
-    ],
-    vagueExample: "今天很焦虑，希望自己放松一点。",
-    concreteExample: "刚才温度 8 分、胸口发紧，呼气 30 秒后降了一点。对好朋友我会说“你已经撑了一整天了”，翻到背面我也想这样告诉自己。",
-    writeInstruction: "完成左侧降温与三步书写后，在右侧保存即可同步留档并获取即时回应。",
-    emptyHistoryCopy: "保存一次降温与自我关怀三句话后，最近 5 条记录会留在这里，提醒自己曾经稳住过。",
-  },
-  phrases: {
-    label: "气话换法翻卡",
-    scene: "亲子沟通",
-    guideTitle: "气话换法翻卡：先停三秒换一句顺口的话",
-    steps: [
-      "按家庭场景筛选最近最容易卡壳的一组话，也可以在下方写一张你家专属翻卡。",
-      "点击卡片翻看背面：先看或听正面急躁脱口版，再换个温和说法听一遍稳住重说版。",
-      "挑一句最顺口的点「收藏今晚试一句」，它会直接出现在右侧收藏清单里，方便一键复制。",
-    ],
-    vagueExample: "以后要好好说话。",
-    concreteExample: "今晚孩子磨蹭时，我想把“磨磨蹭蹭干什么呢”换成“我看你现在有点累，先写前两题休息五分钟好吗”。",
-    writeInstruction: "翻完卡片后，可以在右侧记一句你今晚最想试的场景与那句话。",
-    emptyHistoryCopy: "在左侧写一张专属气话翻卡后，你定制的最近 5 张翻卡也会同步留在这里。",
-  },
-};
 
 const SYNC_STATUS_SHORT: Record<CloudSyncStatus, string> = {
   guest: "暂存本机",
@@ -143,14 +92,6 @@ const SYNC_STATUS_SHORT: Record<CloudSyncStatus, string> = {
   synced: "网页与小程序互通",
   saving: "正在同步…",
   offline: "暂存本机",
-};
-
-const WORKSHOP_TONE_TAG: Record<WorkshopKey, string> = {
-  pie: "平稳复盘",
-  referee: "自责发紧",
-  experiment: "松动高标准",
-  up: "先给身体降温",
-  phrases: "换句顺口话",
 };
 
 function safeNormalizePhraseText(raw?: unknown): string {
@@ -170,8 +111,8 @@ function safeNormalizePhraseScene(raw?: string | null): string {
   return String(raw || "").trim() || "亲子沟通";
 }
 
-function EmptyHistoryGlyph({ workshop }: { workshop: WorkshopKey }) {
-  if (workshop === "pie") {
+function EmptyHistoryGlyph({ workshop }: { workshop: FullWorkshopKey }) {
+  if (workshop === "pie" || workshop === "handoff") {
     return (
       <svg className="cp-topic-empty-glyph" width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true">
         <circle cx="18" cy="18" r="13" stroke="currentColor" strokeWidth="1.4" strokeDasharray="2.5 2.5" />
@@ -180,7 +121,7 @@ function EmptyHistoryGlyph({ workshop }: { workshop: WorkshopKey }) {
       </svg>
     );
   }
-  if (workshop === "referee") {
+  if (workshop === "referee" || workshop === "compare") {
     return (
       <svg className="cp-topic-empty-glyph" width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true">
         <rect x="6" y="10" width="24" height="17" rx="4" fill="var(--cp-mist)" stroke="currentColor" strokeWidth="1.4" />
@@ -189,7 +130,7 @@ function EmptyHistoryGlyph({ workshop }: { workshop: WorkshopKey }) {
       </svg>
     );
   }
-  if (workshop === "experiment") {
+  if (workshop === "experiment" || workshop === "rule") {
     return (
       <svg className="cp-topic-empty-glyph" width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true">
         <path d="M7 13H29" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
@@ -199,7 +140,7 @@ function EmptyHistoryGlyph({ workshop }: { workshop: WorkshopKey }) {
       </svg>
     );
   }
-  if (workshop === "up") {
+  if (workshop === "up" || workshop === "bedtime") {
     return (
       <svg className="cp-topic-empty-glyph" width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true">
         <circle cx="18" cy="18" r="12" fill="var(--cp-mist)" stroke="currentColor" strokeWidth="1.3" strokeDasharray="3 3" />
@@ -269,24 +210,6 @@ function loadLegacyCustomSwaps(): PhraseSwapItem[] {
   }
 }
 
-function formatNowStamp(): string {
-  const now = new Date();
-  const mm = String(now.getMonth() + 1).padStart(2, "0");
-  const dd = String(now.getDate()).padStart(2, "0");
-  const hh = String(now.getHours()).padStart(2, "0");
-  const min = String(now.getMinutes()).padStart(2, "0");
-  return `${mm}-${dd} ${hh}:${min}`;
-}
-
-function formatDisplayStamp(raw?: string): string {
-  const clean = String(raw || "").trim();
-  if (!clean) return "已保存";
-  if (clean.length >= 16 && /^\d{4}[-/]/.test(clean)) {
-    return clean.slice(5, 16);
-  }
-  return clean.slice(0, 16);
-}
-
 async function copyTextToClipboard(text: string): Promise<boolean> {
   const clean = text.trim();
   if (!clean) return false;
@@ -327,16 +250,26 @@ export function CompanionTopicPage() {
 function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
   const location = useLocationState();
 
-  const initialWorkshop = useMemo<WorkshopKey>(() => {
+  const parsedRoute = useMemo(() => {
     const params = new URLSearchParams(location.search || "");
-    const w = params.get("workshop");
-    if (w === "pie" || w === "referee" || w === "experiment" || w === "up" || w === "phrases") {
-      return w;
-    }
-    return "pie";
+    const resolved = resolveFullWorkshopRoute(params.get("workshop"));
+    const tier = normalizeTierKey(params.get("tier"));
+    const rawStage = params.get("stage");
+    const stage: ChildStageId = rawStage ? normalizeChildStage(rawStage) : loadSavedChildStage();
+    return {
+      workshop: resolved.workshop,
+      ruleSubMode: resolved.ruleSubMode,
+      tier,
+      stage,
+      hasStageParam: Boolean(rawStage),
+    };
   }, [location.search]);
 
-  const [activeWorkshop, setActiveWorkshop] = useState<WorkshopKey>(initialWorkshop);
+  const [capabilityFilter, setCapabilityFilter] = useState<CapabilityFilterKey>("all");
+  const [activeWorkshop, setActiveWorkshop] = useState<FullWorkshopKey>(parsedRoute.workshop);
+  const [activeTier, setActiveTier] = useState<WorkshopTierKey>(parsedRoute.tier);
+  const [childStage, setChildStage] = useState<ChildStageId>(parsedRoute.stage);
+  const [ruleSubMode, setRuleSubMode] = useState<RuleSubMode>(parsedRoute.ruleSubMode);
 
   // --- Workshop 1: Value Pie ---
   const [pieMode, setPieMode] = useState<"now" | "ease">("now");
@@ -381,10 +314,26 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
 
   // --- Workshop 5: Phrase Flip Cards ---
   const [allSwaps, setAllSwaps] = useState<PhraseSwapItem[]>([]);
+  const [phraseScenes, setPhraseScenes] = useState<PhraseSceneMeta[]>([]);
   const [customSwaps, setCustomSwaps] = useState<PhraseSwapItem[]>(() => loadLegacyCustomSwaps());
   const [tonightPhrases, setTonightPhrases] = useState<string[]>(() =>
     loadJsonStorage<string[]>(TONIGHT_PHRASE_KEY, [], ownerUserId),
   );
+
+  // --- Workshops 6-10 & Stage 16 Shared Collections ---
+  const [ruleRewrites, setRuleRewrites] = useState<RuleRewriteRecord[]>([]);
+  const [bedtimeClosures, setBedtimeClosures] = useState<BedtimeClosureRecord[]>([]);
+  const [preventionNotes, setPreventionNotes] = useState<PreventionNoteRecord[]>([]);
+  const [repairRecords, setRepairRecords] = useState<RepairRecord[]>([]);
+  const [ifThenAnchors, setIfThenAnchors] = useState<IfThenAnchorRecord[]>([]);
+  const [effectivePhrases, setEffectivePhrases] = useState<EffectivePhraseRecord[]>([]);
+  const [workshopMastery, setWorkshopMastery] = useState<WorkshopMasteryMap>({});
+
+  // --- Controlled High-Stress & Safety Guards for Workshops 8 / 9 / 10 ---
+  const [compareTemp, setCompareTemp] = useState<number>(6);
+  const [handoffSafetyConfirmed, setHandoffSafetyConfirmed] = useState<boolean>(false);
+  const [repairTemp, setRepairTemp] = useState<number | null>(null);
+  const [cloudRiskReceipt, setCloudRiskReceipt] = useState<PerfectionismSnapshot | null>(null);
 
   // --- Right Pane: Shared Note, Copy Feedback & Backend Writing Feedback ---
   const [noteText, setNoteText] = useState("");
@@ -412,7 +361,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
     };
   }, []);
 
-  // --- 5 工坊统一云同步（GET/POST /api/perfectionism/state） ---
+  // --- 10 工坊全量 22 键统一云同步（GET/POST /api/perfectionism/state） ---
   const applyCloudPatch = useCallback(
     (patch: WorkshopCloudPatch) => {
       if (patch.nowSlices) setNowSlices(patch.nowSlices);
@@ -444,9 +393,20 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
         setTonightPhrases(patch.tonightPhrases);
         saveJsonStorage(TONIGHT_PHRASE_KEY, patch.tonightPhrases, ownerUserId);
       }
+      if (patch.ruleRewrites !== undefined) setRuleRewrites(patch.ruleRewrites);
+      if (patch.bedtimeClosures !== undefined) setBedtimeClosures(patch.bedtimeClosures);
+      if (patch.preventionNotes !== undefined) setPreventionNotes(patch.preventionNotes);
+      if (patch.repairRecords !== undefined) setRepairRecords(patch.repairRecords);
+      if (patch.ifThenAnchors !== undefined) setIfThenAnchors(patch.ifThenAnchors);
+      if (patch.effectivePhrases !== undefined) setEffectivePhrases(patch.effectivePhrases);
+      if (patch.workshopMastery !== undefined) setWorkshopMastery(patch.workshopMastery);
     },
     [ownerUserId],
   );
+
+  const handleCloudHighRisk = useCallback((snapshot: PerfectionismSnapshot) => {
+    setCloudRiskReceipt(snapshot);
+  }, []);
 
   const syncStatus = usePerfectionismCloudSync(
     {
@@ -466,21 +426,44 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
       coolDownNotes,
       customSwaps,
       tonightPhrases,
+      ruleRewrites,
+      bedtimeClosures,
+      preventionNotes,
+      repairRecords,
+      ifThenAnchors,
+      effectivePhrases,
+      workshopMastery,
     },
     applyCloudPatch,
+    { onHighRisk: handleCloudHighRisk },
   );
 
+  const lastSearchRef = useRef<string>(location.search || "");
+
   useEffect(() => {
-    if (initialWorkshop === activeWorkshopRef.current) return;
-    activeWorkshopRef.current = initialWorkshop;
+    const currentSearch = location.search || "";
+    if (currentSearch === lastSearchRef.current) return;
+    lastSearchRef.current = currentSearch;
+    if (parsedRoute.hasStageParam && parsedRoute.stage !== childStage) {
+      setChildStage(parsedRoute.stage);
+      saveChildStageLocal(parsedRoute.stage);
+    }
+    if (parsedRoute.tier !== activeTier) {
+      setActiveTier(parsedRoute.tier);
+    }
+    if (parsedRoute.workshop === "rule" && parsedRoute.ruleSubMode === "error") {
+      setRuleSubMode("error");
+    }
+    if (parsedRoute.workshop === activeWorkshopRef.current) return;
+    activeWorkshopRef.current = parsedRoute.workshop;
     submitSeqRef.current += 1;
-    setActiveWorkshop(initialWorkshop);
+    setActiveWorkshop(parsedRoute.workshop);
     setFeedbackLoading(false);
     setFeedbackResult(null);
     setFeedbackError("");
     setQualityGateActive(false);
     setGuideOpen(false);
-  }, [initialWorkshop]);
+  }, [location.search, parsedRoute]);
 
   useEffect(() => {
     let active = true;
@@ -488,6 +471,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
       .then((res) => {
         if (!active) return;
         setAllSwaps(Array.isArray(res.swaps) ? res.swaps : []);
+        setPhraseScenes(Array.isArray(res.scenes) ? res.scenes : []);
       })
       .catch(() => {});
     return () => {
@@ -495,7 +479,17 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
     };
   }, []);
 
-  const activeMeta = WORKSHOP_META[activeWorkshop];
+  const visibleWorkshops = useMemo(
+    () => filterWorkshopsByCapability(capabilityFilter),
+    [capabilityFilter],
+  );
+
+  const activeMeta = useMemo(() => getFullWorkshopMeta(activeWorkshop), [activeWorkshop]);
+  const activeMastery = useMemo(
+    () => formatMasterySummary(workshopMastery, activeWorkshop),
+    [workshopMastery, activeWorkshop],
+  );
+
   const currentSlices =
     pieMode === "now" ? nowSlices : easeEdited ? easeSlices : nowSlices;
 
@@ -509,6 +503,37 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
     return labels.slice(0, 6);
   }, [experimentRecords]);
 
+  // High-stress (>=8) or high-risk safety lock: strictly disable decorative effects & surface DK-09 hotlines
+  const isHighStressOrRisk =
+    upTemp >= 8 ||
+    compareTemp >= 8 ||
+    (repairTemp !== null && repairTemp >= 8) ||
+    feedbackResult?.risk_level === "high" ||
+    Boolean(feedbackResult?.crisis_intercept) ||
+    cloudRiskReceipt !== null;
+
+  const allowEmptySpotArt = !isHighStressOrRisk;
+
+  const updateUrlParams = useCallback(
+    (nextWorkshop: FullWorkshopKey, nextTier: WorkshopTierKey, nextStage: ChildStageId) => {
+      const params = new URLSearchParams(location.search);
+      if (nextWorkshop === "pie") params.delete("workshop");
+      else params.set("workshop", nextWorkshop);
+      if (nextTier === "l1") params.delete("tier");
+      else params.set("tier", nextTier);
+      if (nextStage === "all") params.delete("stage");
+      else params.set("stage", nextStage);
+      const search = params.toString();
+      if (typeof navigate === "function") {
+        navigate(
+          `${location.pathname || "/companion/topic"}${search ? `?${search}` : ""}${location.hash || ""}`,
+          { replace: true, preserveScroll: true },
+        );
+      }
+    },
+    [location.hash, location.pathname, location.search],
+  );
+
   const handleCopyInline = useCallback(async (key: string, text: string) => {
     const ok = await copyTextToClipboard(text);
     if (!ok) return;
@@ -521,6 +546,30 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
       }, 2000);
     }
   }, []);
+
+  const handleRecordWorkshopMastery = useCallback(
+    (workshopKey: FullWorkshopKey, tierKey: WorkshopTierKey) => {
+      setWorkshopMastery((prev) => recordWorkshopMastery(prev, workshopKey, tierKey));
+    },
+    [],
+  );
+
+  const handleAppendIfThenAnchor = useCallback(
+    (anchor: Partial<IfThenAnchorRecord> & { trigger?: string; action: string }) => {
+      setIfThenAnchors((prev) => appendIfThenAnchor(prev, anchor));
+    },
+    [],
+  );
+
+  const handleMarkPhraseEffective = useCallback(
+    (
+      text: string,
+      options?: { scene?: string; raw_phrase?: string; source?: string; toggle?: boolean },
+    ) => {
+      setEffectivePhrases((prev) => markPhraseEffective(prev, text, options));
+    },
+    [],
+  );
 
   function handleChangePieMode(nextMode: "now" | "ease") {
     if (nextMode === "ease" && !easeEdited) {
@@ -537,59 +586,77 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
     });
   }
 
-  function switchWorkshop(next: WorkshopKey) {
+  function switchWorkshop(next: FullWorkshopKey, keepTier = false) {
     activeWorkshopRef.current = next;
     submitSeqRef.current += 1;
+    const targetTier: WorkshopTierKey = keepTier ? activeTier : "l1";
     setActiveWorkshop(next);
+    setActiveTier(targetTier);
     setFeedbackLoading(false);
     setFeedbackResult(null);
     setFeedbackError("");
     setQualityGateActive(false);
     setGuideOpen(false);
-    const params = new URLSearchParams(location.search);
-    if (next === "pie") params.delete("workshop");
-    else params.set("workshop", next);
-    const search = params.toString();
-    if (typeof navigate === "function") {
-      navigate(`${location.pathname || "/companion/topic"}${search ? `?${search}` : ""}${location.hash || ""}`, {
-        replace: true,
-        preserveScroll: true,
-      });
+    updateUrlParams(next, targetTier, childStage);
+  }
+
+  function switchTier(nextTier: WorkshopTierKey) {
+    setActiveTier(nextTier);
+    updateUrlParams(activeWorkshop, nextTier, childStage);
+  }
+
+  function handleSelectCapability(nextCap: CapabilityFilterKey) {
+    setCapabilityFilter(nextCap);
+    const filtered = filterWorkshopsByCapability(nextCap);
+    if (filtered.length > 0 && !filtered.some((w) => w.key === activeWorkshop)) {
+      switchWorkshop(filtered[0].key);
     }
   }
 
-  function handleWorkshopKeyDown(event: React.KeyboardEvent<HTMLButtonElement>, key: WorkshopKey) {
-    const index = WORKSHOP_KEYS.indexOf(key);
+  function handleSelectChildStage(nextStage: ChildStageId) {
+    setChildStage(nextStage);
+    saveChildStageLocal(nextStage);
+    updateUrlParams(activeWorkshop, activeTier, nextStage);
+  }
+
+  function handleWorkshopKeyDown(
+    event: React.KeyboardEvent<HTMLButtonElement>,
+    key: FullWorkshopKey,
+  ) {
+    const keys = visibleWorkshops.map((w) => w.key);
+    const index = keys.indexOf(key);
+    if (index < 0 || keys.length === 0) return;
     let nextIndex: number;
     switch (event.key) {
       case "ArrowRight":
       case "ArrowDown":
-        nextIndex = (index + 1) % WORKSHOP_KEYS.length;
+        nextIndex = (index + 1) % keys.length;
         break;
       case "ArrowLeft":
       case "ArrowUp":
-        nextIndex = (index - 1 + WORKSHOP_KEYS.length) % WORKSHOP_KEYS.length;
+        nextIndex = (index - 1 + keys.length) % keys.length;
         break;
       case "Home":
         nextIndex = 0;
         break;
       case "End":
-        nextIndex = WORKSHOP_KEYS.length - 1;
+        nextIndex = keys.length - 1;
         break;
       default:
         return;
     }
     event.preventDefault();
-    const next = WORKSHOP_KEYS[nextIndex];
+    const next = keys[nextIndex];
     switchWorkshop(next);
     document.getElementById(`cp-ws-tab-${next}`)?.focus();
   }
 
   function savePieSnapshot(note: string) {
     const summary = currentSlices.map((s) => `${s.label} ${s.pct}%`).join("、");
+    const isoNow = nowIsoStamp();
     const snap: PieSnapshot = {
       id: `snap-${Date.now()}`,
-      savedAt: formatNowStamp(),
+      savedAt: isoNow,
       modeLabel: pieMode === "now" ? "现在的分配" : "想松动一点",
       summary,
       note: note.trim(),
@@ -612,7 +679,9 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
       raw_phrase: safeNormalizePhraseText(item.raw_phrase),
       better_phrase: safeNormalizePhraseText(item.better_phrase),
     };
-    setCustomSwaps((prev) => [normalized, ...prev.filter((s) => s.id !== normalized.id)].slice(0, 30));
+    setCustomSwaps((prev) =>
+      [normalized, ...prev.filter((s) => s.id !== normalized.id)].slice(0, 30),
+    );
   }
 
   function handleDeleteCustomSwap(id: string) {
@@ -648,6 +717,87 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
     setActualText(rec.actual);
   }
 
+  function handleAdoptLadderExperiment(item: ExperimentLadderItem) {
+    setExpId("custom");
+    setCustomExpLabel(item.label);
+    setWorryText(item.worry);
+    setWorryScale(item.defaultSeverity);
+    setActualScale(null);
+    setActualText("");
+    switchTier("l1");
+  }
+
+  function handleRestoreExperimentAndJump(rec: ExperimentRecord) {
+    handleRestoreExperiment(rec);
+    switchTier("l1");
+  }
+
+  const handleAppendRuleRewrite = useCallback((record: RuleRewriteRecord) => {
+    setRuleRewrites((prev) => [record, ...prev.filter((item) => item.id !== record.id)].slice(0, 30));
+  }, []);
+
+  const handleAppendBedtimeClosure = useCallback((record: BedtimeClosureRecord) => {
+    setBedtimeClosures((prev) =>
+      [record, ...prev.filter((item) => item.id !== record.id)].slice(0, 30),
+    );
+  }, []);
+
+  const handleUpdateBedtimeClosure = useCallback(
+    (id: string, patch: Partial<BedtimeClosureRecord>) => {
+      setBedtimeClosures((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, ...patch } : item)),
+      );
+    },
+    [],
+  );
+
+  const handleAppendPreventionNote = useCallback((record: PreventionNoteRecord) => {
+    setPreventionNotes((prev) =>
+      [record, ...prev.filter((item) => item.id !== record.id)].slice(0, 40),
+    );
+  }, []);
+
+  const handleUpdatePreventionNote = useCallback(
+    (id: string, patch: Partial<PreventionNoteRecord>) => {
+      setPreventionNotes((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, ...patch } : item)),
+      );
+    },
+    [],
+  );
+
+  const handleAppendRepairRecord = useCallback((record: RepairRecord) => {
+    setRepairRecords((prev) =>
+      [record, ...prev.filter((item) => item.id !== record.id)].slice(0, 30),
+    );
+  }, []);
+
+  const handleUpdateRepairRecord = useCallback((id: string, patch: Partial<RepairRecord>) => {
+    setRepairRecords((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+  }, []);
+
+  const compareNotes = useMemo(
+    () => preventionNotes.filter((n) => n.kind === "comparison"),
+    [preventionNotes],
+  );
+  const handoffNotes = useMemo(
+    () => preventionNotes.filter((n) => n.kind === "handoff"),
+    [preventionNotes],
+  );
+
+  // Right-pane submission guard when repair is overheated/unset or handoff safety is unconfirmed
+  const rightSubmitBlockedReason = useMemo(() => {
+    if (activeWorkshop === "repair" && (repairTemp === null || repairTemp >= 8)) {
+      return repairTemp === null
+        ? "请先在左侧点选此刻紧绷温度（确认已降到 7 分及以下）"
+        : "此刻温度 8 分及以上，先在左侧完成 1 分钟着陆降温";
+    }
+    if (activeWorkshop === "handoff" && !handoffSafetyConfirmed) {
+      return "请先在左侧完成安全与沟通前提确认";
+    }
+    return "";
+  }, [activeWorkshop, repairTemp, handoffSafetyConfirmed]);
+
   function composePrimarySubmissionText(): string {
     if (activeWorkshop === "pie") {
       if (noteText.trim()) return noteText.trim();
@@ -665,25 +815,79 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
       return `微瑕小实验「${chosenLabel}」：担心 ${worryText}；实际 ${actualText || "准备体验"}。${noteText}`.trim();
     }
     if (activeWorkshop === "up") {
-      return `${selfNotice} ${selfCommon} ${selfKind} ${noteText}`.trim() || `此刻情绪 ${upTemp} 分，${bodyParts.join("、")}`;
+      return (
+        `${selfNotice} ${selfCommon} ${selfKind} ${noteText}`.trim() ||
+        `此刻情绪 ${upTemp} 分，${bodyParts.join("、")}`
+      );
     }
-    return noteText.trim() || (tonightPhrases[0] ? `今晚想试着说：${tonightPhrases[0]}` : "翻看了气话换法卡片，准备今晚先停三秒再开口。");
+    if (activeWorkshop === "phrases") {
+      return (
+        noteText.trim() ||
+        (tonightPhrases[0]
+          ? `今晚想试着说：${tonightPhrases[0]}`
+          : "翻看了气话换法卡片，准备今晚先停三秒再开口。")
+      );
+    }
+    if (activeWorkshop === "rule") {
+      const latestRule = ruleRewrites[0];
+      return (
+        noteText.trim() ||
+        latestRule?.flexible_guide ||
+        latestRule?.summary ||
+        "刚练习把日常死规条松动成带疲惫余地的灵活指南。"
+      );
+    }
+    if (activeWorkshop === "bedtime") {
+      const latestBed = bedtimeClosures[0];
+      return (
+        noteText.trim() ||
+        [latestBed?.worry_text, latestBed?.steady_thing].filter(Boolean).join("；") ||
+        "今晚把心里打转的小事放进明早抽屉，留住今天做稳的一件小事安心睡。"
+      );
+    }
+    if (activeWorkshop === "compare") {
+      const latestCmp = compareNotes[0];
+      return (
+        noteText.trim() ||
+        latestCmp?.next_step ||
+        `刷群心慌 ${compareTemp} 分，先扣屏降温，退回自家今晚这一小步。`
+      );
+    }
+    if (activeWorkshop === "handoff") {
+      const latestHo = handoffNotes[0];
+      return (
+        noteText.trim() ||
+        latestHo?.handoff_phrase ||
+        "单人私密梳理了一件低风险放手分工小约定，留出自己的喘息时间。"
+      );
+    }
+    const latestRep = repairRecords[0];
+    return (
+      noteText.trim() ||
+      latestRep?.full_phrase ||
+      "确认情绪已降温到 7 分及以下，准备用三步温和话术和孩子修复连接。"
+    );
   }
 
   async function handleSubmitWorkshop(forceBypassQuality = false) {
-    if (feedbackLoading) return;
+    if (feedbackLoading || rightSubmitBlockedReason) return;
     const reqSeq = ++submitSeqRef.current;
     const submittedWorkshop = activeWorkshop;
+    const submittedTier = activeTier;
     const text = composePrimarySubmissionText();
-    const stamp = formatNowStamp();
+    const isoNow = nowIsoStamp();
     const moodScore =
       activeWorkshop === "up"
         ? upTemp
-        : activeWorkshop === "experiment"
-          ? worryScale
-          : activeWorkshop === "referee"
-            ? refereeVolume
-            : undefined;
+        : activeWorkshop === "compare"
+          ? compareTemp
+          : activeWorkshop === "repair" && repairTemp !== null
+            ? repairTemp
+            : activeWorkshop === "experiment"
+              ? worryScale
+              : activeWorkshop === "referee"
+                ? refereeVolume
+                : undefined;
 
     if (activeWorkshop === "pie") {
       const largest = [...currentSlices].sort((a, b) => b.pct - a.pct)[0];
@@ -697,7 +901,8 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
         volume: refereeVolume,
         reply: refereeCustomReply.trim(),
         note: noteText.trim(),
-        savedAt: stamp,
+        savedAt: isoNow,
+        saved_at: isoNow,
       };
       setRefereeRewrites((prev) => [rec, ...prev].slice(0, 20));
     } else if (activeWorkshop === "experiment") {
@@ -715,7 +920,8 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
         worry_scale: worryScale,
         actual_scale: actualScale,
         note: noteText.trim(),
-        savedAt: stamp,
+        savedAt: isoNow,
+        saved_at: isoNow,
       };
       setExperimentRecords((prev) => [rec, ...prev].slice(0, 20));
     } else if (activeWorkshop === "up") {
@@ -728,18 +934,25 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
         self_common: selfCommon.trim(),
         self_kind: selfKind.trim() || friendText.trim(),
         note: noteText.trim(),
-        savedAt: stamp,
+        savedAt: isoNow,
+        saved_at: isoNow,
       };
       setCoolDownNotes((prev) => [rec, ...prev].slice(0, 20));
     }
 
-    const existingLogs = loadJsonStorage<Array<Record<string, string>>>(TOPIC_LOGS_KEY, [], ownerUserId);
+    handleRecordWorkshopMastery(submittedWorkshop, submittedTier);
+
+    const existingLogs = loadJsonStorage<Array<Record<string, string>>>(
+      TOPIC_LOGS_KEY,
+      [],
+      ownerUserId,
+    );
     const nextLogs = [
       {
         workshop: activeWorkshop,
-        title: activeMeta.label,
+        title: activeMeta.title,
         summary: text.slice(0, 80),
-        savedAt: new Date().toISOString(),
+        savedAt: isoNow,
       },
       ...existingLogs,
     ].slice(0, 12);
@@ -754,21 +967,31 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
         text,
         scene: activeMeta.scene,
         mood_score: moodScore,
-        context: { workshop: submittedWorkshop },
+        context: { workshop: submittedWorkshop, tier: submittedTier, stage: childStage },
       });
       if (reqSeq !== submitSeqRef.current || activeWorkshopRef.current !== submittedWorkshop) return;
 
-      const savedAt = new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+      const savedAt = new Date().toLocaleTimeString("zh-CN", {
+        hour: "2-digit",
+        minute: "2-digit",
+      });
       setFeedbackResult(res);
       setFeedbackSavedAt(savedAt);
-      if (!res.crisis_intercept && !(submittedWorkshop === "up" && upTemp >= 8)) {
+      const hitHighRisk =
+        res.crisis_intercept ||
+        res.risk_level === "high" ||
+        isHighStressOrRisk;
+      if (!hitHighRisk) {
         setReleasePulseSeq((seq) => seq + 1);
       }
       setQualityGateActive(
         !forceBypassQuality &&
           !res.crisis_intercept &&
+          res.risk_level !== "high" &&
           Boolean(res.quality_check?.needs_gentle_followup) &&
-          (noteText.trim().length > 0 || submittedWorkshop === "experiment" || submittedWorkshop === "up"),
+          (noteText.trim().length > 0 ||
+            submittedWorkshop === "experiment" ||
+            submittedWorkshop === "up"),
       );
     } catch {
       if (reqSeq === submitSeqRef.current && activeWorkshopRef.current === submittedWorkshop) {
@@ -779,7 +1002,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
     }
   }
 
-  // Inline Guide Trigger & Drawer passed into every workshop panel header
+  // Inline Guide Trigger & Drawer + Tier Switcher embedded cleanly inside EVERY workshop card
   const guideTrigger = (
     <button
       type="button"
@@ -793,6 +1016,32 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
         <path d="m5 7.5 5 5 5-5" />
       </svg>
     </button>
+  );
+
+  const tierBar = (
+    <div className="cp-ws-tier-strip" aria-label="工坊三阶与沉淀提示">
+      <div className="cp-ws-tier-tabs" role="tablist" aria-label="切换入门、深化与沉淀层级">
+        {TIER_OPTIONS.map((opt) => {
+          const active = activeTier === opt.key;
+          return (
+            <button
+              key={opt.key}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              className={`cp-ws-tier-tab${active ? " is-active" : ""}`}
+              onClick={() => switchTier(opt.key)}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
+      </div>
+      <div className="cp-ws-mastery-meta" title={activeMastery.detailText}>
+        <span className="cp-ws-mastery-pill cp-tabular">{activeMastery.badgeText}</span>
+        <span className="cp-help cp-ws-mastery-detail">{activeMastery.detailText}</span>
+      </div>
+    </div>
   );
 
   const guideDrawer = guideOpen ? (
@@ -845,22 +1094,51 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
     </div>
   ) : null;
 
-  const activeHistoryCount =
-    activeWorkshop === "pie"
-      ? pieSnapshots.length
-      : activeWorkshop === "referee"
-        ? refereeRewrites.length
-        : activeWorkshop === "experiment"
-          ? experimentRecords.length
-          : activeWorkshop === "up"
-            ? coolDownNotes.length
-            : customSwaps.length;
-
-  // Never show decorative illustration in high-stress heat state (>=8) or crisis intercept
-  const allowEmptySpotArt = !(
-    (activeWorkshop === "up" && upTemp >= 8) ||
-    Boolean(feedbackResult?.crisis_intercept)
+  const coreWorkshopTopSlot = (
+    <>
+      {tierBar}
+      {guideDrawer}
+    </>
   );
+
+  const activeHistoryCount = useMemo(() => {
+    switch (activeWorkshop) {
+      case "pie":
+        return pieSnapshots.length;
+      case "referee":
+        return refereeRewrites.length;
+      case "experiment":
+        return experimentRecords.length;
+      case "up":
+        return coolDownNotes.length;
+      case "phrases":
+        return customSwaps.length;
+      case "rule":
+        return ruleRewrites.length;
+      case "bedtime":
+        return bedtimeClosures.length;
+      case "compare":
+        return compareNotes.length;
+      case "handoff":
+        return handoffNotes.length;
+      case "repair":
+        return repairRecords.length;
+      default:
+        return 0;
+    }
+  }, [
+    activeWorkshop,
+    pieSnapshots.length,
+    refereeRewrites.length,
+    experimentRecords.length,
+    coolDownNotes.length,
+    customSwaps.length,
+    ruleRewrites.length,
+    bedtimeClosures.length,
+    compareNotes.length,
+    handoffNotes.length,
+    repairRecords.length,
+  ]);
 
   const largestSlice = useMemo(
     () => [...currentSlices].sort((a, b) => b.pct - a.pct)[0] || null,
@@ -868,45 +1146,121 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
   );
 
   return (
-    <CompanionShell title="松动完美工坊">
-      {/* Slim Single-Row Scrollable Workshop Bar + State Routing Hint */}
+    <CompanionShell title="松动完美工坊" disableEffects={isHighStressOrRisk}>
+      {/* High-Stress / High-Risk DK-09 Official Hotline & Safety Banner */}
+      {isHighStressOrRisk ? (
+        <section
+          className="cp-banner-safety cp-ws-safety-lock"
+          role="alert"
+          aria-live="assertive"
+        >
+          <div className="cp-row-between">
+            <strong>此刻优先照顾安全与平稳呼吸（已自动静默页面装饰动效）</strong>
+            {cloudRiskReceipt ? (
+              <button
+                type="button"
+                className="cp-btn cp-btn-ghost cp-btn-sm"
+                onClick={() => setCloudRiskReceipt(null)}
+              >
+                我知道了
+              </button>
+            ) : null}
+          </div>
+          <p>
+            {cloudRiskReceipt?.safe_response ||
+              "感受到此刻情绪紧绷偏高或存在安全压力。先不必强撑完成练习，请暂停手头事务，必要时立刻联系身边可信任的人或拨打官方援助热线："}
+          </p>
+          <div className="cp-ws-hotline-strip" aria-label="官方求助热线">
+            {DK09_OFFICIAL_HOTLINES.map((h) => (
+              <a key={h.number} href={`tel:${h.number}`} className="cp-ws-hotline-chip">
+                <strong>{h.number}</strong>
+                <span>{h.name}</span>
+              </a>
+            ))}
+            <AppLink to="/emergency" className="cp-btn cp-btn-danger cp-btn-sm">
+              打开紧急求助指引
+            </AppLink>
+          </div>
+        </section>
+      ) : null}
+
+      {/* Capability Filter Bar + Child Stage Strip + 10-Workshop Switcher */}
       <div className="cp-topic-header-wrap">
-        <div className="cp-topic-bar">
-          <div className="cp-workshop-switcher" role="tablist" aria-label="切换松动完美交互工坊">
-            {WORKSHOP_KEYS.map((key) => {
-              const meta = WORKSHOP_META[key];
+        <div className="cp-topic-filter-row">
+          <div className="cp-ws-cap-filters" role="group" aria-label="按当前需要筛选 10 套工坊">
+            {CAPABILITY_FILTERS.map((cap) => {
+              const active = capabilityFilter === cap.key;
               return (
                 <button
-                  key={key}
+                  key={cap.key}
                   type="button"
-                  role="tab"
-                  id={`cp-ws-tab-${key}`}
-                  aria-controls="cp-ws-tabpanel"
-                  aria-selected={activeWorkshop === key}
-                  tabIndex={activeWorkshop === key ? 0 : -1}
-                  className={`cp-workshop-tab${activeWorkshop === key ? " is-active" : ""}`}
-                  onClick={() => switchWorkshop(key)}
-                  onKeyDown={(event) => handleWorkshopKeyDown(event, key)}
+                  aria-pressed={active}
+                  className={`cp-ws-cap-pill${active ? " is-active" : ""}`}
+                  onClick={() => handleSelectCapability(cap.key)}
                 >
-                  <span>{meta.label}</span>
-                  <span className="cp-workshop-tab-cue">{WORKSHOP_TONE_TAG[key]}</span>
+                  {cap.label}
                 </button>
               );
             })}
           </div>
 
-          <div className={`cp-topic-sync-badge is-${syncStatus}`} role="status" aria-live="polite">
-            <span className="cp-topic-sync-dot" aria-hidden="true" />
-            <span>{SYNC_STATUS_SHORT[syncStatus]}</span>
-            {syncStatus === "guest" ? (
-              <AppLink to="/login?next=%2Fcompanion%2Ftopic" className="cp-topic-sync-login">
-                去登录
-              </AppLink>
-            ) : null}
+          <div className="cp-topic-filter-right">
+            <div className="cp-ws-stage-strip" role="group" aria-label="按孩子学段适配示例">
+              {CHILD_STAGE_OPTIONS.map((st) => {
+                const active = childStage === st.id;
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    aria-pressed={active}
+                    className={`cp-ws-stage-btn${active ? " is-active" : ""}`}
+                    onClick={() => handleSelectChildStage(st.id)}
+                  >
+                    {st.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className={`cp-topic-sync-badge is-${syncStatus}`} role="status" aria-live="polite">
+              <span className="cp-topic-sync-dot" aria-hidden="true" />
+              <span>{SYNC_STATUS_SHORT[syncStatus]}</span>
+              {syncStatus === "guest" ? (
+                <AppLink to="/login?next=%2Fcompanion%2Ftopic" className="cp-topic-sync-login">
+                  去登录
+                </AppLink>
+              ) : null}
+            </div>
           </div>
         </div>
+
+        <div className="cp-topic-bar">
+          <div className="cp-workshop-switcher" role="tablist" aria-label="切换松动完美 10 套循证工坊">
+            {visibleWorkshops.map((item) => {
+              const active = activeWorkshop === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  role="tab"
+                  id={`cp-ws-tab-${item.key}`}
+                  aria-controls="cp-ws-tabpanel"
+                  aria-selected={active}
+                  tabIndex={active ? 0 : -1}
+                  className={`cp-workshop-tab${active ? " is-active" : ""}`}
+                  onClick={() => switchWorkshop(item.key)}
+                  onKeyDown={(event) => handleWorkshopKeyDown(event, item.key)}
+                >
+                  <span>{item.title}</span>
+                  <span className="cp-workshop-tab-cue">{item.toneCue}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         <p className="cp-topic-routing-hint">
-          此刻发紧先选「先降温」或「调音台」，平稳时再试「饼图」「微瑕实验」与「气话翻卡」
+          全集 10 套循证工坊：发紧先「稳住」（先降温、合上今天），打转看「念头」（调音台、断比较），平稳再「松动」与「修复」
         </p>
       </div>
 
@@ -917,93 +1271,179 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
         role="tabpanel"
         aria-labelledby={`cp-ws-tab-${activeWorkshop}`}
       >
-        {/* LEFT PANE: Dedicated Interactive Workshop */}
+        {/* LEFT PANE: Active Workshop (Core 5 L1 untouched + Core 5 L2/L3 + Extension 5 L1/L2/L3) */}
         <div className="cp-stack">
-          {activeWorkshop === "pie" && (
-            <ValuePieWorkshop
-              pieMode={pieMode}
-              onChangePieMode={handleChangePieMode}
-              nowSlices={nowSlices}
-              easeSlices={easeSlices}
-              easeEdited={easeEdited}
-              onChangeNowSlices={setNowSlices}
-              onChangeEaseSlices={handleChangeEaseSlices}
+          {isCoreWorkshopKey(activeWorkshop) ? (
+            activeTier === "l1" ? (
+              <>
+                {activeWorkshop === "pie" && (
+                  <ValuePieWorkshop
+                    pieMode={pieMode}
+                    onChangePieMode={handleChangePieMode}
+                    nowSlices={nowSlices}
+                    easeSlices={easeSlices}
+                    easeEdited={easeEdited}
+                    onChangeNowSlices={setNowSlices}
+                    onChangeEaseSlices={handleChangeEaseSlices}
+                    guideTrigger={guideTrigger}
+                    guideDrawer={coreWorkshopTopSlot}
+                  />
+                )}
+
+                {activeWorkshop === "referee" && (
+                  <RefereeMixerWorkshop
+                    quote={refereeQuote}
+                    onChangeQuote={setRefereeQuote}
+                    volume={refereeVolume}
+                    onChangeVolume={setRefereeVolume}
+                    reply={refereeCustomReply}
+                    onChangeReply={setRefereeCustomReply}
+                    guideTrigger={guideTrigger}
+                    guideDrawer={coreWorkshopTopSlot}
+                  />
+                )}
+
+                {activeWorkshop === "experiment" && (
+                  <MicroExperimentWorkshop
+                    expId={expId}
+                    customExpLabel={customExpLabel}
+                    onChangeCustomExpLabel={setCustomExpLabel}
+                    onSelectExperiment={(id, defaultWorry) => {
+                      setExpId(id);
+                      if (id !== "custom" || defaultWorry) setWorryText(defaultWorry);
+                    }}
+                    worryScale={worryScale}
+                    onChangeWorryScale={setWorryScale}
+                    actualScale={actualScale}
+                    onChangeActualScale={setActualScale}
+                    worryText={worryText}
+                    actualText={actualText}
+                    recentCustomLabels={recentCustomExpLabels}
+                    guideTrigger={guideTrigger}
+                    guideDrawer={coreWorkshopTopSlot}
+                  />
+                )}
+
+                {activeWorkshop === "up" && (
+                  <CoolingCompassionWorkshop
+                    upTemp={upTemp}
+                    onChangeUpTemp={setUpTemp}
+                    bodyParts={bodyParts}
+                    onToggleBodyPart={toggleBodyPart}
+                    friendText={friendText}
+                    onChangeFriendText={setFriendText}
+                    flippedToSelf={flippedToSelf}
+                    onFlipToSelf={setFlippedToSelf}
+                    selfNotice={selfNotice}
+                    onChangeSelfNotice={setSelfNotice}
+                    selfCommon={selfCommon}
+                    onChangeSelfCommon={setSelfCommon}
+                    selfKind={selfKind}
+                    onChangeSelfKind={setSelfKind}
+                    guideTrigger={guideTrigger}
+                    guideDrawer={coreWorkshopTopSlot}
+                  />
+                )}
+
+                {activeWorkshop === "phrases" && (
+                  <PhraseFlipWorkshop
+                    allSwaps={allSwaps}
+                    customSwaps={customSwaps}
+                    onAddCustomSwap={handleAddCustomSwap}
+                    onDeleteCustomSwap={handleDeleteCustomSwap}
+                    tonightPhrases={tonightPhrases}
+                    onSaveTonightPhrase={saveTonightPhrase}
+                    onRemoveTonightPhrase={removeTonightPhrase}
+                    guideTrigger={guideTrigger}
+                    guideDrawer={coreWorkshopTopSlot}
+                  />
+                )}
+              </>
+            ) : (
+              <CoreWorkshopTiersPanel
+                workshop={activeWorkshop}
+                tier={activeTier}
+                childStage={childStage}
+                ownerUserId={ownerUserId}
+                tierBar={tierBar}
+                guideTrigger={guideTrigger}
+                guideDrawer={guideDrawer}
+                onSwitchTier={switchTier}
+                onRecordMastery={handleRecordWorkshopMastery}
+                onCopyText={(k, t) => void handleCopyInline(k, t)}
+                copiedKey={copiedKey}
+                nowSlices={nowSlices}
+                easeSlices={easeSlices}
+                easeEdited={easeEdited}
+                pieSnapshots={pieSnapshots}
+                refereeQuote={refereeQuote}
+                onChangeRefereeQuote={setRefereeQuote}
+                refereeVolume={refereeVolume}
+                onChangeRefereeReply={setRefereeCustomReply}
+                refereeRewrites={refereeRewrites}
+                onAppendRefereeRewrite={(rec) =>
+                  setRefereeRewrites((prev) => [rec, ...prev.filter((r) => r.id !== rec.id)].slice(0, 20))
+                }
+                experimentRecords={experimentRecords}
+                onAdoptLadderExperiment={handleAdoptLadderExperiment}
+                onRestoreExperimentAndJump={handleRestoreExperimentAndJump}
+                upTemp={upTemp}
+                coolDownNotes={coolDownNotes}
+                onAppendCoolDownNote={(rec) =>
+                  setCoolDownNotes((prev) => [rec, ...prev.filter((r) => r.id !== rec.id)].slice(0, 20))
+                }
+                phraseScenes={phraseScenes}
+                customSwaps={customSwaps}
+                onAddCustomSwap={handleAddCustomSwap}
+                tonightPhrases={tonightPhrases}
+                onSaveTonightPhrase={saveTonightPhrase}
+                ifThenAnchors={ifThenAnchors}
+                onAppendIfThenAnchor={handleAppendIfThenAnchor}
+                effectivePhrases={effectivePhrases}
+                onMarkPhraseEffective={handleMarkPhraseEffective}
+              />
+            )
+          ) : (
+            <ExtensionWorkshopsPanel
+              workshop={activeWorkshop}
+              tier={activeTier}
+              childStage={childStage}
+              disableEffects={isHighStressOrRisk}
+              tierBar={tierBar}
               guideTrigger={guideTrigger}
               guideDrawer={guideDrawer}
-            />
-          )}
-
-          {activeWorkshop === "referee" && (
-            <RefereeMixerWorkshop
-              quote={refereeQuote}
-              onChangeQuote={setRefereeQuote}
-              volume={refereeVolume}
-              onChangeVolume={setRefereeVolume}
-              reply={refereeCustomReply}
-              onChangeReply={setRefereeCustomReply}
-              guideTrigger={guideTrigger}
-              guideDrawer={guideDrawer}
-            />
-          )}
-
-          {activeWorkshop === "experiment" && (
-            <MicroExperimentWorkshop
-              expId={expId}
-              customExpLabel={customExpLabel}
-              onChangeCustomExpLabel={setCustomExpLabel}
-              onSelectExperiment={(id, defaultWorry) => {
-                setExpId(id);
-                if (id !== "custom" || defaultWorry) setWorryText(defaultWorry);
-              }}
-              worryScale={worryScale}
-              onChangeWorryScale={setWorryScale}
-              actualScale={actualScale}
-              onChangeActualScale={setActualScale}
-              worryText={worryText}
-              actualText={actualText}
-              recentCustomLabels={recentCustomExpLabels}
-              guideTrigger={guideTrigger}
-              guideDrawer={guideDrawer}
-            />
-          )}
-
-          {activeWorkshop === "up" && (
-            <CoolingCompassionWorkshop
-              upTemp={upTemp}
-              onChangeUpTemp={setUpTemp}
-              bodyParts={bodyParts}
-              onToggleBodyPart={toggleBodyPart}
-              friendText={friendText}
-              onChangeFriendText={setFriendText}
-              flippedToSelf={flippedToSelf}
-              onFlipToSelf={setFlippedToSelf}
-              selfNotice={selfNotice}
-              onChangeSelfNotice={setSelfNotice}
-              selfCommon={selfCommon}
-              onChangeSelfCommon={setSelfCommon}
-              selfKind={selfKind}
-              onChangeSelfKind={setSelfKind}
-              guideTrigger={guideTrigger}
-              guideDrawer={guideDrawer}
-            />
-          )}
-
-          {activeWorkshop === "phrases" && (
-            <PhraseFlipWorkshop
-              allSwaps={allSwaps}
-              customSwaps={customSwaps}
-              onAddCustomSwap={handleAddCustomSwap}
-              onDeleteCustomSwap={handleDeleteCustomSwap}
-              tonightPhrases={tonightPhrases}
+              onSwitchWorkshop={switchWorkshop}
+              onSwitchTier={switchTier}
+              onRecordMastery={handleRecordWorkshopMastery}
+              onCopyText={(k, t) => void handleCopyInline(k, t)}
+              copiedKey={copiedKey}
               onSaveTonightPhrase={saveTonightPhrase}
-              onRemoveTonightPhrase={removeTonightPhrase}
-              guideTrigger={guideTrigger}
-              guideDrawer={guideDrawer}
+              ruleSubMode={ruleSubMode}
+              onChangeRuleSubMode={setRuleSubMode}
+              ruleRewrites={ruleRewrites}
+              onAppendRuleRewrite={handleAppendRuleRewrite}
+              bedtimeClosures={bedtimeClosures}
+              onAppendBedtimeClosure={handleAppendBedtimeClosure}
+              onUpdateBedtimeClosure={handleUpdateBedtimeClosure}
+              compareTemp={compareTemp}
+              onChangeCompareTemp={setCompareTemp}
+              handoffSafetyConfirmed={handoffSafetyConfirmed}
+              onChangeHandoffSafetyConfirmed={setHandoffSafetyConfirmed}
+              preventionNotes={preventionNotes}
+              onAppendPreventionNote={handleAppendPreventionNote}
+              onUpdatePreventionNote={handleUpdatePreventionNote}
+              repairTemp={repairTemp}
+              onChangeRepairTemp={setRepairTemp}
+              repairRecords={repairRecords}
+              onAppendRepairRecord={handleAppendRepairRecord}
+              onUpdateRepairRecord={handleUpdateRepairRecord}
+              ifThenAnchors={ifThenAnchors}
+              onAppendIfThenAnchor={handleAppendIfThenAnchor}
             />
           )}
         </div>
 
-        {/* RIGHT PANE: Sticky Inspector Panel (Write + Instant Feedback + Tonight Phrases + Recent 5 History) */}
+        {/* RIGHT PANE: Sticky Inspector Panel */}
         <aside className="cp-card cp-stack cp-topic-aside-sticky cp-topic-aside-host" aria-label="记下此刻与记录回看">
           {allowEmptySpotArt && releasePulseSeq > 0 ? (
             <div key={releasePulseSeq} className="cp-topic-release-burst" aria-hidden="true">
@@ -1063,7 +1503,30 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
                 </span>
               )}
               {activeWorkshop === "phrases" && (
-                <span>已收藏今晚想试的话 {tonightPhrases.length} 句，自建翻卡 {customSwaps.length} 张</span>
+                <span>
+                  已收藏今晚试一句 {tonightPhrases.length} 句，管用话术 {effectivePhrases.length} 句
+                </span>
+              )}
+              {activeWorkshop === "rule" && (
+                <span>已留存弹性指南与拆解记录 {ruleRewrites.length} 条</span>
+              )}
+              {activeWorkshop === "bedtime" && (
+                <span>已温和合上今天 {bedtimeClosures.length} 次，全程米纸暖亮</span>
+              )}
+              {activeWorkshop === "compare" && (
+                <span>当前刷群心慌温度：{compareTemp} / 10，断比较记录 {compareNotes.length} 条</span>
+              )}
+              {activeWorkshop === "handoff" && (
+                <span>
+                  {handoffSafetyConfirmed ? "已确认安全前提（单人私密）" : "待确认安全前提"}，小约定{" "}
+                  {handoffNotes.length} 条
+                </span>
+              )}
+              {activeWorkshop === "repair" && (
+                <span>
+                  当前紧绷温度：{repairTemp === null ? "尚未点选" : `${repairTemp} / 10`}，修复记录{" "}
+                  {repairRecords.length} 条
+                </span>
               )}
             </div>
           </div>
@@ -1144,11 +1607,17 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
             />
           </div>
 
+          {rightSubmitBlockedReason ? (
+            <p className="cp-help" role="status">
+              {rightSubmitBlockedReason}
+            </p>
+          ) : null}
+
           {/* Single Solid Primary Button on Page */}
           <button
             type="button"
             className="cp-btn cp-btn-primary cp-btn-full"
-            disabled={feedbackLoading}
+            disabled={feedbackLoading || Boolean(rightSubmitBlockedReason)}
             onClick={() => void handleSubmitWorkshop(false)}
           >
             {feedbackLoading
@@ -1184,8 +1653,8 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
             onContinueAnyway={() => setQualityGateActive(false)}
           />
 
-          {/* 「今晚试一句」收藏清单（完整原句 + 一键复制 + 移出） */}
-          {(activeWorkshop === "phrases" || tonightPhrases.length > 0) && (
+          {/* 「今晚试一句」收藏清单 */}
+          {(activeWorkshop === "phrases" || activeWorkshop === "repair" || tonightPhrases.length > 0) && (
             <section className="cp-section-divider cp-stack-sm" aria-label="今晚试一句收藏清单">
               <div className="cp-row-between">
                 <span className="cp-label">「今晚试一句」收藏清单</span>
@@ -1193,7 +1662,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
               </div>
               {tonightPhrases.length === 0 ? (
                 <p className="cp-help">
-                  翻到稳住重说版后点「收藏今晚试一句」，完整句子会留在这里，随时可一键复制。
+                  翻到稳住重说版或三步修复后点「收藏今晚试一句」，完整句子会留在这里，随时可一键复制。
                 </p>
               ) : (
                 <div className="cp-topic-tonight-list">
@@ -1228,7 +1697,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
             </section>
           )}
 
-          {/* 「最近 5 条记录回看」：5 工坊专属回看区 */}
+          {/* 「最近 5 条记录回看」：覆盖全部 10 套工坊 */}
           <section className="cp-section-divider cp-stack-sm" aria-label="最近 5 条记录回看">
             <div className="cp-row-between">
               <span className="cp-label">最近 5 条记录回看</span>
@@ -1249,7 +1718,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
                     <div key={snap.id} className="cp-topic-history-item">
                       <div className="cp-row-between">
                         <strong className="cp-topic-snapshot-title">{snap.modeLabel}</strong>
-                        <span className="cp-help cp-tabular">{formatDisplayStamp(snap.savedAt)}</span>
+                        <span className="cp-help cp-tabular">{formatDisplayTimestamp(snap.savedAt)}</span>
                       </div>
                       <p className="cp-help cp-topic-snapshot-summary">{snap.summary}</p>
                       {snap.note ? <p className="cp-topic-snapshot-note">{snap.note}</p> : null}
@@ -1265,7 +1734,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
                           <strong className="cp-topic-snapshot-title cp-tabular">
                             音量 {rec.volume} / 10
                           </strong>
-                          <span className="cp-help cp-tabular">{formatDisplayStamp(rec.savedAt)}</span>
+                          <span className="cp-help cp-tabular">{formatDisplayTimestamp(rec.savedAt)}</span>
                         </div>
                         {rec.quote ? (
                           <p className="cp-help cp-topic-snapshot-summary">原句：{rec.quote}</p>
@@ -1291,7 +1760,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
                       <div key={rec.id} className="cp-topic-history-item">
                         <div className="cp-row-between">
                           <strong className="cp-topic-snapshot-title">{rec.label}</strong>
-                          <span className="cp-help cp-tabular">{formatDisplayStamp(rec.savedAt)}</span>
+                          <span className="cp-help cp-tabular">{formatDisplayTimestamp(rec.savedAt)}</span>
                         </div>
                         <p className="cp-help cp-tabular cp-topic-history-delta">
                           {rec.actual_scale !== null
@@ -1307,7 +1776,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
                           <button
                             type="button"
                             className="cp-topic-inline-action"
-                            onClick={() => handleRestoreExperiment(rec)}
+                            onClick={() => handleRestoreExperimentAndJump(rec)}
                           >
                             {rec.actual_scale === null ? "带入补记事后" : "回填对照"}
                           </button>
@@ -1323,7 +1792,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
                         <strong className="cp-topic-snapshot-title cp-tabular">
                           情绪温度 {rec.temp} / 10
                         </strong>
-                        <span className="cp-help cp-tabular">{formatDisplayStamp(rec.savedAt)}</span>
+                        <span className="cp-help cp-tabular">{formatDisplayTimestamp(rec.savedAt)}</span>
                       </div>
                       {rec.body_parts.length > 0 ? (
                         <p className="cp-help cp-topic-snapshot-summary">
@@ -1361,6 +1830,106 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
                       </div>
                     );
                   })}
+
+                {activeWorkshop === "rule" &&
+                  ruleRewrites.slice(0, 5).map((rec) => (
+                    <div key={rec.id} className="cp-topic-history-item">
+                      <div className="cp-row-between">
+                        <strong className="cp-topic-snapshot-title">
+                          {rec.kind === "error"
+                            ? "失误三层拆解"
+                            : rec.kind === "exception"
+                              ? `${rec.scene || "日常"}疲惫例外`
+                              : "必须改为灵活指南"}
+                        </strong>
+                        <span className="cp-help cp-tabular">{formatDisplayTimestamp(rec.savedAt)}</span>
+                      </div>
+                      <p className="cp-topic-snapshot-note">
+                        {rec.flexible_guide || rec.exception_clause || rec.summary || rec.fact}
+                      </p>
+                    </div>
+                  ))}
+
+                {activeWorkshop === "bedtime" &&
+                  bedtimeClosures.slice(0, 5).map((rec) => (
+                    <div key={rec.id} className="cp-topic-history-item">
+                      <div className="cp-row-between">
+                        <strong className="cp-topic-snapshot-title">
+                          {rec.drawer_put ? `已存${rec.drawer_time || "明早抽屉"}` : "合上今天"}
+                        </strong>
+                        <span className="cp-help cp-tabular">{formatDisplayTimestamp(rec.savedAt)}</span>
+                      </div>
+                      {rec.worry_text ? (
+                        <p className="cp-help cp-topic-snapshot-summary">抽屉小事：{rec.worry_text}</p>
+                      ) : null}
+                      {rec.steady_thing ? (
+                        <p className="cp-topic-snapshot-note">做稳小事：{rec.steady_thing}</p>
+                      ) : null}
+                    </div>
+                  ))}
+
+                {activeWorkshop === "compare" &&
+                  compareNotes.slice(0, 5).map((rec) => (
+                    <div key={rec.id} className="cp-topic-history-item">
+                      <div className="cp-row-between">
+                        <strong className="cp-topic-snapshot-title">
+                          {rec.trigger_source || "断比较降温"}
+                        </strong>
+                        <span className="cp-help cp-tabular">{formatDisplayTimestamp(rec.savedAt)}</span>
+                      </div>
+                      <p className="cp-help cp-tabular cp-topic-history-delta">
+                        {rec.after_temp !== null && rec.after_temp !== undefined
+                          ? `心慌 ${rec.before_temp ?? 6} → ${rec.after_temp} 分`
+                          : `降温前 ${rec.before_temp ?? 6} 分（待到「沉淀」补记）`}
+                      </p>
+                      {rec.next_step ? <p className="cp-topic-snapshot-note">{rec.next_step}</p> : null}
+                    </div>
+                  ))}
+
+                {activeWorkshop === "handoff" &&
+                  handoffNotes.slice(0, 5).map((rec) => (
+                    <div key={rec.id} className="cp-topic-history-item">
+                      <div className="cp-row-between">
+                        <strong className="cp-topic-snapshot-title">
+                          {rec.task_title || "放手分工小约定"}
+                        </strong>
+                        <span className="cp-help cp-tabular">{formatDisplayTimestamp(rec.savedAt)}</span>
+                      </div>
+                      {rec.rest_plan ? (
+                        <p className="cp-topic-snapshot-note">喘息事：{rec.rest_plan}</p>
+                      ) : null}
+                    </div>
+                  ))}
+
+                {activeWorkshop === "repair" &&
+                  repairRecords.slice(0, 5).map((rec) => {
+                    const key = `hist-rep-${rec.id}`;
+                    const phrase = rec.full_phrase || rec.step1_ack || "";
+                    return (
+                      <div key={rec.id} className="cp-topic-history-item">
+                        <div className="cp-row-between">
+                          <strong className="cp-topic-snapshot-title cp-tabular">
+                            {rec.temp !== null && rec.temp !== undefined
+                              ? `降温后 ${rec.temp} / 10`
+                              : "温和修复"}
+                          </strong>
+                          <span className="cp-help cp-tabular">{formatDisplayTimestamp(rec.savedAt)}</span>
+                        </div>
+                        <p className="cp-topic-snapshot-note">{phrase}</p>
+                        {phrase ? (
+                          <div className="cp-topic-tonight-actions">
+                            <button
+                              type="button"
+                              className="cp-topic-inline-action"
+                              onClick={() => void handleCopyInline(key, phrase)}
+                            >
+                              {copiedKey === key ? "已复制" : "复制话术"}
+                            </button>
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
               </div>
             )}
           </section>
@@ -1375,7 +1944,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
             <AppLink className="cp-text-link" to="/companion/training">
               84 张练习卡
             </AppLink>
-            <AppLink className="cp-text-link" to="/companion/courses?explainer=SA-10">
+            <AppLink className="cp-text-link" to={`/companion/courses?explainer=${activeMeta.explainerId}`}>
               24 支科普动画
             </AppLink>
             <AppLink className="cp-text-link" to="/assessment">
@@ -1421,7 +1990,8 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
 
       <p className="cp-boundary-note">
         日常自我观察与情绪松动练习参考；如遇持续痛苦或安全风险，请随时打开「
-        <AppLink to="/emergency" className="cp-foot-risk-link">紧急求助</AppLink>」。
+        <AppLink to="/emergency" className="cp-foot-risk-link">紧急求助</AppLink>
+        」（全国心理援助热线 12356 / 120 / 110 / 12338）。
       </p>
     </CompanionShell>
   );

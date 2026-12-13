@@ -358,6 +358,11 @@ def list_diaries():
                 },
             )
             conn.commit()
+        elif "q" in args:
+            result.update(
+                keyword_truncated=keyword_truncated,
+                keyword_scan_limit=DIARY_KEYWORD_SCAN_LIMIT,
+            )
     return ok(result)
 
 

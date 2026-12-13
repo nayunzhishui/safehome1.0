@@ -25,7 +25,7 @@ from zoneinfo import ZoneInfo
 
 from flask import current_app, has_app_context
 
-from config import Config
+from config import Config, commerce_payment_ready
 from database import (
     get_connection,
     json_loads,
@@ -254,6 +254,7 @@ _WORKSHOP_TEXT_KEYS = (
 _WORKSHOP_INTENSITY_KEYS = (
     "intensity",
     "temperature",
+    "temp",
     "mood_score",
     "before",
     "before_temp",
@@ -261,6 +262,8 @@ _WORKSHOP_INTENSITY_KEYS = (
     "volume",
     "volume_to",
     "volumeTo",
+    "actual_scale",
+    "worry_scale",
     "expectedDistress",
     "expected_distress",
     "expectedSeverity",
@@ -275,6 +278,7 @@ _WORKSHOP_TIME_KEYS = (
     "createdAt",
     "updated_at",
     "updatedAt",
+    "timestamp",
     "date",
     "recorded_at",
 )
@@ -490,12 +494,12 @@ def _unlock_stage(record_count: int, window_days: int = WINDOW_DAYS) -> str:
     return "locked"
 
 
-def _parse_intensity(value, default: int = 5) -> tuple[int, bool]:
+def _parse_intensity(value, default: int | None = None) -> tuple[int | None, bool]:
     if value is None or isinstance(value, bool):
         return default, False
     try:
         numeric = int(round(float(value)))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default, False
     return max(0, min(10, numeric)), True
 
@@ -813,6 +817,69 @@ def _workshop_entry_fingerprint(entry: dict, text_summary: str) -> str:
         return str(stable)[:160]
 
 
+def _is_workshop_draft(entry) -> bool:
+    if not isinstance(entry, dict):
+        return False
+    return (
+        any(str(entry.get(k) or "").strip().lower().replace("_", "-").startswith(("draft", "web-draft"))
+            for k in ("id", "source", "status"))
+        or any(entry.get(k) is True for k in ("is_draft", "isDraft", "draft"))
+    )
+
+
+def _cooling_mirror_key(entry: dict) -> tuple | None:
+    # Only compare actual recorded timestamps, never the fallback state update or a day bucket.
+    stamp = next((str(entry[k]).strip() for k in _WORKSHOP_TIME_KEYS
+                  if isinstance(entry.get(k), str) and entry[k].strip()), "")
+    moment = _parse_moment(stamp) if len(stamp) > 10 else None
+    if not moment:
+        return None
+    text = _workshop_entry_text(entry)
+    if not text:
+        text = " ".join(str(entry.get(k) or "").strip()
+                        for k in ("self_notice", "self_common", "self_kind", "friend_text"))
+    return (moment, " ".join(text.split())) if text.strip() else None
+
+
+def _submitted_workshop_state(state: dict) -> dict:
+    """Remove drafts and prefer the canonical cooling record over its old repair-list mirror."""
+    result = dict(state)
+    for key, _, _ in WORKSHOP_EFFECTIVE_SPECS:
+        rows = state.get(key)
+        if isinstance(rows, list):
+            result[key] = [row for row in rows if not _is_workshop_draft(row)]
+    cooling = result.get("cool_down_notes")
+    repairs = result.get("repair_records")
+    if not isinstance(cooling, list) or not isinstance(repairs, list) or not cooling or not repairs:
+        return result
+    by_id, by_content = {}, {}
+    for idx, row in enumerate(cooling):
+        if not isinstance(row, dict):
+            continue
+        if identifier := str(row.get("id") or "").strip():
+            by_id[identifier] = idx
+        if key := _cooling_mirror_key(row):
+            by_content[key] = idx
+    kept = []
+    for row in repairs:
+        if not isinstance(row, dict):
+            kept.append(row)
+            continue
+        idx = by_id.get(str(row.get("id") or "").strip())
+        if idx is None:
+            idx = by_content.get(_cooling_mirror_key(row))
+        if idx is None:
+            kept.append(row)
+            continue
+        # Preserve an observed zero or an earlier reading missing in the canonical copy.
+        if _first_numeric(cooling[idx], _WORKSHOP_INTENSITY_KEYS) is None:
+            value = _first_numeric(row, _WORKSHOP_INTENSITY_KEYS)
+            if value is not None:
+                cooling[idx] = {**cooling[idx], "temp": value}
+    result["repair_records"] = kept
+    return result
+
+
 def _extract_workshop_effective_records(
     perfectionism_state: dict | None,
     *,
@@ -827,6 +894,7 @@ def _extract_workshop_effective_records(
     if not isinstance(perfectionism_state, dict) or not perfectionism_state:
         return []
     model = routing or get_routing_model()
+    perfectionism_state = _submitted_workshop_state(perfectionism_state)
     grid_dates = existing_grid_dates or set()
     extracted: list[dict] = []
     seen_ids: set[tuple[str, str]] = set()
@@ -884,7 +952,7 @@ def _extract_workshop_effective_records(
             seen_day_content.add(content_key)
 
             raw_intensity = _first_numeric(entry, _WORKSHOP_INTENSITY_KEYS)
-            intensity, _ = _parse_intensity(raw_intensity, default=5)
+            intensity, has_intensity = _parse_intensity(raw_intensity)
             scene = _sanitize_scene_label(entry.get("scene"), default_scene)
             explicit_cluster = str(entry.get("cluster_id") or entry.get("scene_cluster") or "").strip().upper()
             if not explicit_cluster:
@@ -906,7 +974,7 @@ def _extract_workshop_effective_records(
                     "source_kind": f"workshop:{workshop_key}",
                     "scene": scene,
                     "intensity": intensity,
-                    "has_intensity": True,
+                    "has_intensity": has_intensity,
                     "emotions": _split_emotions(emotion_text),
                     "emotion_text": emotion_text,
                     "raw_text": text_summary,
@@ -1065,7 +1133,7 @@ def _build_effective_records(
         raw_intensity = data.get("intensity")
         if raw_intensity is None:
             raw_intensity = data.get("temperature")
-        intensity, _ = _parse_intensity(raw_intensity, default=5)
+        intensity, has_intensity = _parse_intensity(raw_intensity)
         emotion_val = str(data.get("emotion") or "")
         raw_text_val = str(data.get("raw_text") or data.get("note") or data.get("text") or "").strip()
         explicit_cluster = str(data.get("cluster_id") or data.get("scene_cluster") or "").strip()
@@ -1080,7 +1148,7 @@ def _build_effective_records(
                 "source_kind": str(item.get("module_type") or "triage"),
                 "scene": scene,
                 "intensity": intensity,
-                "has_intensity": True,
+                "has_intensity": has_intensity,
                 "emotions": _split_emotions(emotion_val),
                 "emotion_text": emotion_val,
                 "raw_text": raw_text_val,
@@ -1123,9 +1191,7 @@ def _scene_time(effective_records: list[dict]) -> dict:
     if len(effective_records) < SECTION_THRESHOLDS["scene_time"]["min_diaries"]:
         return {"available": False, "reason": f"有效记录还不够 {INITIAL_PREVIEW_THRESHOLD} 条"}
     buckets: dict[tuple[str, str], list[int]] = {}
-    for item in _ranking_records(effective_records):
-        if not item.get("has_intensity"):
-            continue
+    for item in _ranking_records([r for r in effective_records if r.get("has_intensity")]):
         key = (str(item.get("scene") or "其他"), str(item.get("slot") or "daytime"))
         buckets.setdefault(key, []).append(int(item["intensity"]))
     cells = [
@@ -1319,11 +1385,12 @@ def _compute_factor_profile(
     cluster_counts: dict[str, int] = {code: 0 for code in scene_clusters}
 
     for rec in effective_records:
-        tension, _ = _parse_intensity(rec.get("intensity"), default=5)
+        tension, measured = _parse_intensity(rec.get("intensity"))
         cluster_id = str(rec.get("cluster_id") or fallback_cluster)
         if cluster_id not in scene_clusters:
             cluster_id = fallback_cluster
-        cluster_loads[cluster_id] += tension / 10.0
+        if measured and rec.get("has_intensity", True):
+            cluster_loads[cluster_id] += tension / 10.0
         cluster_counts[cluster_id] += 1
 
     if not available:
@@ -1390,8 +1457,11 @@ def _build_pattern_map(
 
     # 1. 高频耗电时空 Top 2（存在核心育儿场景记录时，排除纯温度快记占位）
     window_buckets: dict[tuple[str, str, str], list[int]] = {}
-    for rec in _ranking_records(effective_records):
-        tension, _ = _parse_intensity(rec.get("intensity"), default=5)
+    observations = [r for r in effective_records if r.get("has_intensity", True)]
+    for rec in _ranking_records(observations):
+        tension, measured = _parse_intensity(rec.get("intensity"))
+        if not measured:
+            continue
         cluster_id = str(rec.get("cluster_id") or fallback_cluster)
         if cluster_id not in scene_clusters:
             cluster_id = fallback_cluster
@@ -1541,7 +1611,7 @@ def _build_period_series(effective_records: list[dict], start: date, end: date, 
                 "id": str(r.get("id") or ""),
                 "source_kind": str(r.get("source_kind") or ""),
                 "scene": str(r.get("scene") or GENERIC_THERMOMETER_SCENE),
-                "intensity": int(r["intensity"]),
+                "intensity": int(r["intensity"]) if r.get("has_intensity") else None,
                 "slot": str(r.get("slot") or "daytime"),
                 "summary": _record_preview_summary(r),
             }
@@ -1823,7 +1893,7 @@ def _first_numeric(entry: dict, keys: tuple[str, ...]) -> float | None:
             continue
         try:
             num = float(val)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             continue
         if 0.0 <= num <= 10.0:
             return num
@@ -1844,7 +1914,7 @@ def _build_experiment_evidence(state: dict) -> dict:
     exp_keys = {
         "expectedSeverity", "expected_severity", "worryScore", "worry_score",
         "afterRecorded", "after_recorded", "afterWorrySet", "after_worry_set",
-        "actualSeverity", "actual_severity",
+        "actualSeverity", "actual_severity", "actual_scale", "worry_scale",
     }
     for item in raw_items:
         if not isinstance(item, dict):
@@ -1852,9 +1922,9 @@ def _build_experiment_evidence(state: dict) -> dict:
         is_experiment = item.get("kind") == "experiment" or any(k in item for k in exp_keys)
         if not is_experiment:
             continue
-        exp_sev = _first_numeric(item, ("expectedSeverity", "expected_severity", "worryScore", "worry_score"))
+        exp_sev = _first_numeric(item, ("worry_scale", "expectedSeverity", "expected_severity", "worryScore", "worry_score"))
         exp_dist = _first_numeric(item, ("expectedDistress", "expected_distress"))
-        act_sev = _first_numeric(item, ("actualSeverity", "actual_severity", "afterWorryScore", "after_worry_score"))
+        act_sev = _first_numeric(item, ("actual_scale", "actualSeverity", "actual_severity", "afterWorryScore", "after_worry_score"))
         act_dist = _first_numeric(item, ("actualDistress", "actual_distress"))
         after_flag = (
             item.get("afterRecorded")
@@ -2170,7 +2240,7 @@ def _build_workshop_reflection_summary(
     comparisons: list[dict] | None = None,
     conn=None,
 ) -> dict:
-    state = perfectionism_state if isinstance(perfectionism_state, dict) else {}
+    state = _submitted_workshop_state(perfectionism_state) if isinstance(perfectionism_state, dict) else {}
     return {
         "pie_shift": _build_pie_shift(state),
         "experiment_evidence": _build_experiment_evidence(state),
@@ -2185,9 +2255,31 @@ def _build_workshop_reflection_summary(
     }
 
 
-def _support_first(user_id: str, start: date, end: date, conn=None) -> bool:
+def _live_safety(user_id: str, conn) -> tuple[bool, dict]:
+    from services.unified_risk_engine import get_user_safety_state
+
+    assessment = get_user_safety_state(user_id, conn=conn)
+    state = assessment.get("safety_state") or {}
+    suppression = assessment["commerce_suppression"]
+    until = _parse_moment(state.get("cooldown_until_iso"))
+    if until is None and suppression.get("scope") == "global_72h_cooldown":
+        until = _parse_moment(suppression.get("until_iso"))
+    # An expired timestamp can remain on disk pending acknowledgement.
+    support = (
+        assessment.get("show_support_first") is True
+        or assessment.get("risk_tier") == "high"
+        or assessment.get("risk_level") == "high"
+        or state.get("current_tier") == "high"
+        or (until is not None and until > datetime.now(timezone.utc))
+    )
+    return support, suppression
+
+
+def _support_first(user_id: str, start: date, end: date, conn=None, *, live_safety=None) -> bool:
     start_iso, end_iso = _utc_bounds(start, end)
     with nullcontext(conn) if conn is not None else get_connection() as active_conn:
+        if (live_safety if live_safety is not None else _live_safety(user_id, active_conn))[0]:
+            return True
         profile_row = active_conn.execute(
             "SELECT id FROM student_profiles WHERE user_id = ? AND created_at >= ? AND created_at < ? "
             "AND (risk_level = 'high' OR requires_review = 1) LIMIT 1",
@@ -2205,8 +2297,13 @@ def _support_first(user_id: str, start: date, end: date, conn=None) -> bool:
         return has_high_risk_review(active_conn, user_id, start_iso, end_iso)
 
 
-def _commerce_enabled() -> bool:
-    return bool(has_app_context() and current_app.config.get("COMMERCE_ENABLED"))
+def _payment_ready() -> bool:
+    return has_app_context() and commerce_payment_ready(current_app.config)
+
+
+def _requires_entitlement(window_days: int, commerce_enabled: bool) -> bool:
+    # The seven-day view is always free. Merchant downtime is not a paid grant.
+    return commerce_enabled and window_days in (30, 90)
 
 
 def _active_deep_report_entitlement(conn, user_id: str) -> dict | None:
@@ -2268,6 +2365,7 @@ def _load_window_bundle(
     window_days: int = WINDOW_DAYS,
     include_entitlement: bool = False,
     include_safety_state: bool = False,
+    live_safety: tuple[bool, dict] | None = None,
 ) -> dict:
     """在单一数据库连接上一次性装载窗口内全部所需记录，杜绝多次开连接与重复扫表。"""
     days = parse_window_days(window_days)
@@ -2366,7 +2464,9 @@ def _load_window_bundle(
     routing = get_routing_model(conn=conn)
     perfectionism_state, state_updated_at = _load_perfectionism_state_with_meta(conn, user_id)
     custom_scenes = _extract_custom_scenes(perfectionism_state, routing)
-    support_first = _support_first(user_id, start, end, conn=conn)
+    if live_safety is None:
+        live_safety = _live_safety(user_id, conn)
+    support_first = _support_first(user_id, start, end, conn=conn, live_safety=live_safety)
     effective_records = _build_effective_records(
         diaries,
         thermometers,
@@ -2397,9 +2497,7 @@ def _load_window_bundle(
     active_entitlement = _active_deep_report_entitlement(conn, user_id) if include_entitlement else None
     suppression = {"suppressed": False, "scope": "none", "until_iso": None}
     if include_safety_state:
-        from services.unified_risk_engine import get_user_safety_state
-
-        suppression = get_user_safety_state(user_id, conn=conn)["commerce_suppression"]
+        suppression = live_safety[1]
 
     return {
         "window_days": days,
@@ -2455,7 +2553,8 @@ def _preview_from_bundle(bundle: dict, *, commerce_enabled_flag: bool) -> dict:
     entitled = bundle["active_entitlement"] is not None
     suppression = bundle["suppression"]
     show_support_first = bool(bundle["support_first"])
-    commerce_enabled = False if (suppression.get("suppressed") or show_support_first) else commerce_enabled_flag
+    payment_ready = commerce_enabled_flag and not (suppression.get("suppressed") or show_support_first)
+    commerce_enabled = _requires_entitlement(window_days, payment_ready)
 
     return {
         "window_days": window_days,
@@ -2478,6 +2577,8 @@ def _preview_from_bundle(bundle: dict, *, commerce_enabled_flag: bool) -> dict:
         },
         "entitled": entitled,
         "commerce_enabled": commerce_enabled,
+        "payment_ready": payment_ready,
+        "free_window_days": 7,
         "commerce_suppression": suppression,
         "show_support_first": show_support_first,
     }
@@ -2606,7 +2707,25 @@ def _snapshot_from_bundle(bundle: dict, *, conn=None) -> dict:
     }
 
 
+def _without_practice_prompts(value):
+    """Suppress action plans in new and legacy snapshots; keep measured history unchanged."""
+    if isinstance(value, list):
+        return [_without_practice_prompts(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    result = {}
+    for key, item in value.items():
+        if key in {"two_week_micro_route", "two_week_plan", "recommended_cards",
+                   "recommended_card_ids", "suggested_card_ids", "next_steps", "micro_action"}:
+            result[key] = {} if isinstance(item, dict) else [] if isinstance(item, list) else None
+        else:
+            result[key] = _without_practice_prompts(item)
+    return result
+
+
 def _apply_safety_overlay(snapshot: dict, support_first: bool) -> dict:
+    if support_first:
+        snapshot = _without_practice_prompts(snapshot)
     sections = {key: value for key, value in snapshot.get("sections", {}).items() if key != "support"}
     if support_first:
         sections = {
@@ -2644,7 +2763,8 @@ def build_deep_report(
     end = date.fromisoformat(end_date) if end_date else _today()
     with nullcontext(conn) if conn is not None else get_connection() as active_conn:
         bundle = _load_window_bundle(active_conn, user_id, end, window_days=days)
-        return _snapshot_from_bundle(bundle, conn=active_conn)
+        snapshot = _snapshot_from_bundle(bundle, conn=active_conn)
+        return _apply_safety_overlay(snapshot, bundle["support_first"])
 
 
 def effective_record_progress(
@@ -2711,15 +2831,20 @@ def build_preview(
     """单连接返回解锁进度、可用章节、权益状态与安全熔断状态（带 30 秒 TTL 进程内有界 LRU 缓存）。"""
     days = parse_window_days(window_days)
     end = _today()
-    commerce_flag = _commerce_enabled()
+    commerce_flag = _payment_ready()
     now_mono = monotonic_time.monotonic()
     cache_key = f"{user_id}:{days}"
 
     with nullcontext(conn) if conn is not None else get_connection() as active_conn:
+        # Safety is live, even when two transitions share updated_at or a cooldown expires in cache.
+        live_safety = _live_safety(user_id, active_conn)
         fingerprint = None
         if not bypass_cache:
             try:
-                fingerprint = _preview_state_fingerprint(active_conn, user_id, end, commerce_flag, days)
+                fingerprint = (
+                    _preview_state_fingerprint(active_conn, user_id, end, commerce_flag, days),
+                    live_safety[0], tuple(sorted(live_safety[1].items())),
+                )
             except Exception:
                 fingerprint = None
             if fingerprint is not None:
@@ -2740,6 +2865,7 @@ def build_preview(
             window_days=days,
             include_entitlement=True,
             include_safety_state=True,
+            live_safety=live_safety,
         )
         preview = _preview_from_bundle(bundle, commerce_enabled_flag=commerce_flag)
 
@@ -2844,7 +2970,8 @@ def generate_or_get_today(user_id: str, *, conn=None, window_days: int = WINDOW_
     days = parse_window_days(window_days)
     today_key = _today().isoformat()
     with nullcontext(conn) if conn is not None else get_connection() as active_conn:
-        return _persist_or_get_today_on_conn(active_conn, user_id, today_key, window_days=days)
+        snapshot = _persist_or_get_today_on_conn(active_conn, user_id, today_key, window_days=days)
+        return with_current_safety(user_id, snapshot, conn=active_conn)
 
 
 def generate_deep_report_for_request(
@@ -2866,10 +2993,10 @@ def generate_deep_report_for_request(
             include_entitlement=True,
             include_safety_state=True,
         )
-        preview = _preview_from_bundle(bundle, commerce_enabled_flag=commerce_enabled)
+        preview = _preview_from_bundle(bundle, commerce_enabled_flag=commerce_enabled and _payment_ready())
         if not preview["eligible"]:
             return "not_eligible", preview
-        if commerce_enabled and not preview["entitled"]:
+        if _requires_entitlement(days, commerce_enabled) and not preview["entitled"]:
             return "entitlement_required", None
         snapshot = _persist_or_get_today_on_conn(
             conn,
@@ -2940,7 +3067,7 @@ def get_latest_for_request(
         snapshot = get_latest(user_id, conn=conn, window_days=days)
         if snapshot is None:
             return "ok", None
-        if commerce_enabled:
+        if _requires_entitlement(days, commerce_enabled):
             has_active = _active_deep_report_entitlement(conn, user_id) is not None
             if not has_active and not _snapshot_permanently_readable(conn, user_id, snapshot):
                 return "entitlement_required", None

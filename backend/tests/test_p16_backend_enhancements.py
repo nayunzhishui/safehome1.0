@@ -116,6 +116,38 @@ def test_effective_cards_are_private_and_independent_of_paging(client, monkeypat
     assert "effective_cards" not in _get(client, "/api/checkins", "admin", scope="all")
 
 
+def test_own_diary_keyword_truncation_uses_scoped_candidates_not_hits_or_page_size(client, monkeypatch):
+    route = importlib.import_module("routes.diaries")
+    monkeypatch.setattr(route, "DIARY_KEYWORD_SCAN_LIMIT", 2)
+    path = "/api/diaries"
+    for actor, emotion in [("owner", "担心"), ("owner", "担心"), ("owner", "着急"), ("other", "担心")]:
+        response = client.post(path, headers=client.auth[actor], json={
+            "scene": "作业", "parent_emotion": emotion, "event_description": "一起读书",
+            "automatic_thought": "线索ABC",
+        })
+        assert response.status_code == 201, response.get_json()
+
+    partial = _get(client, path, q="线索abc", limit=1, offset=1)
+    assert partial["keyword_truncated"] is True and partial["keyword_scan_limit"] == 2
+    assert partial["total"] == 2 and len(partial["items"]) == 1
+    assert partial["items"][0]["user_id"] == "owner"
+    no_hits = _get(client, path, q="不存在的词")
+    assert no_hits["total"] == 0 and no_hits["keyword_truncated"] is True
+
+    exact = _get(client, path, q="线索abc", emotion="担心", limit=1)
+    assert exact["keyword_truncated"] is False and exact["keyword_scan_limit"] == 2
+    assert exact["total"] == 2 and len(exact["items"]) == 1
+    below = _get(client, path, q="线索abc", emotion="着急")
+    assert below["keyword_truncated"] is False and below["total"] == 1
+    unfiltered = _get(client, path, limit=1)
+    assert set(unfiltered) == {"items", "total", "limit", "offset"}
+    assert unfiltered["total"] == 3
+    for empty_query in ("", "  "):
+        explicit = _get(client, path, q=empty_query, limit=1)
+        assert explicit["keyword_truncated"] is False and explicit["keyword_scan_limit"] == 2
+        assert {key: explicit[key] for key in unfiltered} == unfiltered
+
+
 def test_diary_search_scopes_encrypted_fields_and_pages_after_matching(client):
     from database import get_connection
 

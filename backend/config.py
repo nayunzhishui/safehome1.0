@@ -1,7 +1,9 @@
 """Configuration for the SafeHome MVP backend."""
 
 import os
+from collections.abc import Mapping
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from services.database_profile_service import startup_profile_errors
 from services.database_recovery_service import tls_contract_errors
@@ -27,7 +29,7 @@ def is_non_dev_env(env: str) -> bool:
 
 
 def _channel_cfg_get(cfg, upper_key: str, lower_key: str, default=None):
-    if isinstance(cfg, dict):
+    if isinstance(cfg, Mapping):
         if upper_key in cfg:
             return cfg[upper_key]
         if lower_key in cfg:
@@ -130,6 +132,96 @@ def effective_deployment_channel(cfg=None) -> dict:
     }
 
 
+def _switch(config, name, default=False):
+    raw = _channel_cfg_get(config, name, name.lower(), default)
+    return str(raw).strip().lower() in {"1", "true", "yes"}
+
+
+def _staff_switch(config, name, channel, production):
+    if production:
+        return channel == "internal_admin" and _switch(config, name, True)
+    # Keep the developer/test research workflow; content publishing remains opt-in.
+    return _switch(config, name, name == "RESEARCH_OPERATIONS_WRITE_ENABLED")
+
+
+def _configured_value(config, name):
+    raw = _channel_cfg_get(config, name, name.lower(), "")
+    value = str(raw or "").strip()
+    lower = value.lower()
+    if lower in {"none", "null", "todo", "unset", "demo", "test", "dummy", "xxx"}:
+        return ""
+    if lower.startswith(("__", "replace", "change_me", "change-me", "your_", "your-")) or (
+        lower.startswith("<") and lower.endswith(">")
+    ) or any(token in lower for token in ("${", "{{", "placeholder", "changeme", "example.",
+                                          "待填", "请填", "占位")):
+        return ""
+    return value
+
+
+def is_configured(config, name: str) -> bool:
+    """Presence check shared with the offline preflight; never returns the supplied value."""
+    return bool(_configured_value(config, name))
+
+
+def _payment_status(config):
+    """Static readiness, not merchant verification or permission to activate any SKU."""
+    def value(name):
+        return _configured_value(config, name)
+
+    enabled = _switch(config, "COMMERCE_ENABLED")
+    environment = str(_channel_cfg_get(config, "APP_ENV", "app_env", "production")).strip().lower()
+    try:
+        callback = urlsplit(value("WECHAT_PAY_NOTIFY_URL"))
+        https = callback.scheme == "https" and bool(callback.hostname) and not callback.username
+    except ValueError:
+        https = False
+    jsapi = all((
+        value("WECHAT_PAY_MCHID"), value("WECHAT_PAY_APPID") or value("WECHAT_OA_APPID"),
+        value("WECHAT_PAY_SERIAL_NO"), value("WECHAT_PAY_PRIVATE_KEY"),
+        len(value("WECHAT_PAY_API_V3_KEY").encode("utf-8")) == 32,
+        value("WECHAT_PAY_PLATFORM_CERT"), https,
+    ))
+    virtual_configured = all(value(key) for key in (
+        "WECHAT_XPAY_OFFER_ID", "WECHAT_XPAY_APP_KEY", "WECHAT_XPAY_TOKEN",
+    ))
+    # create_order rejects providers without refund support before creating an order.
+    virtual_ready = False
+    if virtual_configured:
+        from services.payment_provider import WechatVirtualPaymentProvider
+        virtual_ready = bool(WechatVirtualPaymentProvider.supports_refund)
+    mock_allowed = environment in {"development", "testing", "test", "local", "validation"}
+    return {
+        "commerce_enabled": enabled,
+        "wechat_jsapi_ready": jsapi,
+        "wechat_virtual_configured": virtual_configured,
+        "wechat_virtual_ready": virtual_ready,
+        "payment_ready": enabled and (mock_allowed or jsapi or virtual_ready),
+    }
+
+
+def commerce_payment_ready(config) -> bool:
+    return _payment_status(config)["payment_ready"]
+
+
+def resolve_production_switch_status(config) -> dict:
+    """Return only allow-listed effective flags. No service, account or credential lookup."""
+    channel = str(_channel_cfg_get(config, "DEPLOYMENT_CHANNEL", "deployment_channel", "public_2c")).strip().lower()
+    if channel not in ALLOWED_DEPLOYMENT_CHANNELS:
+        channel = "public_2c"
+    production = str(_channel_cfg_get(config, "APP_ENV", "app_env", "production")).strip().lower() == "production"
+    return {
+        "deployment_channel": channel,
+        "student_entry_enabled": _switch(config, "STUDENT_ENTRY_ENABLED", True),
+        "research_operations_write_enabled": _staff_switch(config, "RESEARCH_OPERATIONS_WRITE_ENABLED", channel, production),
+        "content_governance_publish_enabled": _staff_switch(config, "CONTENT_GOVERNANCE_PUBLISH_ENABLED", channel, production),
+        "wechat_subscribe_send_enabled": _switch(config, "WECHAT_SUBSCRIBE_SEND_ENABLED"),
+        "privacy_production_execution_enabled": _switch(config, "PRIVACY_PRODUCTION_EXECUTION_ENABLED"),
+        "ai_qa_enabled": not production and _switch(config, "AI_QA_ENABLED"),
+        "safety_scheduler_enabled": _switch(config, "SAFETY_SCHEDULER_ENABLED"),
+        **_payment_status(config),
+    }
+
+
 class Config:
     APP_NAME = "safehome"
     APP_ENV = os.environ.get("APP_ENV", os.environ.get("FLASK_ENV", "development"))
@@ -198,9 +290,7 @@ class Config:
     CLOUDBASE_OPENAPI_ENABLED = os.environ.get("CLOUDBASE_OPENAPI_ENABLED", "0").strip().lower() in {"1", "true", "yes"}
     # Separate owner-controlled access switches; never grant research/AI rights.
     COMMERCE_ENABLED = os.environ.get("COMMERCE_ENABLED", "0").strip().lower() in {"1", "true", "yes"}
-    STUDENT_ENTRY_ENABLED = os.environ.get(
-        "STUDENT_ENTRY_ENABLED", "0" if str(APP_ENV).lower() == "production" else "1",
-    ).strip().lower() in {"1", "true", "yes"}
+    STUDENT_ENTRY_ENABLED = _switch(os.environ, "STUDENT_ENTRY_ENABLED", True)
     STRICT_RESEARCH_EXPORT_OPT_IN = str(APP_ENV).lower() == "production" or os.environ.get(
         "STRICT_RESEARCH_EXPORT_OPT_IN", "0",
     ).strip().lower() in {"1", "true", "yes"}
@@ -218,10 +308,9 @@ class Config:
         "true",
         "yes",
     } or str(APP_ENV).lower() == "production"
-    CONTENT_GOVERNANCE_PUBLISH_ENABLED = os.environ.get(
-        "CONTENT_GOVERNANCE_PUBLISH_ENABLED",
-        "0",
-    ).strip().lower() in {"1", "true", "yes"}
+    CONTENT_GOVERNANCE_PUBLISH_ENABLED = _staff_switch(
+        os.environ, "CONTENT_GOVERNANCE_PUBLISH_ENABLED", DEPLOYMENT_CHANNEL, str(APP_ENV).strip().lower() == "production",
+    )
     # Owner switch: after a production boot passes the database check, copy the deployed
     # scale and training-card definitions into the database (same plan/apply as the admin route).
     CONTENT_SYNC_ON_STARTUP = os.environ.get("CONTENT_SYNC_ON_STARTUP", "0").strip().lower() in {"1", "true", "yes"}
@@ -291,15 +380,12 @@ class Config:
     PRIVACY_EXECUTION_ENABLED = os.environ.get("PRIVACY_EXECUTION_ENABLED", "").strip().lower() in {"1", "true", "yes"}
     PRIVACY_RETENTION_POLICY_APPROVED = os.environ.get("PRIVACY_RETENTION_POLICY_APPROVED", "").strip().lower() in {"1", "true", "yes"}
     PRIVACY_PRODUCTION_EXECUTION_ENABLED = os.environ.get("PRIVACY_PRODUCTION_EXECUTION_ENABLED", "").strip().lower() in {"1", "true", "yes"}
-    PRIVACY_TOMBSTONE_SECRET = os.environ.get("PRIVACY_TOMBSTONE_SECRET", SECRET_KEY)
-    RESEARCH_OPERATIONS_WRITE_ENABLED = os.environ.get(
-        "RESEARCH_OPERATIONS_WRITE_ENABLED",
-        "1" if str(APP_ENV).lower() != "production" else "0",
-    ).strip().lower() in {
-        "1",
-        "true",
-        "yes",
-    }
+    PRIVACY_TOMBSTONE_SECRET = os.environ.get(
+        "PRIVACY_TOMBSTONE_SECRET", "" if str(APP_ENV).strip().lower() == "production" else SECRET_KEY
+    )
+    RESEARCH_OPERATIONS_WRITE_ENABLED = _staff_switch(
+        os.environ, "RESEARCH_OPERATIONS_WRITE_ENABLED", DEPLOYMENT_CHANNEL, str(APP_ENV).strip().lower() == "production",
+    )
     AI_QA_REQUESTED_ENABLED = os.environ.get("AI_QA_ENABLED", "0").strip().lower() in {"1", "true", "yes"}
     AI_QA_ENABLED = AI_QA_REQUESTED_ENABLED and str(APP_ENV).lower() != "production"
     AI_QA_SANDBOX_REQUESTED_ENABLED = os.environ.get(
@@ -530,7 +616,7 @@ class Config:
                     "WECHAT_TRAINING_DUE_TEMPLATE_FIELDS",
                     "NOTIFICATION_SCHEDULER_TOKEN",
                 ]
-                if not getattr(cls, name)
+                if not _configured_value(cls, name)
             ]
             if missing:
                 raise RuntimeError(f"启用微信订阅发送前必须配置：{', '.join(missing)}")
@@ -540,5 +626,5 @@ class Config:
                 raise RuntimeError("启用生产隐私执行前必须同时开启 PRIVACY_EXECUTION_ENABLED")
             if cls.PRIVACY_PRODUCTION_EXECUTION_ENABLED and not cls.PRIVACY_RETENTION_POLICY_APPROVED:
                 raise RuntimeError("启用生产隐私执行前必须确认数据保存矩阵")
-            if cls.PRIVACY_PRODUCTION_EXECUTION_ENABLED and len(str(cls.PRIVACY_TOMBSTONE_SECRET)) < 32:
+            if cls.PRIVACY_PRODUCTION_EXECUTION_ENABLED and len(_configured_value(cls, "PRIVACY_TOMBSTONE_SECRET")) < 32:
                 raise RuntimeError("启用生产隐私执行前墓碑密钥长度不能少于32个字符")

@@ -1,5 +1,6 @@
 """情绪温度计支持性回执、本地日期边界与本人删除回归。"""
 
+import json
 import pytest
 import sys
 from pathlib import Path
@@ -17,12 +18,54 @@ def test_local_day_key_uses_asia_shanghai_timezone():
     assert _local_day_key("2026-07-06T01:00:00+08:00") == "2026-07-06"
 
 
-def test_receipt_contract_is_supportive_and_non_diagnostic():
-    source = (BACKEND / "routes" / "emotion_thermometer.py").read_text(encoding="utf-8")
-    assert '"receipt"' in source
-    assert '"practice_available": True' in source
-    assert "不评价好坏" in source
-    assert "疗效判断" in source
+@pytest.mark.parametrize("level,scene,tier,pending,allowed", [
+    (0, "CL-07", "low", False, True),
+    (8, "CL-01", "medium", False, True),
+    (8, "CL-07", "medium", True, False),
+])
+def test_receipt_contract_is_supportive_and_non_diagnostic(app, level, scene, tier, pending, allowed):
+    from database import get_connection
+
+    client = app.test_client()
+    headers = app.test_headers["owner"]
+    payload = {"intensity_level": level, "scene_cluster": scene, "client_submission_id": "receipt-risk"}
+    created = client.post("/api/emotion-thermometer", json=payload, headers=headers)
+    assert created.status_code == 201
+    record = created.get_json()["data"]
+    risk, receipt = record["risk_assessment"], record["receipt"]
+    assert record["risk_level"] == tier
+    assert risk["needs_confirmation"] is pending
+    assert risk["allow_recommended_training_cards"] is allowed
+    assert receipt["practice_available"] is allowed
+    assert "不评价好坏" in receipt["boundary_notice"]
+    assert "疗效判断" in receipt["boundary_notice"]
+    if pending:
+        assert risk["confirmation_card"]
+        assert all("练习" not in message for message in receipt["messages"])
+        # Simulate a pre-fix snapshot where medium risk always exposed practice.
+        legacy = {**record, "receipt": {**receipt, "practice_available": True}}
+        with app.app_context(), get_connection() as conn:
+            conn.execute("UPDATE core_idempotency_records SET response_json = ? WHERE resource_id = ?",
+                         (json.dumps(legacy), record["id"]))
+            conn.commit()
+    replay = client.post("/api/emotion-thermometer", json=payload, headers=headers)
+    assert replay.status_code == 200
+    assert replay.get_json()["data"] == record
+    with app.app_context(), get_connection() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM emotion_thermometer WHERE user_id = 'owner'").fetchone()[0] == 1
+        assert conn.execute("SELECT COUNT(*) FROM risk_triage_telemetry WHERE source_type = 'temperature'").fetchone()[0] == 1
+
+
+@pytest.mark.parametrize("restriction", [
+    {"allow_recommended_training_cards": False},
+    {"needs_confirmation": True},
+    {"safety_state": {"current_tier": "high"}},
+])
+def test_receipt_respects_independent_restrictions(restriction):
+    from routes.emotion_thermometer import _practice_permitted
+
+    risk = {"risk_level": "medium", "allow_recommended_training_cards": True, **restriction}
+    assert _practice_permitted({"risk_level": "medium", "risk_assessment": risk}) is False
 
 
 @pytest.mark.parametrize("value", [True, False, 1.9, "1.9", None, [], 0, 11])

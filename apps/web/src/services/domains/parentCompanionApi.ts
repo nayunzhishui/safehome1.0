@@ -1338,8 +1338,8 @@ export function isHighRiskTriggered(payload?: {
 }
 
 /* ==========================================================================
-   松动完美工坊与内容库云同步（BE-16 / P7-02 · GET/POST /api/perfectionism/state）
-   与小程序 utils/perfectionismFlow.js 同一基础五键 + 扩展工坊与内容库收藏契约，
+   松动完美工坊与内容库云同步（BE-16 / P7-02 / W16-01 / GET & POST /api/perfectionism/state）
+   与小程序 utils/perfectionismFlow.js 共享全部 22 键契约，
    version 乐观锁，409 时返回最新快照供合并重试。
    ========================================================================== */
 
@@ -1355,14 +1355,31 @@ export interface PerfectionismCloudState {
   tonight_phrases?: Array<Record<string, unknown> | string>;
   referee_rewrites?: Array<Record<string, unknown>>;
   cool_down_notes?: Array<Record<string, unknown>>;
+  rule_rewrites?: Array<Record<string, unknown> | string>;
+  bedtime_closures?: Array<Record<string, unknown> | string>;
+  prevention_notes?: Array<Record<string, unknown> | string>;
+  self_check_history?: Array<Record<string, unknown> | string>;
+  if_then_anchors?: Array<Record<string, unknown> | string>;
+  effective_phrases?: Array<Record<string, unknown> | string>;
+  custom_scenes?: Array<Record<string, unknown> | string>;
   saved_knowledge_card_ids?: string[];
   read_knowledge_card_ids?: string[];
   weekly_plan_anchors?: Record<string, unknown> | Array<unknown>;
+  workshop_mastery?: Record<string, Record<string, number | string>>;
 }
 
 export interface PerfectionismSnapshot {
   state: PerfectionismCloudState;
   version: number;
+  risk_level?: string;
+  safe_response?: string;
+  risk_assessment?: {
+    risk_level?: string;
+    risk_tier?: string;
+    risk_subtype?: string | null;
+    safe_response?: string;
+    allow_recommended_training_cards?: boolean;
+  };
 }
 
 export function getPerfectionismState(): Promise<PerfectionismSnapshot> {

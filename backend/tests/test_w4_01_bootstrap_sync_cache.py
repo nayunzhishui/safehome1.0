@@ -103,6 +103,7 @@ def test_bootstrap_single_connection_and_private_cache(app, owner, monkeypatch, 
     data = response.get_json()["data"]
     assert set(data) == {
         "triage_clusters",
+        "card_previews",
         "today_thermometer",
         "recent_entry",
         "pattern_progress",
@@ -111,11 +112,41 @@ def test_bootstrap_single_connection_and_private_cache(app, owner, monkeypatch, 
         "unread_messages_count",
         "commerce_enabled",
     }
+    assert isinstance(data["card_previews"], dict)
     assert len(data["triage_clusters"]["scene_clusters"]) == len(data["peer_counts"]["clusters"]) == 7
     assert "streak_days" not in json.dumps(data)
     assert "recovery_prompt_eligible" in data["safety_state"]
     assert "commerce_suppression" in data["safety_state"]
     assert response.headers["Cache-Control"] == "no-store"
+
+
+def test_bootstrap_recent_entry_omits_diary_idempotency_fields(app, owner):
+    database = importlib.import_module("database")
+    client = app.test_client()
+    payload = {
+        "scene": "作业拖延",
+        "event_description": "合成记录",
+        "parent_emotion": "着急",
+        "parent_emotion_intensity": 5,
+        "client_submission_id": "bootstrap-diary-projection",
+    }
+    created = client.post("/api/diaries", headers=owner[1], json=payload)
+    assert created.status_code == 201
+    diary_id = created.get_json()["data"]["id"]
+    with database.get_connection() as conn:
+        row = conn.execute(
+            "SELECT client_submission_id, request_hash FROM emotion_diaries WHERE id = ?", (diary_id,),
+        ).fetchone()
+        assert row["client_submission_id"] == payload["client_submission_id"]
+        assert row["request_hash"]
+
+    response = client.get("/api/home/bootstrap", headers=owner[1])
+    assert response.status_code == 200
+    recent = response.get_json()["data"]["recent_entry"]
+    assert recent["id"] == diary_id
+    assert recent["event_description"] == payload["event_description"]
+    assert "request_hash" not in recent
+    assert "client_submission_id" not in recent
 
 
 def test_bootstrap_30_day_progress_and_owner_isolation(app, owner):

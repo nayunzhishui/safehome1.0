@@ -2019,22 +2019,22 @@
     },
     {
       "file": "backend/routes/courses.py",
-      "line": 116,
+      "line": 117,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/courses.py",
-      "line": 150,
+      "line": 151,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/emotion_thermometer.py",
-      "line": 376,
+      "line": 390,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/emotion_thermometer.py",
-      "line": 421,
+      "line": 435,
       "parameter": "user_id"
     },
     {

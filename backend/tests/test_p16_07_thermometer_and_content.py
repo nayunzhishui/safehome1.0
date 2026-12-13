@@ -122,7 +122,9 @@ def test_screen_before_clipping_and_respect_review_channel(app, in_label, contra
     record = _data(_post(app, **payload), 201)
     assert record["brief_text"] == f"【{label}】{note}"[:200]
     assert record["risk_level"] == "high" and record["safe_response"]
-    assert _data(_post(app, **payload))["id"] == record["id"]
+    assert record["receipt"]["practice_available"] is False
+    assert all("练习" not in message for message in record["receipt"]["messages"])
+    assert _data(_post(app, **payload)) == record
     with app.app_context(), get_connection() as conn:
         reviews = conn.execute(
             "SELECT risk_level, review_status FROM risk_review_records "

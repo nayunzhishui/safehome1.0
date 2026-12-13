@@ -313,19 +313,34 @@ async function workshopPageCaches() {
     else auth.clearAuthSession();
     const runtime = hooks();
     const noop = () => null;
+    const cloudSyncMock = {
+      usePerfectionismCloudSync: () => "guest",
+      appendIfThenAnchor: (list, item) => [item, ...(list || [])],
+      markPhraseEffective: (list, item) => [item, ...(list || [])],
+      normalizePhraseText: (v) => String(v || "").trim(),
+      nowIsoStamp: () => "2026-12-14T00:00:00.000Z",
+      recordWorkshopMastery: (map) => map || {},
+    };
+    const workshopSeries = load("apps/web/src/components/topic/workshopSeriesData.ts", window, {
+      "./perfectionismCloudSync": cloudSyncMock,
+      "./ValuePieWorkshop": { PIE_SLICE_PALETTE: ["green"] },
+    });
     const page = load("apps/web/src/pages/companion/CompanionTopicPage.tsx", window, {
       react: runtime.react,
       "../../services/authState": auth,
-      "../../router": { AppLink: noop, useLocationState: () => ({ search: "" }) },
+      "../../router": { AppLink: noop, navigate: noop, useLocationState: () => ({ search: "" }) },
       "../../components/CompanionMediaStrip": { CompanionMediaStrip: noop },
       "../../components/CompanionShell": { CompanionShell: noop },
       "../../components/topic/CoolingCompassionWorkshop": { CoolingCompassionWorkshop: noop, FRIEND_PRESETS: [""] },
+      "../../components/topic/CoreWorkshopTiersPanel": { CoreWorkshopTiersPanel: noop },
+      "../../components/topic/ExtensionWorkshopsPanel": { ExtensionWorkshopsPanel: noop },
       "../../components/topic/MicroExperimentWorkshop": { MicroExperimentWorkshop: noop, SAFE_EXPERIMENTS: [{ id: "test", defaultWorry: "" }] },
-      "../../components/topic/PhraseFlipWorkshop": { PhraseFlipWorkshop: noop },
+      "../../components/topic/PhraseFlipWorkshop": { PhraseFlipWorkshop: noop, normalizeUnifiedPhraseScene: (v) => v || "" },
       "../../components/topic/RefereeMixerWorkshop": { RefereeMixerWorkshop: noop, REFEREE_PRESETS: [""], generateRefereeReply: () => "" },
       "../../components/topic/ValuePieWorkshop": { ValuePieWorkshop: noop, INITIAL_NOW_SLICES: [{ id: "rest", label: "rest", pct: 100 }] },
       "../../components/topic/WritingFeedbackPanel": { WritingFeedbackPanel: noop },
-      "../../components/topic/perfectionismCloudSync": { usePerfectionismCloudSync: () => "guest" },
+      "../../components/topic/workshopSeriesData": workshopSeries,
+      "../../components/topic/perfectionismCloudSync": cloudSyncMock,
       "../../services/domains/contentLibraryApi": {
         getPhraseLibrary: async () => ({ swaps: [] }),
         requestWritingFeedback: async () => ({ crisis_intercept: false }),

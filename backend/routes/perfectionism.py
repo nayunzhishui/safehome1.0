@@ -8,6 +8,11 @@ from flask import Blueprint, request
 from database import get_connection, now_iso
 from routes.auth_utils import AuthError, auth_error_response, require_login
 from routes.utils import fail, ok
+from services.participant_safeguard_service import (
+    ParticipantSafeguardError,
+    assert_participant_capability,
+    safeguards_enforced,
+)
 from services.risk_review_service import screen_text
 
 
@@ -167,6 +172,11 @@ def save_state():
         actor = require_login(allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
+    if safeguards_enforced():
+        try:
+            assert_participant_capability(actor["id"], "sensitive_text")
+        except ParticipantSafeguardError as exc:
+            return fail(exc.code, exc.message, status=exc.status, details=exc.details)
     if request.content_length is not None and request.content_length > MAX_STATE_BYTES:
         return fail("payload_too_large", "工坊状态不能超过 64 KB。", status=413)
     raw_body = request.stream.read(MAX_STATE_BYTES + 1)

@@ -248,3 +248,88 @@ def test_miniprogram_real_workshop_payload_alignment(app, monkeypatch):
     assert summary["repair_summary"]["latest_sentence"] == "刚才我语气太冲，是我自己太急了。"
     assert summary["bedtime_summary"]["morning_checked_count"] == 1
     assert summary["bedtime_summary"]["recent_steady_things"] == ["陪读完两页绘本"]
+
+
+def test_web_workshop_strengths_zero_missing_and_statistics(app):
+    from services import deep_report_service as service
+
+    today = service._today()
+    rows = [
+        {"id": "calm", "temp": 0, "note": "暂停"},
+        {"id": "missing", "temp": None, "note": "无评分"},
+        {"id": "empty", "temp": "", "note": "空值"},
+        {"id": "invalid", "temp": "未知", "note": "非数值"},
+    ]
+    with app.app_context():
+        effective = service._build_effective_records(
+            [], [], [], [], perfectionism_state={"cool_down_notes": rows},
+            state_updated_at=today.isoformat() + "T10:00:00+08:00",
+        )
+        assert [r["intensity"] for r in effective] == [0, None, None, None]
+        assert [r["has_intensity"] for r in effective] == [True, False, False, False]
+        series = service._build_period_series(effective, today, today, 7)["days"][0]
+        assert series["count"] == 4
+        assert series["median_intensity"] == series["min_intensity"] == series["max_intensity"] == 0
+        assert [p["intensity"] for p in series["records_preview"]] == [0, None, None]
+        assert service._build_period_series(effective[1:], today, today, 7)["days"][0]["median_intensity"] is None
+        slot = next(s for s in service._build_hourly_drain_profile(effective)["slots"] if s["count"])
+        assert slot["median_intensity"] == slot["drain_score"] == 0
+        pattern = service._build_pattern_map(effective, [], {}, "initial_preview")
+        assert pattern["top_drain_windows"][0]["count"] == 1
+        assert pattern["top_drain_windows"][0]["median_intensity"] == 0
+        assert all(factor["load_index"] == 0 for factor in pattern["five_factor_profile"])
+
+
+def test_web_experiments_keep_measured_zero_and_exclude_drafts(app):
+    from services import deep_report_service as service
+
+    state = {"imperfection_list": [
+        {"id": "web-draft", "worry_scale": 9, "actual_scale": 9},
+        {"id": "draft-2", "worry_scale": 7},
+        {"id": "saved-by-browser", "source": "web_draft", "worry_scale": 3},
+        {"id": "pending", "worry_scale": 0, "actual_scale": None},
+        {"id": "done", "worry_scale": 8, "actual_scale": 0},
+        {"id": "actual", "actual_scale": 4},
+    ]}
+    with app.app_context():
+        records = service._extract_workshop_effective_records(state)
+        assert [(r["id"], r["intensity"]) for r in records] == [("pending", 0), ("done", 0), ("actual", 4)]
+        evidence = service._build_workshop_reflection_summary(state, [], {})["experiment_evidence"]
+    assert evidence["completed_count"] == 2 and evidence["pending_count"] == 1
+    assert evidence["avg_expected_severity"] == 4
+    assert evidence["avg_actual_severity"] == 2
+    assert evidence["avg_severity_drop"] == 8
+
+
+def test_web_cooling_mirrors_cannot_unlock_report(app):
+    from services import deep_report_service as service
+
+    client = app.test_client()
+    _, headers = _register(client, "p1603-draft-mirror")
+    day = service._today().isoformat()
+    first = day + "T10:00:00+08:00"
+    second = day + "T11:00:00+08:00"
+    state = {
+        "repair_records": [
+            {"id": "mirror-1", "sentence": "先暂停", "saved_at": first, "temp": 0},
+            {"id": "mirror-2", "sentence": "回到当下", "saved_at": second},
+        ],
+        "cool_down_notes": [
+            {"id": "mirror-1", "note": "暂停一下", "savedAt": first},
+            {"id": "canonical-2", "note": "回到当下", "savedAt": day + "T03:00:00Z", "temp": 6},
+        ],
+        "imperfection_list": [{"id": "web-draft", "worry_scale": 7, "saved_at": first}],
+    }
+    saved = client.post("/api/perfectionism/state", headers=headers, json={"state": state, "expected_version": 0})
+    assert saved.status_code == 200, saved.get_json()
+    preview = client.get("/api/deep-report/preview", headers=headers).get_json()["data"]
+    assert preview["record_count"] == 2 and preview["unlock_stage"] == "locked"
+    assert client.post("/api/deep-report", headers=headers, json={}).status_code == 409
+    with app.app_context():
+        rows = service._extract_workshop_effective_records(state)
+        assert [row["intensity"] for row in rows] == [0, 6]
+        # Same words at another instant are not proof of a cross-list mirror.
+        state["repair_records"].append({"id": "third", "sentence": "回到当下", "saved_at": first})
+        state["rule_rewrites"] = [{"id": f"rule-{n}", "guide": f"第{n}步", "saved_at": first} for n in range(3)]
+        progress = service.effective_record_progress(None, effective_records=service._extract_workshop_effective_records(state))
+        assert progress["record_count"] == 6 and progress["unlock_stage"] == "initial_preview"

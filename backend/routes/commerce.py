@@ -6,6 +6,7 @@ COMMERCE_ENABLED 关闭时，仅具名管理员订单列表返回关闭状态，
 
 from flask import Blueprint, current_app, jsonify, request
 
+from config import resolve_production_switch_status
 from routes.auth_utils import AuthError, auth_error_response, require_login, require_role
 from routes.utils import fail, ok, parse_int
 from services.commerce_service import (
@@ -81,9 +82,22 @@ def list_skus():
     except AuthError as exc:
         return auth_error_response(exc)
     suppression = get_user_safety_state(actor["id"])["commerce_suppression"]
-    if suppression["suppressed"]:
-        return ok({"enabled": True, "items": [], "commerce_suppression": suppression})
-    return ok({"enabled": True, "items": load_skus(), "commerce_suppression": suppression})
+    switches = resolve_production_switch_status(current_app.config)
+    ready = switches["payment_ready"] and not suppression["suppressed"]
+    items = load_skus() if ready else []
+    if items and str(current_app.config.get("APP_ENV")).strip().lower() == "production":
+        platforms = set()
+        if switches["wechat_jsapi_ready"]:
+            platforms.add("h5")
+        if switches["wechat_virtual_ready"]:
+            platforms.add("android")
+            if current_app.config.get("WECHAT_XPAY_IOS_ENABLED"):
+                platforms.add("ios")
+        items = [
+            {**sku, "platforms": available} for sku in items
+            if (available := [p for p in sku.get("platforms", []) if p in platforms])
+        ]
+    return ok({"enabled": True, "payment_ready": ready, "items": items, "commerce_suppression": suppression})
 
 
 @bp.post("/orders")
@@ -127,6 +141,11 @@ def create_order_route():
         str(request.headers.get("Idempotency-Key") or body.get("idempotency_key") or "").strip() or None
     )
     channel = _resolve_order_channel(platform, requested_channel)
+    if str(current_app.config.get("APP_ENV")).strip().lower() == "production":
+        switches = resolve_production_switch_status(current_app.config)
+        available = {"wechat_jsapi": switches["wechat_jsapi_ready"], "wechat_virtual": switches["wechat_virtual_ready"]}
+        if not switches["payment_ready"] or not available.get(channel, False):
+            return fail("commerce_not_available", "当前暂未开放购买。", status=503, details={"payment_ready": False})
     provider, error = _provider_or_error(channel=channel)
     if error is not None:
         return error

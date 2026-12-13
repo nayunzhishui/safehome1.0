@@ -10,6 +10,7 @@ from routes.utils import ok
 from services.card_service import list_cards
 from services.peer_scene_count_service import count_peers_by_scene
 from services.field_crypto_service import decrypt_diary_fields
+from services.idempotency_service import public_idempotent_resource
 from services.deep_report_service import effective_record_progress
 from services.unified_risk_engine import get_user_safety_state
 
@@ -68,11 +69,14 @@ def get_home_bootstrap():
             "SELECT COUNT(*) AS count FROM messages WHERE user_id = ? AND status = 'unread' AND withdrawn_at IS NULL",
             (user_id,),
         ).fetchone()["count"]) if user_id else 0
+    recent_entry = public_idempotent_resource(decrypt_diary_fields(recent))
+    if recent_entry is not None:
+        recent_entry.pop("client_submission_id", None)
     return ok({
         "triage_clusters": triage_cfg,
         "card_previews": card_previews,
         "today_thermometer": {"date": today, "summary": _summary(items), "latest": items[-1] if items else None},
-        "recent_entry": decrypt_diary_fields(recent),
+        "recent_entry": recent_entry,
         "pattern_progress": progress,
         "peer_counts": peers,
         "safety_state": safety,

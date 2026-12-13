@@ -3,6 +3,7 @@
 
 from flask import Blueprint, current_app, request
 
+from config import commerce_payment_ready
 from routes.auth_utils import AuthError, auth_error_response, require_login
 from routes.utils import fail, ok
 from services.deep_report_service import (
@@ -25,6 +26,15 @@ bp = Blueprint("deep_report", __name__, url_prefix="/api/deep-report")
 
 def _actor():
     return require_login(allow_legacy_admin=False)
+
+
+def _paid_window_error(message: str):
+    # Never advertise checkout to an ineligible or safety-suppressed participant.
+    details = {"free_window_days": 7}
+    if not commerce_payment_ready(current_app.config):
+        details["payment_ready"] = False
+        message = "当前未开放购买，可直接查看 7 天基础速览。"
+    return fail("entitlement_required", message, status=403, details=details)
 
 
 def _check_profile_safeguard(user_id: str):
@@ -98,7 +108,7 @@ def generate_report():
             details=payload,
         )
     if outcome == "entitlement_required":
-        return fail("entitlement_required", "需要先获得个人养育压力模式图谱权益。", status=403)
+        return _paid_window_error("需要先获得个人养育压力模式图谱权益。")
     return ok(payload)
 
 
@@ -122,7 +132,7 @@ def get_latest_report():
         window_days=window_days,
     )
     if outcome == "entitlement_required":
-        return fail("entitlement_required", "需要有效的个人养育压力模式图谱权益才能回看。", status=403)
+        return _paid_window_error("需要有效的个人养育压力模式图谱权益才能回看。")
     if snapshot is None:
         return ok(None, preserve_none=True)
     return ok(snapshot)

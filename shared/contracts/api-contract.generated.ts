@@ -6100,7 +6100,6 @@ export const GENERATED_API_ENDPOINTS = [
       "request_id": "string"
     },
     "error_codes": [
-      "entitlement_required",
       "forbidden",
       "http_error",
       "internal_error",
@@ -6161,7 +6160,6 @@ export const GENERATED_API_ENDPOINTS = [
       "request_id": "string"
     },
     "error_codes": [
-      "entitlement_required",
       "forbidden",
       "http_error",
       "internal_error",

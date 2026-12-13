@@ -21,6 +21,7 @@ from database import (
 from routes.auth_utils import AuthError, auth_error_response, require_login, resolve_actor_user_id
 from routes.utils import fail, ok
 from services.risk_review_service import ensure_risk_review_record, should_create_risk_review
+from services.training_recommendation_service import training_permitted
 from services.unified_risk_engine import evaluate_and_persist
 from services.idempotency_service import (
     IdempotencyConflictError,
@@ -136,6 +137,15 @@ def _summary(items: list[dict]) -> dict:
     }
 
 
+def _practice_permitted(record: dict) -> bool:
+    """Use the original assessment, including any still-active high-risk state."""
+    risk = record.get("risk_assessment")
+    if record.get("risk_level") == "high" or not training_permitted(risk):
+        return False
+    state = (risk or {}).get("safety_state") or {}
+    return isinstance(state, dict) and state.get("current_tier") != "high"
+
+
 def _build_receipt(conn, user_id: str, record: dict) -> dict:
     """生成非评判、描述性的记录回执；不推断好坏或疗效。"""
     record_day = _local_datetime(str(record["created_at"])).date()
@@ -184,7 +194,7 @@ def _build_receipt(conn, user_id: str, record: dict) -> dict:
         "today_intensity_avg": today_average,
         "recent_week_intensity_avg": week_average,
         "messages": messages,
-        "practice_available": True,
+        "practice_available": _practice_permitted(record),
         "boundary_notice": "这是对你所记录内容的描述性回顾，不评价好坏，也不构成诊断或疗效判断。",
     }
 
@@ -271,7 +281,12 @@ def create_emotion_thermometer_record():
             if not reservation.created:
                 if reservation.response is None:
                     return fail("idempotency_state_conflict", "原提交结果不可用。", status=409)
-                return ok(reservation.response)
+                # Older cached receipts treated every medium result as practice-ready.
+                # Only narrow the saved permission; never re-screen or record another event.
+                replay = reservation.response
+                if isinstance(replay.get("receipt"), dict) and not _practice_permitted(replay):
+                    replay["receipt"]["practice_available"] = False
+                return ok(replay)
         ensure_user_exists(conn, user_id, payload.get("nickname"))
         update_user_nickname(conn, user_id, payload.get("nickname"))
         risk_result = evaluate_and_persist(conn, user_id, {
@@ -306,11 +321,10 @@ def create_emotion_thermometer_record():
             ensure_risk_review_record(conn, user_id, "emotion_thermometer", record_id, risk_result)
         row = conn.execute("SELECT * FROM emotion_thermometer WHERE id = ?", (record_id,)).fetchone()
         record = row_to_dict(row)
-        record["receipt"] = _build_receipt(conn, user_id, record)
         record["risk_level"] = risk_result["risk_level"]
         record["risk_assessment"] = risk_result
+        record["receipt"] = _build_receipt(conn, user_id, record)
         if risk_result.get("risk_level") == "high":
-            record["receipt"]["practice_available"] = False
             record["safe_response"] = risk_result.get("safe_response")
         if submission_id:
             store_idempotency_response(conn, idempotency_record_id=reservation.id, response=record, response_status=201)

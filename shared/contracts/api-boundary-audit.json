@@ -117,13 +117,13 @@
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/courses.py:148",
+      "location": "backend/routes/courses.py:149",
       "handler": "get_course_progress"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/courses.py:170",
+      "location": "backend/routes/courses.py:171",
       "handler": "save_course_progress"
     },
     {
@@ -135,13 +135,13 @@
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/diaries.py:487",
+      "location": "backend/routes/diaries.py:492",
       "handler": "update_own_diary"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/emotion_thermometer.py:193",
+      "location": "backend/routes/emotion_thermometer.py:203",
       "handler": "create_emotion_thermometer_record"
     },
     {
@@ -177,7 +177,7 @@
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/home.py:52",
+      "location": "backend/routes/home.py:53",
       "handler": "get_home_bootstrap"
     },
     {

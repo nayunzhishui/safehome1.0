@@ -3021,7 +3021,6 @@
         "request_id": "string"
       },
       "error_codes": [
-        "entitlement_required",
         "forbidden",
         "http_error",
         "internal_error",
@@ -3082,7 +3081,6 @@
         "request_id": "string"
       },
       "error_codes": [
-        "entitlement_required",
         "forbidden",
         "http_error",
         "internal_error",

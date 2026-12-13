@@ -53,10 +53,10 @@ def _fresh_app(tmp_path: Path, monkeypatch, *, commerce_enabled: bool = False):
     return app
 
 
-def _register(client, username: str):
+def _register(client, username: str, *, role: str = "parent"):
     resp = client.post(
         "/api/auth/register",
-        json={"username": username, "password": "P1601-StrongPassword!", "role": "parent"},
+        json={"username": username, "password": "P1601-StrongPassword!", "role": role},
     )
     assert resp.status_code == 201, resp.get_json()
     data = resp.get_json()["data"]
@@ -121,6 +121,32 @@ def _insert_checkin(conn, database, user_id: str, card_id: str, before: int, aft
         (cid, user_id, card_id, before, after, created_utc),
     )
     return cid
+
+
+def test_perfectionism_write_requires_minor_safeguards_without_blocking_reads(tmp_path, monkeypatch):
+    app = _fresh_app(tmp_path, monkeypatch)
+    app.config.update(STUDENT_ENTRY_ENABLED=True, MINOR_SAFEGUARDS_ENFORCED=True)
+    client = app.test_client()
+    user_id, headers = _register(client, "p1601-pf-student", role="student")
+    age = client.post("/api/minor-safeguards/age-confirmation", headers=headers, json={"age_band": "under_14"})
+    assert age.status_code == 200
+    path = "/api/perfectionism/state"
+    initial = client.get(path, headers=headers)
+    assert initial.status_code == 200
+    assert initial.get_json()["data"]["version"] == 0
+    payload = {"state": {"repair_records": ["合成记录"]}, "expected_version": 0}
+    blocked = client.post(path, headers=headers, json=payload)
+    assert blocked.status_code == 403
+    error = blocked.get_json()["error"]
+    assert error["code"] == "guardian_link_required"
+    assert error["details"]["user_id"] == user_id
+    assert error["details"]["status"] == "guardian_link_required"
+    assert client.get(path, headers=headers).get_json()["data"] == initial.get_json()["data"]
+
+    app.config["MINOR_SAFEGUARDS_ENFORCED"] = False
+    saved = client.post(path, headers=headers, json=payload)
+    assert saved.status_code == 200
+    assert saved.get_json()["data"]["version"] == 1
 
 
 def test_perfectionism_state_new_keys_validation_crisis_scan_and_lexicon(tmp_path, monkeypatch):
