@@ -21,6 +21,7 @@ from services.participant_safeguard_service import (
     safeguards_enforced,
 )
 from services.risk_review_service import screen_text
+from services.unified_risk_engine import get_user_safety_state
 from services.training_recommendation_service import (
     ADAPTIVE_STRATEGY_VERSION,
     LEGACY_STRATEGY_VERSION,
@@ -380,7 +381,10 @@ def get_training_plan():
     cards_by_id = _card_map()
     profile_models = _load_profile_models()
     plan_items: list[dict] = []
+    high_risk_active = False
     with get_connection() as conn:
+        safety_state = get_user_safety_state(user_id, conn=conn)
+        high_risk_active = str(safety_state.get("risk_tier") or "") == "high"
         rows = conn.execute(
             """
             SELECT id, user_id, worksheet_id, worksheet_title, scores_json, total_score,
@@ -396,37 +400,44 @@ def get_training_plan():
         checkin_state = _recent_checkin_state(user_id, conn)
         latest_assignment = _latest_assignment(user_id, conn)
 
-        restricted = False
+        restricted = high_risk_active
         unreadable = False
         eligible = []
-        for row in results:
-            scores = decode_training_scores(row.get("scores_json"))
-            if scores is None:
-                unreadable = True
-                row["scores_json"] = "{}"
-                continue
-            if not training_permitted(scores.get("risk")):
-                restricted = True
-                continue
-            eligible.append((row, scores))
-        ranking = TrainingRankingContext(user_id, conn)
-        answers = _profile_inputs(conn, user_id, eligible, profile_models)
-        for row, scores in eligible:
-            worksheet = worksheets.get(row.get("worksheet_id"), {})
-            plan_items.extend(_assessment_plan_items(
-                row, worksheet, cards_by_id, user_id, conn, profile_models, scores=scores, ranking=ranking,
-            ))
-            if row["id"] not in answers:
-                continue
-            cluster_item = _cluster_plan_item(
-                {**row, "answers_json": answers[row["id"]]}, worksheet, cards_by_id, profile_models,
-            )
-            if cluster_item:
-                plan_items.append(cluster_item)
+        if not high_risk_active:
+            for row in results:
+                scores = decode_training_scores(row.get("scores_json"))
+                if scores is None:
+                    unreadable = True
+                    row["scores_json"] = "{}"
+                    continue
+                if not training_permitted(scores.get("risk")):
+                    restricted = True
+                    continue
+                eligible.append((row, scores))
+            ranking = TrainingRankingContext(user_id, conn)
+            answers = _profile_inputs(conn, user_id, eligible, profile_models)
+            for row, scores in eligible:
+                worksheet = worksheets.get(row.get("worksheet_id"), {})
+                plan_items.extend(_assessment_plan_items(
+                    row, worksheet, cards_by_id, user_id, conn, profile_models, scores=scores, ranking=ranking,
+                ))
+                if row["id"] not in answers:
+                    continue
+                cluster_item = _cluster_plan_item(
+                    {**row, "answers_json": answers[row["id"]]}, worksheet, cards_by_id, profile_models,
+                )
+                if cluster_item:
+                    plan_items.append(cluster_item)
 
-    plan_items = _deprioritize_recent_cards(_dedupe_plan_items(plan_items), checkin_state["completed_at_by_card"])
+    plan_items = [] if high_risk_active else _deprioritize_recent_cards(_dedupe_plan_items(plan_items), checkin_state["completed_at_by_card"])
     empty_state = None
-    if not results:
+    if high_risk_active:
+        empty_state = {
+            "title": "先关注当下安全",
+            "description": "当前处于安全优先状态，暂不推荐普通训练卡。可以先查看安全支持与求助入口。",
+            "url": "/pages/emergency-guide/index",
+        }
+    elif not results:
         empty_state = {
             "title": "先完成一次测一测",
             "description": "完成支持性测评后，这里会按结果推荐更合适的小练习。",
@@ -451,10 +462,11 @@ def get_training_plan():
             "url": "/pages/training/index",
         }
     assignment = assignment_schedule(latest_assignment, checkin_state["latest_completed_at"])
-    today_plan_items = plan_items[:2] if assignment and assignment.get("is_due_today") else []
+    today_plan_items = [] if high_risk_active else (plan_items[:2] if assignment and assignment.get("is_due_today") else [])
     return ok(
         {
             "user_id": user_id,
+            "high_risk_active": high_risk_active,
             "has_assessment": bool(results),
             "has_recent_checkin": checkin_state["has_recent_checkin"],
             "last_completed_card_ids": checkin_state["last_completed_card_ids"],

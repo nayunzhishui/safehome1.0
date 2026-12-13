@@ -300,6 +300,7 @@ def create_emotion_thermometer_record():
         record["risk_level"] = risk_result["risk_level"]
         record["risk_assessment"] = risk_result
         if risk_result.get("risk_level") == "high":
+            record["receipt"]["practice_available"] = False
             record["safe_response"] = risk_result.get("safe_response")
         if submission_id:
             store_idempotency_response(conn, idempotency_record_id=reservation.id, response=record, response_status=201)

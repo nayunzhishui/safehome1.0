@@ -21,10 +21,11 @@
 <view class="journal-slip wk-empty" role="region" aria-label="本周暂无记录">
 <text wx:if="{{wk.range}}" class="wk-range">{{wk.range}}</text>
 <text class="wk-body">本周还没有记录，可以先随手记一笔或测一次情绪温度。</text>
-<view class="wk-acts"><button class="p3-btn p3-btn--primary" bindtap="goDiaryForm">记一件事</button><button class="p3-btn p3-btn--secondary" bindtap="goThermometer">情绪温度计</button></view>
+<view wx:if="{{!isHighRisk}}" class="wk-acts"><button class="p3-btn p3-btn--primary" bindtap="goDiaryForm">记一件事</button><button class="p3-btn p3-btn--secondary" bindtap="goThermometer">情绪温度计</button></view>
+<view wx:else class="p3-notice p3-notice--risk" role="region" aria-label="安全求助优先"><text class="p3-notice__title">此刻先照顾好安全</text><text class="p3-notice__body">高紧绷期先暂停日常记录。可直接拨打 12356 / 120 / 110 / 12338 或打开紧急安全指引。</text><button class="p3-btn p3-btn--primary" bindtap="openNextWeekSupport">查看紧急安全指引</button></view>
 </view>
 <button wx:if="{{!isHighRisk}}" class="wk-deep" data-tab="deep" bindtap="switchTab"><text class="wk-deep-t">查看 7 / 30 / 90 天可视化模式图谱</text><p3-icon name="chevron-right" size="24" tone="ink" /></button>
-<button class="p3-btn p3-btn--quiet wk-link" bindtap="openGrowthDashboard">查看长期成长档案明细 ›</button>
+<button wx:if="{{!isHighRisk}}" class="p3-btn p3-btn--quiet wk-link" bindtap="openGrowthDashboard">查看长期成长档案明细 ›</button>
 <text class="journal-colophon">心安处  家庭情绪陪伴手账（这份复盘只用于自己回看，不是诊断或评价）</text>
 </block>
 <block wx:else>
@@ -82,7 +83,7 @@
 <view wx:for="{{wk.moments}}" wx:key="key" class="wk-row {{index < wk.moments.length - 1 ? 'wk-row--d' : ''}}"><view class="wk-col"><text class="wk-row-n">{{item.scene}}</text><text wx:if="{{item.timeLabel}}" class="wk-sub wk-nums">{{item.timeLabel}}</text></view><text class="wk-row-v">强度 {{item.intensity}} / 10</text></view>
 </view>
 </view>
-<view wx:if="{{wk.pairs.length}}" class="wk-sec">
+<view wx:if="{{!isHighRisk && wk.pairs.length}}" class="wk-sec">
 <p3-section-header title="练习前后感受对照" />
 <view class="p3-group wk-grp">
 <view wx:for="{{wk.pairs}}" wx:key="key" class="wk-pair {{index < wk.pairs.length - 1 ? 'wk-row--d' : ''}}" role="button" aria-label="查看练习卡 {{item.title}}" data-card-id="{{item.cardId}}" bindtap="openPracticeCard"><view class="wk-pair-h"><text class="wk-rec-t">{{item.title}}</text><text wx:if="{{item.timeLabel}}" class="wk-sub wk-nums">{{item.timeLabel}}</text></view><before-after-badge before="{{item.before}}" after="{{item.after}}" /></view>
@@ -100,7 +101,7 @@
 <button wx:if="{{!isHighRisk}}" class="wk-deep" data-tab="deep" bindtap="switchTab"><text class="wk-deep-t">查看 7 / 30 / 90 天可视化模式图谱</text><p3-icon name="chevron-right" size="24" tone="ink" /></button>
 <view class="wk-acts">
 <button class="p3-btn p3-btn--secondary" bindtap="refreshReport">刷新复盘</button>
-<button class="p3-btn p3-btn--quiet wk-link" bindtap="openGrowthDashboard">查看长期成长档案明细 ›</button>
+<button wx:if="{{!isHighRisk}}" class="p3-btn p3-btn--quiet wk-link" bindtap="openGrowthDashboard">查看长期成长档案明细 ›</button>
 <button class="p3-btn p3-btn--quiet" bindtap="goHome">回到首页</button>
 </view>
 <text class="journal-colophon">心安处  家庭情绪陪伴手账（这份复盘只用于自己回看，不是诊断或评价）</text>

@@ -4,6 +4,7 @@ const { buildTrendPoints, drawThermometerRibbon } = require("../../utils/thermom
 const { requireLogin, captureAuthSession, isCurrentAuthSession } = require("../../utils/authGuard");
 const { getUiThemeClass } = require("../../utils/uiTheme");
 const safetyState = require("../../utils/safetyState");
+const { evaluateOfflineRisk } = require("../../utils/generatedRiskRules");
 
 const api = createSafeHomeApi();
 const QUICK = ["着急", "烦躁", "生气", "担心", "无力", "疲惫", "委屈", "平静"];
@@ -42,7 +43,7 @@ Page({
     valenceLevel: 5, arousalLevel: 5, controlLevel: 5, emotionLabel: "", briefText: "",
     activeRange: "today", rangeOptions: RANGES, rangeTitle: RANGES[0].title, rangeEmptyHint: RANGES[0].emptyHint,
     records: [], recentRecords: [], trendPoints: [], selectedPointIndex: -1, selectedPoint: null,
-    summary: { count: 0, min: null, max: null, avg: null }, loading: false, saving: false,
+    summary: { count: 0, min: null, max: null, avg: null }, loading: false, saving: false, deletingId: "",
     errorMessage: "", saveError: "", receipt: null, lastSavedIntensity: 5, lastSavedEmotion: "",
     anchorBands: [], anchorMine: [], savingAnchors: false,
     boundaryNotice: "情绪温度计只用于自我观察和练习提示，不构成诊断或筛查。",
@@ -72,12 +73,43 @@ Page({
       this.setData({ anchorBands: Array.isArray(d.bands) ? d.bands : [], anchorMine: Array.isArray(d.mine) ? d.mine : [] });
     }).catch(() => {});
   },
+  getSubmissionId() {
+    if (!this._submissionId) this._submissionId = `thermo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    return this._submissionId;
+  },
+  checkOfflineCrisis(text, temperature) {
+    let risk = null;
+    try {
+      const eng = safetyState && typeof safetyState.getEngineState === "function" ? safetyState.getEngineState() : {};
+      risk = evaluateOfflineRisk({ text: String(text || ""), ...(temperature !== undefined ? { temperature } : {}) }, { state: eng });
+    } catch (e) { risk = null; }
+    if (risk && (risk.risk_tier === "high" || risk.risk_level === "high")) {
+      if (safetyState && typeof safetyState.applyRiskAssessment === "function") safetyState.applyRiskAssessment(risk);
+      const sub = risk.risk_subtype && risk.risk_subtype !== "none" ? `?subtype=${encodeURIComponent(risk.risk_subtype)}` : "";
+      this.setData({ saving: false, savingAnchors: false, receipt: null });
+      nav(`/pages/emergency-guide/index${sub}`, true);
+      return true;
+    }
+    return false;
+  },
   saveAnchors(e) {
     const anchors = (e.detail && e.detail.anchors) || [];
     if (this.data.savingAnchors || this._disposed) return;
+    const anchorText = (Array.isArray(anchors) ? anchors : []).map((a) => (typeof a === "string" ? a : [a && a.label, a && a.text, a && a.description, a && a.note].filter(Boolean).join(" "))).filter(Boolean).join("\n");
+    if (this.checkOfflineCrisis(anchorText)) return;
     const s = captureAuthSession();
     this.setData({ savingAnchors: true });
     api.saveMyThermometerAnchors(anchors).then((res) => {
+      const ra = res && res.risk_assessment;
+      const hi = Boolean(res && (res.risk_level === "high" || (ra && (ra.risk_tier === "high" || ra.risk_level === "high"))));
+      if (hi) {
+        if (safetyState && typeof safetyState.applyRiskAssessment === "function") safetyState.applyRiskAssessment(ra || { risk_tier: "high" });
+        if (!this._disposed && isCurrentAuthSession(s)) {
+          this.setData({ savingAnchors: false, receipt: null });
+          nav("/pages/emergency-guide/index", true);
+        }
+        return;
+      }
       if (this._disposed || !isCurrentAuthSession(s)) return;
       this.setData({ anchorMine: (res && Array.isArray(res.anchors) ? res.anchors : anchors), savingAnchors: false });
       wx.showToast({ title: "已保存刻度", icon: "success" });
@@ -195,7 +227,7 @@ Page({
   },
   confirmDeleteRecord(e) {
     const id = String((e.currentTarget.dataset && e.currentTarget.dataset.id) || "");
-    if (!id || this._disposed) return;
+    if (!id || this._disposed || this.data.deletingId) return;
     wx.showModal && wx.showModal({
       title: "撤回这条记录？",
       content: "撤回后这条情绪温度记录将从列表和趋势中移除。",
@@ -205,7 +237,9 @@ Page({
     });
   },
   async performDeleteRecord(id) {
+    if (!id || this._disposed || this.data.deletingId) return;
     const s = captureAuthSession();
+    this.setData({ deletingId: id });
     try {
       await api.deleteEmotionThermometer(id);
       if (this._disposed || !isCurrentAuthSession(s)) return;
@@ -216,6 +250,8 @@ Page({
       this.loadTrend();
     } catch (err) {
       if (!this._disposed && isCurrentAuthSession(s)) wx.showToast && wx.showToast({ title: (err && err.message) || "撤回失败，请稍后再试", icon: "none" });
+    } finally {
+      if (!this._disposed) this.setData({ deletingId: "" });
     }
   },
   saveRecord() {
@@ -225,6 +261,7 @@ Page({
     const em = String(this.data.emotionLabel || "").trim();
     const sc = cleanSceneLabel(this.data.sceneLabel);
     const ex = this.data.showDetails || this.data.detailsTouched;
+    if (this.checkOfflineCrisis([em, sc, this.data.briefText].filter(Boolean).join("\n"), lv)) return;
     this.setData({ saving: true, saveError: "" });
     api.createEmotionThermometer({
       intensity_level: lv,
@@ -234,7 +271,9 @@ Page({
       emotion_label: em,
       scene_label: sc || undefined,
       brief_text: this.data.briefText,
+      client_submission_id: this.getSubmissionId(),
     }).then((rec) => {
+      this._submissionId = "";
       const ra = rec && rec.risk_assessment;
       const hi = Boolean(rec && (rec.risk_level === "high" || (ra && (ra.risk_tier === "high" || ra.risk_level === "high"))));
       if (ra) safetyState.applyRiskAssessment(ra);

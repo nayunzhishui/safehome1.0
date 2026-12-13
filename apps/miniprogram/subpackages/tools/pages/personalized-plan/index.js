@@ -369,6 +369,12 @@ Page({
   },
 
   invalidateRequests() {
+    if (this._quickReconcileTimer) {
+      clearTimeout(this._quickReconcileTimer);
+      this._quickReconcileTimer = null;
+    }
+    this._quickSaveSettledMax = 0;
+    this._latestQuickPayload = null;
     this._planReqId = (this._planReqId || 0) + 1;
     this._commerceReqId = (this._commerceReqId || 0) + 1;
     this._notifReqId = (this._notifReqId || 0) + 1;
@@ -445,6 +451,9 @@ Page({
         hasFourWeekEntitlement: false,
         paywallShow: false,
         errorMessage: "",
+        savingAssignment: false,
+        savingQuickAssignment: false,
+        requestingReminder: false,
         ...assignmentView(defaultAssignment()),
       });
       return;
@@ -480,6 +489,9 @@ Page({
         hasFourWeekEntitlement: false,
         paywallShow: false,
         errorMessage: "",
+        savingAssignment: false,
+        savingQuickAssignment: false,
+        requestingReminder: false,
         ...assignmentView(defaultAssignment()),
       });
     }
@@ -620,7 +632,7 @@ Page({
         });
 
         if (migratedFromLegacy && typeof api.savePerfectionismState === "function") {
-          patchPerfectionismCloudFields(api, { if_then_anchors: anchors }, ["if_then_anchors"])
+          patchPerfectionismCloudFields(api, { if_then_anchors: anchors }, [])
             .then((saved) => {
               if (!this._disposed && isCurrentAuthSession(session) && saved && saved.state) {
                 this._cloudState = saved.state;
@@ -669,7 +681,7 @@ Page({
     }
   },
 
-  async persistIfThenAnchors(nextAnchors) {
+  async persistIfThenAnchors(nextAnchors, { isDelete = false } = {}) {
     const authUser = getAuthUser();
     const normalized = (Array.isArray(nextAnchors) ? nextAnchors : [])
       .map((item, idx) => normalizeAnchorItem(item, `anc-${idx}`))
@@ -688,10 +700,26 @@ Page({
     try {
       await this.ensureCloudHydrated();
       if (this._disposed || !isCurrentAuthSession(session)) return;
+      let payloadAnchors = normalized;
+      if (!isDelete && this._cloudState && Array.isArray(this._cloudState.if_then_anchors)) {
+        const seen = new Set();
+        const merged = [];
+        [...normalized, ...this._cloudState.if_then_anchors].forEach((item, idx) => {
+          const norm = normalizeAnchorItem(item, `anc-m-${idx}`);
+          if (norm && !seen.has(norm.id)) {
+            seen.add(norm.id);
+            merged.push(norm);
+          }
+        });
+        payloadAnchors = merged.slice(0, 50);
+        replaceIfThenAnchors(payloadAnchors);
+        this.setData({ ifThenAnchors: payloadAnchors });
+      }
+      const overrides = isDelete && this._cloudState ? ["if_then_anchors"] : [];
       const result = await patchPerfectionismCloudFields(
         api,
-        { if_then_anchors: normalized },
-        ["if_then_anchors"],
+        { if_then_anchors: payloadAnchors },
+        overrides,
       );
       if (this._disposed || !isCurrentAuthSession(session)) return;
       if (result && result.synced) {
@@ -797,13 +825,36 @@ Page({
   saveQuickAssignment(patch, successToast) {
     if (this._disposed || typeof api.saveTrainingPlanAssignment !== "function") return;
     if (!getAuthUser() || !isLoggedIn()) return;
+    if (this._quickReconcileTimer) {
+      clearTimeout(this._quickReconcileTimer);
+      this._quickReconcileTimer = null;
+    }
     const session = captureAuthSession();
     const reqId = this._quickSaveReqId = (this._quickSaveReqId || 0) + 1;
     const payload = buildValidAssignmentPayload(this.data.assignment, patch);
+    this._latestQuickPayload = payload;
     this.setData({ savingQuickAssignment: true });
     api.saveTrainingPlanAssignment(payload)
       .then((saved) => {
-        if (this._disposed || reqId !== this._quickSaveReqId || !isCurrentAuthSession(session)) return;
+        if (this._disposed || !isCurrentAuthSession(session)) return;
+        const settledOutOfOrder = (this._quickSaveSettledMax || 0) > reqId;
+        this._quickSaveSettledMax = Math.max(this._quickSaveSettledMax || 0, reqId);
+        if (reqId !== this._quickSaveReqId) {
+          if (settledOutOfOrder && this._latestQuickPayload) {
+            if (this._quickReconcileTimer) clearTimeout(this._quickReconcileTimer);
+            const expectedReqId = this._quickSaveReqId;
+            const reconcilePayload = { ...this._latestQuickPayload };
+            this._quickReconcileTimer = setTimeout(() => {
+              this._quickReconcileTimer = null;
+              if (this._disposed || !isCurrentAuthSession(session) || expectedReqId !== this._quickSaveReqId) return;
+              api.saveTrainingPlanAssignment(reconcilePayload).catch(() => {});
+            }, 300);
+            if (this._quickReconcileTimer && typeof this._quickReconcileTimer.unref === "function") {
+              this._quickReconcileTimer.unref();
+            }
+          }
+          return;
+        }
         if (saved && saved.risk_level === "high") {
           this.setData({ savingQuickAssignment: false });
           this.handleHighRiskResponse(saved);
@@ -1069,7 +1120,7 @@ Page({
     if (!id) return;
     vibrateLight();
     const nextList = (this.data.ifThenAnchors || []).filter((item) => item && item.id !== id);
-    this.persistIfThenAnchors(nextList);
+    this.persistIfThenAnchors(nextList, { isDelete: true });
   },
 
   toggleRhythmSettings() {

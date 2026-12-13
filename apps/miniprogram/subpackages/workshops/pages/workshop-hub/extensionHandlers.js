@@ -659,7 +659,7 @@ const EXTENSION_PAGE_METHODS = {
     const remaining = pf.loadRuleRewrites().filter((item) => item && item.id !== id);
     pf.replaceRuleRewrites(remaining);
     this.refreshAllDerivedCollections();
-    this.scheduleCloudSync();
+    this.scheduleCloudSync(this._cloudHydrated ? ["rule_rewrites"] : []);
     toastNone("已删除这条自定义例外条款");
   },
   copyFlexibleRulesBook() {

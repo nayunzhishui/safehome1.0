@@ -26,7 +26,10 @@ function safeDecode(raw) {
 
 function normalizeRedirect(rawRedirect) {
   const decoded = safeDecode(rawRedirect);
-  return decoded.startsWith("/pages/") || decoded.startsWith("/subpackages/tools/pages/") ? decoded : "";
+  return decoded.startsWith("/pages/")
+    || /^\/subpackages\/(?:tools|workshops|ta|staff|pilot)\/pages\//.test(decoded)
+    ? decoded
+    : "";
 }
 
 function switchTabSafe(url) {

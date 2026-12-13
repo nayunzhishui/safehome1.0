@@ -2,6 +2,12 @@
   <view wx:if="{{scrolled}}" class="p3-status-scrim" style="height: {{statusBarHeight}}px;" aria-hidden="true"></view>
   <p3-tab-hero title="练习" />
   <view class="training-content">
+    <view wx:if="{{isHighRisk}}" class="p3-notice p3-notice--risk" role="region" aria-label="安全求助优先">
+      <text class="p3-notice__title">当前优先保障安全，日常练习与专题已暂停</text>
+      <text class="p3-notice__body">请先照顾好此刻的安全，可以直接联系 12356 心理援助、120 急救、110 报警或 12338 妇联维权热线。</text>
+      <button class="p3-btn p3-btn--risk" bindtap="openEmergencyGuide">打开紧急安全指引</button>
+    </view>
+    <block wx:else>
     <view class="training-section" role="region" aria-label="特异性专题">
       <p3-section-header title="特异性专题" />
       <view class="training-feature-grid">
@@ -141,5 +147,6 @@
       </block>
     </view>
     <view class="training-footer"><text class="journal-colophon">心安处  家庭情绪陪伴手账（日常参考，不替代专业诊疗）</text></view>
+    </block>
   </view>
 </view>

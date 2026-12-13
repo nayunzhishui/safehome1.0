@@ -25,6 +25,12 @@
       <text class="home-reminder__text">昨天你说想此时再练一次：选个画面、滑一下紧绷分就好。</text>
       <button class="p3-link home-reminder__btn" bindtap="dismissReminderNotice">知道了</button>
     </view>
+    <view wx:if="{{isHighRisk}}" class="p3-notice p3-notice--risk" role="region" aria-label="安全求助优先">
+      <text class="p3-notice__title">此刻先照顾好安全，日常练习已为你暂停</text>
+      <text class="p3-notice__body">你不需要一个人扛着。现在可以直接进入安全求助页，或拨打 12356 心理援助、120 急救、110 报警、12338 妇联维权热线。</text>
+      <button class="p3-btn p3-btn--primary" bindtap="openEmergencyGuide">打开安全求助与官方热线</button>
+    </view>
+    <block wx:if="{{!isHighRisk}}">
     <view wx:if="{{flow === 'card' && triageCollapsed}}" class="home-triage-summary" role="region" aria-label="当前选择摘要">
       <view class="home-triage-summary__info">
         <text class="home-triage-summary__tag">当前</text>
@@ -109,6 +115,7 @@
       </button>
       <button class="home-specialty__all" bindtap="openSpecialtyHall">查看全部特异性专题 ›</button>
     </view>
+    </block>
     <view class="home-footer">
       <view class="home-footer__links">
         <button class="home-footer__link home-footer__link--risk" bindtap="openEmergencyGuide">紧急求助</button>

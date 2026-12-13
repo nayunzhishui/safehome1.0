@@ -119,7 +119,7 @@ function peerText(peerCounts, cluster) {
   const minN = (peerCounts && Number(peerCounts.min_n)) || 10;
   const entry = list.find((i) => i && i.cluster_id === cluster.cluster_id);
   const n = entry ? Number(entry.n) : 0;
-  if (entry && entry.status === "ok" && Number.isFinite(n) && n >= minN) {
+  if (entry && (entry.status === "available" || entry.status === "ok") && Number.isFinite(n) && n >= minN) {
     return `近 30 天，有 ${n}+ 位家长也卡在「${entry.scene || cluster.button_label}」`;
   }
   return "很多家长也常卡在这一步，你不用一个人硬扛。";
@@ -164,7 +164,7 @@ Page({
     selectedClusterId: "", selectedClusterLabel: "", subScenes: [],
     flow: "pick", ...BASE_RESET_DATA,
     peer: null, progress: null, loggedIn: false,
-    afterValue: 0, saving: false, reminderOn: false,
+    afterValue: 0, saving: false, reminderOn: false, isHighRisk: false,
     confirmShow: false, confirmCard: null, homeOverviewError: "",
     disclaimer: triageBundle.non_medical_disclaimer,
   },
@@ -216,15 +216,25 @@ Page({
     const rem = readStorage(scopedKey(REMINDER_KEY), null), now = Date.now();
     const remDue = Boolean(rem && rem.enabled && now >= Number(rem.remind_after) && now <= Number(rem.remind_after) + 48 * HOUR_MS);
     if (remDue) writeStorage(scopedKey(REMINDER_KEY), { enabled: false, shown_at: now });
+    const highRisk = this.isHighRiskState();
     this.setData({
       ...buildGreeting(new Date()), uiThemeClass: getUiThemeClass(), isMinimalTheme: getUiTheme() === THEME_MINIMAL,
       homeSpecialtyCard: resolveHomeSpecialtyCard(), loggedIn, activeStage: stage, ...lists,
-      customScenes: loadCustomScenes(), selectedSubScene: nextSub, selectedClusterLabel: nextLabel, workshopLink: nextWs,
+      customScenes: loadCustomScenes(), selectedSubScene: nextSub, selectedClusterLabel: nextLabel,
+      workshopLink: highRisk ? null : nextWs, isHighRisk: highRisk,
+      ...(highRisk ? { card: null, grounding: false } : {}),
       privacyNoticeVisible: readStorage(PRIVACY_NOTICE_KEY, "") !== PRIVACY_NOTICE_VERSION,
       reminderNoticeVisible: remDue || d.reminderNoticeVisible, reminderOn: Boolean(rem && rem.enabled && !remDue),
       progress: progressView(this._bootstrap && this._bootstrap.pattern_progress, loggedIn),
     });
     this.loadBootstrap();
+  },
+
+  onHide() {
+    if (this._recordTimer) {
+      clearTimeout(this._recordTimer);
+      this._recordTimer = null;
+    }
   },
 
   onUnload() {
@@ -237,8 +247,14 @@ Page({
     if (this._bootLoading && isCurrentAuthSession(this._bootSession)) return this._bootLoading;
     const session = captureAuthSession();
     this._bootSession = session;
-    const loading = (syncPending ? this.syncPendingRecords(session) : Promise.resolve())
-      .then(() => (this._disposed || !isCurrentAuthSession(session) ? null : api.getHomeBootstrap()))
+    if (syncPending) {
+      this.syncPendingRecords(session).then((didSync) => {
+        if (didSync && !this._disposed && isCurrentAuthSession(session) && !this._bootLoading) {
+          this.loadBootstrap({ syncPending: false });
+        }
+      }).catch(() => {});
+    }
+    const loading = (this._disposed || !isCurrentAuthSession(session) ? Promise.resolve(null) : api.getHomeBootstrap())
       .then((data) => { if (!this._disposed && isCurrentAuthSession(session) && data) this.applyBootstrap(data || {}); })
       .catch((error) => {
         if (!this._disposed && isCurrentAuthSession(session)) {
@@ -251,12 +267,13 @@ Page({
   },
 
   syncPendingRecords(session) {
-    if (!session.userId || !isCurrentAuthSession(session) || this.data.saving) return Promise.resolve();
+    if (this._consentDeclined || !session.userId || !isCurrentAuthSession(session) || this.data.saving) return Promise.resolve(false);
     if (this._pendingSync) return this._pendingSession.userId === session.userId && this._pendingSession.token === session.token ? this._pendingSync : this._pendingSync.then(() => this.syncPendingRecords(session));
     this._pendingSession = session;
     const syncing = (async () => {
+      let syncedAny = false;
       for (const p of pendingRecords()) {
-        if (this._disposed || !isCurrentAuthSession(session)) break;
+        if (this._disposed || this._consentDeclined || !isCurrentAuthSession(session)) break;
         if (p.owner_id !== null && p.owner_id !== session.userId) continue;
         const rec = { ...p, client_id: p.client_id || `home-${p.at}`, owner_id: session.userId };
         // 仅在缺失 diary 时补建，严禁改写已有 record.diary 避免重放触发 409。
@@ -269,8 +286,12 @@ Page({
           };
         }
         if (!this.saveLocalRecord(rec)) break;
-        try { if (!await this.persistLocalRecord(rec, session)) break; } catch (e) { break; }
+        try {
+          if (!await this.persistLocalRecord(rec, session)) break;
+          syncedAny = true;
+        } catch (e) { break; }
       }
+      return syncedAny;
     })().finally(() => { if (this._pendingSync === syncing) this._pendingSync = null; });
     this._pendingSync = syncing; return syncing;
   },
@@ -303,13 +324,14 @@ Page({
       safetyState.applyRiskAssessment(safety);
       if (safety.risk_tier === "high" || safety.risk_level === "high") this._highRiskActive = true;
     }
-    const d = this.data, cluster = this.currentCluster();
+    const d = this.data, cluster = this.currentCluster(), highRisk = this.isHighRiskState();
     this.setData({
       homeOverviewError: "", ...this.stageLists(d.selectedClusterId, d.selectedExpandedId, d.activeStage),
       recoveryVisible: Boolean(safety && safety.recovery_prompt_eligible === true),
       progress: progressView(data.pattern_progress, d.loggedIn),
       peer: cluster && d.peer ? { ...d.peer, text: peerText(data.peer_counts, cluster) } : d.peer,
-      ...(this.isHighRiskState() ? { workshopLink: null } : {}),
+      isHighRisk: highRisk,
+      ...(highRisk ? { card: null, workshopLink: null, grounding: false } : {}),
     });
     if (safety && safety.needs_confirmation === true && !d.confirmShow) this.openConfirm(safety.confirmation_card);
   },
@@ -318,7 +340,8 @@ Page({
   currentCluster() { const id = this.data.selectedClusterId; return id ? (this._clusters || []).find((i) => i.cluster_id === id) || null : null; },
   isHighRiskState() {
     const eng = safetyState && typeof safetyState.getEngineState === "function" ? safetyState.getEngineState() : null;
-    return Boolean(this._highRiskActive || (eng && eng.current_tier === "high"));
+    const sup = safetyState && typeof safetyState.getSuppression === "function" ? safetyState.getSuppression() : null;
+    return Boolean(this._highRiskActive || (eng && eng.current_tier === "high") || (sup && sup.scope === "global_72h_cooldown"));
   },
   resolveWorkshopLinkFor(cluster, grounding, stage = this.data.activeStage) {
     if (!cluster || grounding || this.data.confirmShow || this.isHighRiskState()) return null;
@@ -334,7 +357,7 @@ Page({
   redirectHighRisk(ra) {
     this._highRiskActive = true;
     this.resetTriageTransient();
-    this.setData({ customSceneInput: "", activeCustomSceneText: "", card: null, workshopLink: null, grounding: false, confirmShow: false });
+    this.setData({ isHighRisk: true, customSceneInput: "", activeCustomSceneText: "", card: null, workshopLink: null, grounding: false, confirmShow: false });
     const sub = ra && ra.risk_subtype && ra.risk_subtype !== "none" ? ra.risk_subtype : "";
     navigateSafe(`/pages/emergency-guide/index${sub ? `?subtype=${encodeURIComponent(sub)}` : ""}`, { fallbackRedirect: true });
   },
@@ -534,7 +557,7 @@ Page({
     safetyState.applyRiskAssessment(ra);
     if (ra.risk_tier === "high" || ra.risk_level === "high") {
       this._highRiskActive = true;
-      this.setData({ workshopLink: null });
+      this.setData({ isHighRisk: true, card: null, workshopLink: null, grounding: false });
       const sub = ra.risk_subtype && ra.risk_subtype !== "none" ? ra.risk_subtype : "";
       navigateSafe(`/pages/emergency-guide/index${sub ? `?subtype=${encodeURIComponent(sub)}` : ""}`, { fallbackRedirect: true });
       return;
@@ -557,8 +580,12 @@ Page({
       api.confirmSafetyCard(actionId).then((res) => { const ra = res && (res.risk_assessment || res); if (ra && typeof ra === "object") safetyState.applyRiskAssessment(ra); }).catch(() => {});
     }
     if (actionId === "confirm_safety_help") {
+      this._highRiskActive = true;
       const sub = detail.subtype || (resolved && resolved.risk_subtype !== "none" ? resolved.risk_subtype : "") || "H1_self_harm_parent";
+      safetyState.applyRiskAssessment(resolved || { risk_tier: "high", risk_level: "high", risk_subtype: sub });
+      this.setData({ isHighRisk: true, card: null, workshopLink: null, grounding: false });
       navigateSafe(`/pages/emergency-guide/index?subtype=${encodeURIComponent(sub)}`, { fallbackRedirect: true });
+      return;
     }
     const c = this.currentCluster();
     if (c) this.enterGrounding(c, true);
@@ -650,9 +677,12 @@ Page({
     const session = captureAuthSession(), loggedIn = isLoggedIn();
     // P0-3: 游客自定义画面不入跨账号可认领本机队列，防跨账号泄露。
     const recLabel = (!loggedIn && d.activeCustomSceneText) ? sanitizedSceneLabel(cluster && cluster.button_label) : sanitizedSceneLabel(d.selectedClusterLabel);
+    const cid = cluster ? cluster.cluster_id : "";
+    const cardId = d.card ? d.card.id : "";
+    const existingGuest = !loggedIn ? pendingRecords().find((p) => p && p.owner_id === null && p.cluster_id === cid && p.card_id === cardId) : null;
     const localRecord = {
-      client_id: clientId(), owner_id: session.userId || null, cluster_id: cluster ? cluster.cluster_id : "",
-      card_id: d.card ? d.card.id : "", before, after, at: Date.now(), sync_stage: "thermometer",
+      client_id: (existingGuest && existingGuest.client_id) || clientId(), owner_id: session.userId || null, cluster_id: cid,
+      card_id: cardId, before, after, at: Date.now(), sync_stage: "thermometer",
       ...(recLabel ? { scene_label: recLabel } : {}),
     };
     localRecord.diary = {
@@ -701,7 +731,7 @@ Page({
     if (!isLoggedIn()) {
       const resumed = safetyState.resumeNormalPractice();
       if (resumed) this._highRiskActive = false;
-      this.setData({ recoveryVisible: !resumed });
+      this.setData({ recoveryVisible: !resumed, isHighRisk: this.isHighRiskState() });
       return;
     }
     this.setData({ recoveryBusy: true });
@@ -709,7 +739,7 @@ Page({
       .then(() => {
         safetyState.resumeNormalPractice(); this._highRiskActive = false;
         if (this._disposed) return;
-        this.setData({ recoveryVisible: false, recoveryBusy: false });
+        this.setData({ recoveryVisible: false, recoveryBusy: false, isHighRisk: false });
         this.loadBootstrap();
       })
       .catch((error) => {
@@ -724,7 +754,7 @@ Page({
   openEmergencyGuide() { navigateSafe("/pages/emergency-guide/index", { fallbackRedirect: true }); },
   openEmergencyResources() { navigateSafe("/pages/emergency-resources/index", { fallbackRedirect: true }); },
   openWeeklyReport() { navigateSafe("/pages/weekly-report/index"); },
-  openDailyTool(e) { const u = e.currentTarget.dataset.url; if (u) navigateSafe(u); },
-  openHomeSpecialty(e) { navigateSafe((e.currentTarget.dataset && e.currentTarget.dataset.url) || (this.data.homeSpecialtyCard && this.data.homeSpecialtyCard.url) || PROGRAM_LIST_URL); },
-  openSpecialtyHall() { navigateSafe(PROGRAM_LIST_URL); },
+  openDailyTool(e) { if (this.isHighRiskState()) { this.openEmergencyGuide(); return; } const u = e.currentTarget.dataset.url; if (u) navigateSafe(u); },
+  openHomeSpecialty(e) { if (this.isHighRiskState()) { this.openEmergencyGuide(); return; } navigateSafe((e.currentTarget.dataset && e.currentTarget.dataset.url) || (this.data.homeSpecialtyCard && this.data.homeSpecialtyCard.url) || PROGRAM_LIST_URL); },
+  openSpecialtyHall() { if (this.isHighRiskState()) { this.openEmergencyGuide(); return; } navigateSafe(PROGRAM_LIST_URL); },
 });

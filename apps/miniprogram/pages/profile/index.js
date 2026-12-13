@@ -270,10 +270,16 @@ Page({
     try {
       const stats = await api.getProfileStats();
       if (!isCurrent()) return;
+      const pickNum = (...vals) => {
+        for (const v of vals) {
+          if (v != null && v !== "" && Number.isFinite(Number(v))) return Number(v);
+        }
+        return 0;
+      };
       const totalCount = reportPreview && typeof reportPreview.record_count === "number"
         ? reportPreview.record_count
-        : Number((stats && (stats.total_records || stats.diary_count || stats.weekly_record_count)) || 0);
-      const activeDays = Number((stats && (stats.companion_days || stats.active_days || stats.days_count)) || 0);
+        : pickNum(stats && stats.total_records, stats && stats.diary_count, stats && stats.weekly_record_count);
+      const activeDays = pickNum(stats && stats.companion_days, stats && stats.active_days, stats && stats.days_count);
       const patternProgress = buildPatternProgress(totalCount);
       const metaParts = [];
       if (activeDays > 0) metaParts.push(`已陪伴 ${activeDays} 天`);

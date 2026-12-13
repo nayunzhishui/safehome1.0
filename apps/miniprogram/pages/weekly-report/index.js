@@ -66,8 +66,14 @@ function fmtDims(items = [], mapId = {}) {
   return groups;
 }
 
+const localSafetyHigh = () => {
+  const eng = safetyState && typeof safetyState.getEngineState === "function" ? safetyState.getEngineState() : null;
+  const sup = safetyState && typeof safetyState.getSuppression === "function" ? safetyState.getSuppression() : null;
+  return Boolean((eng && eng.current_tier === "high") || (sup && sup.scope === "global_72h_cooldown"));
+};
 const hiRisk = ({ report: r, deepPreview: p, deepReport: d }) => Boolean(
-  (r && (r.next_week_support || (r.profile_trend && (r.profile_trend.high_risk_count > 0 || r.profile_trend.requires_review_count > 0))))
+  localSafetyHigh()
+  || (r && (r.next_week_support || (r.profile_trend && (r.profile_trend.high_risk_count > 0 || r.profile_trend.requires_review_count > 0))))
   || (p && p.show_support_first) || (d && d.safety && d.safety.show_support_first),
 );
 
@@ -246,6 +252,7 @@ Page({
     wx.navigateTo({ url: ds.resultId ? `/pages/assessment-result/index?id=${encodeURIComponent(String(ds.resultId))}&worksheet_id=${encodeURIComponent(String(ds.worksheetId || ""))}` : "/subpackages/tools/pages/assessment-history/index" });
   },
   openPracticeCard(e) {
+    if (this.data.isHighRisk) return;
     const id = String((e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.cardId) || "");
     if (id) wx.navigateTo({ url: `/pages/task-detail/index?card_id=${encodeURIComponent(id)}` });
     else wx.switchTab && wx.switchTab({ url: "/pages/training/index" });
@@ -385,10 +392,10 @@ Page({
     return `${uLbl(f.card_id, "本次练习")}：${f.sample_note ? `${f.sample_note}，` : ""}${dt}。`;
   },
   goLogin() { requireLogin({ redirectUrl: this.data.activeTab === "deep" ? "/pages/weekly-report/index?tab=pattern" : "/pages/weekly-report/index", message: "请先登录后再查看周度复盘与模式图谱。" }); },
-  goDiaryForm() { wx.navigateTo({ url: "/pages/diary-form/index" }); },
-  goThermometer() { wx.navigateTo({ url: "/pages/thermometer/index" }); },
+  goDiaryForm() { if (this.data.isHighRisk) return; wx.navigateTo({ url: "/pages/diary-form/index" }); },
+  goThermometer() { if (this.data.isHighRisk) return; wx.navigateTo({ url: "/pages/thermometer/index" }); },
   openGrowthDashboard() {
-    if (typeof wx.navigateTo !== "function") return;
+    if (this.data.isHighRisk || typeof wx.navigateTo !== "function") return;
     wx.navigateTo({ url: "/subpackages/tools/pages/growth-dashboard/index", fail: () => toast("页面暂时未能打开，请稍后再试") });
   },
   goHome() { wx.reLaunch({ url: "/pages/home/index" }); },

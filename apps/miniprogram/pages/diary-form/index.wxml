@@ -81,7 +81,7 @@
 </view>
 </view>
 </view>
-<view wx:if="{{instantFeedbackMode !== 'feedback'}}" class="diary-six-footer">
+<view wx:if="{{instantFeedbackMode !== 'feedback' && instantFeedbackMode !== 'crisis'}}" class="diary-six-footer">
 <text wx:if="{{errorMessage}}" class="p3-form-message p3-form-message--error" role="alert">{{errorMessage}}</text>
 <text class="p3-meta diary-six-footer__note" aria-live="polite">{{draftRestored ? '已恢复草稿，' : ''}}{{saveStatus === '尚未填写' ? '草稿自动保存在本机' : saveStatus}}</text>
 <text wx:if="{{slowSubmitting}}" class="p3-form-message">网络响应较慢，请保持页面打开；草稿仍在本机，不需要重复填写。</text>

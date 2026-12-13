@@ -1,11 +1,25 @@
 // Author: Antigravity | Date: 2026-12-12 | Tool created by Antigravity
 const { createStaffApi } = require("../../services/staffApi");
 const { beginSupervisionEntry, finishServiceConsent } = require("../../utils/staffConsent");
-const { getAuthUser, isLoggedIn, requireLogin } = require("../../../../utils/authGuard");
+const authGuard = require("../../../../utils/authGuard");
+const { getAuthUser, isLoggedIn, requireLogin } = authGuard;
 const { parseLocalDate, formatLocalDateParts, formatLocalMDHM } = require("../../../../utils/chart");
 const { createResilientForm } = require("../../../../utils/resilientForm");
-const { applyRiskAssessment } = require("../../../../utils/safetyState");
+const { applyRiskAssessment, getEngineState } = require("../../../../utils/safetyState");
+const { evaluateOfflineRisk } = require("../../../../utils/generatedRiskRules");
 const { getUiThemeClass } = require("../../../../utils/uiTheme");
+
+function safeCaptureSession() {
+  if (typeof authGuard.captureAuthSession === "function") return authGuard.captureAuthSession();
+  const u = getAuthUser();
+  return { userId: String((u && u.id) || ""), token: isLoggedIn() ? "active" : "" };
+}
+
+function safeIsCurrentSession(session) {
+  if (typeof authGuard.isCurrentAuthSession === "function") return authGuard.isCurrentAuthSession(session);
+  const cur = safeCaptureSession();
+  return Boolean(session && session.userId === cur.userId && session.token === cur.token);
+}
 
 const api = createStaffApi();
 const DRAFT_FIELDS = ["selectedSource", "message", "contact", "riskHint"];
@@ -183,6 +197,7 @@ Page({
     this._disposed = false;
     this._consentDisposed = false;
     this._entryOptions = options || {};
+    this._session = safeCaptureSession();
     const loggedIn = isLoggedIn();
     const user = getAuthUser();
     const role = String((user && user.role) || "");
@@ -211,6 +226,33 @@ Page({
 
   onShow() {
     this.setData({ uiThemeClass: getUiThemeClass() });
+    if (this._session && !safeIsCurrentSession(this._session)) {
+      this._session = safeCaptureSession();
+      this.draftController = null;
+      this.sourceChosenManually = false;
+      this.setData({
+        needsLogin: !isLoggedIn(),
+        serviceReady: false,
+        isStaff: false,
+        isParticipant: false,
+        canViewHistory: false,
+        message: "",
+        contact: "",
+        riskHint: "",
+        successMessage: "",
+        errorMessage: "",
+        historyItems: [],
+        historyTotal: 0,
+        historyState: "idle",
+        historyError: "",
+        historyNotice: "",
+        highRiskAlert: false,
+        highRiskResponse: "",
+        highRiskBoundary: "",
+      });
+      if (isLoggedIn()) this.onLoad(this._entryOptions || {});
+      return;
+    }
     if (!isLoggedIn()) {
       this.setData({
         needsLogin: true,
@@ -458,6 +500,25 @@ Page({
       return;
     }
     if (this.data.submitting) return;
+    let offlineRisk = null;
+    try {
+      const eng = typeof getEngineState === "function" ? getEngineState() : {};
+      offlineRisk = evaluateOfflineRisk({ text: [message, this.data.riskHint].filter(Boolean).join("\n") }, { state: eng });
+    } catch (_err) {
+      offlineRisk = null;
+    }
+    if (offlineRisk && (offlineRisk.risk_tier === "high" || offlineRisk.risk_level === "high")) {
+      try { applyRiskAssessment(offlineRisk); } catch (_err) {}
+      this.setData({
+        highRiskAlert: true,
+        highRiskResponse: offlineRisk.safe_response || DEFAULT_HIGH_RISK_RESPONSE,
+        highRiskBoundary: "",
+        successMessage: "",
+        errorMessage: "",
+      });
+      this.openEmergencyGuide();
+      return;
+    }
     if (this.draftController) this.setData(this.draftController.flush(this.data));
     this.setData({
       submitting: true,
@@ -595,13 +656,6 @@ Page({
 
   openStaffDashboard() {
     wx.navigateTo({ url: "/subpackages/staff/pages/researcher-dashboard/index" });
-  },
-
-  openSupportAssistant() {
-    wx.navigateTo({
-      url: "/subpackages/staff/pages/support-assistant/index",
-      fail: () => toastNone("页面暂时未能打开，请稍后再试"),
-    });
   },
 
   goHome() {

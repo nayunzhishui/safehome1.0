@@ -42,7 +42,7 @@
 </view>
 <button class="p3-btn p3-btn--secondary history-compare__retest" bindtap="retestWorksheet">再测一次，对照变化</button>
 </view>
-<view wx:if="{{profilePosition}}" class="result-card">
+<view wx:if="{{!highRisk && profilePosition}}" class="result-card">
 <view class="profile-card__head">
 <text class="profile-card__kicker">画像位置</text>
 <text class="profile-display-name">{{profilePosition.profileName}}</text>
@@ -112,7 +112,7 @@
 </view>
 <text wx:if="{{profileSummary.riskLevel === 'high' || profileSummary.requiresReview}}" class="profile-warning">{{profileSummary.riskLevelText}}</text>
 <text wx:if="{{profileSummary.supportiveExplanation}}" class="profile-explanation">{{profileSummary.supportiveExplanation}}</text>
-<view wx:if="{{profileSummary.strengthNote || profileSummary.smallStep}}" class="profile-steps">
+<view wx:if="{{!highRisk && (profileSummary.strengthNote || profileSummary.smallStep)}}" class="profile-steps">
 <view wx:if="{{profileSummary.strengthNote}}" class="profile-step">
 <text class="step-label">优势提示</text>
 <text class="step-text">{{profileSummary.strengthNote}}</text>
@@ -191,7 +191,7 @@
 </view>
 </view>
 </view>
-<view wx:if="{{exploratoryAnalysis}}" class="result-section">
+<view wx:if="{{!highRisk && exploratoryAnalysis}}" class="result-section">
 <p3-section-header title="近期情绪与互动线索" />
 <view class="exploratory-card exploratory-card--{{exploratoryAnalysis.availability}}">
 <view class="exploratory-row exploratory-row--status">
@@ -256,7 +256,7 @@ bindtap="openRecommendedCardItem"
 <view class="result-footer">
 <button wx:if="{{!trainingRecommendation && !recommendationBlocked && (!riskSummary || riskSummary.riskLevel !== 'high') && (!profileSummary || profileSummary.canOpenRecommendedCards)}}" class="p3-btn p3-btn--secondary" bindtap="openRecommendedCards">查看可练习任务</button>
 <button wx:if="{{!highRisk && !historyCompare && effectiveWorksheetId}}" class="p3-btn p3-btn--secondary" bindtap="retestWorksheet">过一段时间再测一次</button>
-<button class="p3-btn p3-btn--quiet" bindtap="backToAssessment">返回测一测</button>
+<button wx:if="{{!highRisk}}" class="p3-btn p3-btn--quiet" bindtap="backToAssessment">返回测一测</button>
 <view class="p3-boundary">
 <text class="result-footer__text">{{unifiedBoundaryText}}</text>
 </view>
@@ -265,6 +265,11 @@ bindtap="openRecommendedCardItem"
 </block>
 <view wx:else class="result-missing">
 <page-state kind="error" title="没有读取到这份结果" description="{{errorMessage || '没有找到结果。'}}" action-label="重新加载" bind:action="loadResult" />
+<view class="p3-notice p3-notice--risk" role="region" aria-label="离线安全求助入口">
+<text class="p3-notice__title">若此刻正感到撑不住或存在安全风险</text>
+<text class="p3-notice__body">无需等待页面加载，可直接拨打 12356 心理援助、120 急救、110 报警或 12338 妇联维权热线。</text>
+<button class="p3-btn p3-btn--primary" bindtap="openEmergencyGuide">打开紧急安全指引</button>
+</view>
 <button class="p3-btn p3-btn--quiet" bindtap="backToAssessment">返回测一测</button>
 </view>
 </view>

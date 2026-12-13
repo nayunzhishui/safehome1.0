@@ -4,6 +4,7 @@
 const { createSafeHomeApi } = require("../../../../services/api");
 const { isLoggedIn, captureAuthSession, isCurrentAuthSession } = require("../../../../utils/authGuard");
 const { getUiThemeClass } = require("../../../../utils/uiTheme");
+const safetyState = require("../../../../utils/safetyState");
 const pf = require("../../../../utils/perfectionismFlow");
 const ws = require("../../../../utils/perfectionismWorkshops");
 const { requestWritingFeedback, createGentleSpeaker } = require("../../../../utils/companionGuides");
@@ -380,6 +381,9 @@ Page({
     };
     Object.assign(basePatch, computePrimarySubmitState({ ...this.data, ...basePatch }));
 
+    this._session = captureAuthSession();
+    this._cloudHydrated = false;
+    this._pendingOverrideKeys = [];
     this.setData(basePatch, () => {
       if (this._disposed) return;
       this.refreshAllDerivedCollections();
@@ -393,6 +397,16 @@ Page({
 
   onShow() {
     if (this.data.pendingReviewBlocked || this._disposed) return;
+    const switched = Boolean(this._session && !isCurrentAuthSession(this._session));
+    if (switched) {
+      this._session = captureAuthSession();
+      this._cloudHydrated = false;
+      this._cloudSyncPending = false;
+      this._pendingOverrideKeys = [];
+      if (this.cloudSyncTimer) { clearTimeout(this.cloudSyncTimer); this.cloudSyncTimer = null; }
+      this._feedbackReqId = (this._feedbackReqId || 0) + 1;
+      this.setData({ instantFeedbackMode: "", submittingFeedback: false, cloudSyncNote: "" });
+    }
     this.setData({ uiThemeClass: getUiThemeClass() });
     this.refreshAllDerivedCollections();
     if (this.pieCanvasRect) this.refreshPieCanvasRect();
@@ -503,10 +517,12 @@ Page({
     }
     if (!hadTimer && !this._cloudSyncPending) return;
     this._cloudSyncPending = false;
+    const overrideKeys = Array.isArray(this._pendingOverrideKeys) ? this._pendingOverrideKeys.slice() : [];
+    this._pendingOverrideKeys = [];
     if (this.data.pendingReviewBlocked) return;
-    const payload = this.buildCurrentCloudPayload();
+    const payload = this.buildCurrentCloudPayload(overrideKeys);
     const targetApi = isLoggedIn() ? api : null;
-    pf.pushPerfectionismCloudState(targetApi, payload).catch(() => null);
+    pf.pushPerfectionismCloudState(targetApi, payload, { overrideKeys }).catch(() => null);
   },
 
   refreshAllDerivedCollections() {
@@ -554,21 +570,25 @@ Page({
   },
 
   /* ---------- 云同步 ---------- */
-  buildCurrentCloudPayload() {
+  buildCurrentCloudPayload(overrideKeys = []) {
     const d = this.data;
     const logs = pf.loadPracticeLogs().slice(0, 12);
     const coolDownNotes = pf.loadCoolDownNotes();
-    return pf.buildCloudStatePayload({
+    const overrides = new Set(Array.isArray(overrideKeys) ? overrideKeys : []);
+    const customSwaps = pf.loadCustomSwapCards();
+    const ruleRewrites = pf.loadRuleRewrites();
+    const payload = pf.buildCloudStatePayload({
       slices: d.nowSlices,
       desiredSlices: d.easeSlices,
       easeEdited: d.easeEdited,
       pieSnapshots: pf.loadPieSnapshots(),
       refereeRewrites: pf.loadRefereeRewrites(),
       coolDownNotes,
-      ruleRewrites: pf.loadRuleRewrites(),
+      ruleRewrites,
       bedtimeClosures: pf.loadBedtimeClosures(),
       preventionNotes: pf.loadPreventionNotes(),
-      customSwaps: pf.loadCustomSwapCards(),
+      customSwaps,
+      includeEmptyCustomSwaps: overrides.has("custom_swaps"),
       tonightPhrases: pf.loadTonightPhrases(),
       workshopMastery: pf.loadWorkshopMastery(),
       ifThenAnchors: pf.loadIfThenAnchors(),
@@ -583,6 +603,9 @@ Page({
       imperfectionList: logs.map((i) => ({ ...(i.kind === "experiment" ? i : {}), title: i.title || "", body: i.body || "", date: i.dateLabel || "" })),
       repairRecords: pf.loadRepairRecords(),
     });
+    if (overrides.has("custom_swaps")) payload.custom_swaps = customSwaps;
+    if (overrides.has("rule_rewrites")) payload.rule_rewrites = ruleRewrites;
+    return payload;
   },
 
   async syncFromCloud() {
@@ -592,6 +615,7 @@ Page({
     try {
       const res = await pf.pullPerfectionismCloudState(api);
       if (this._disposed || !isCurrentAuthSession(session) || !res || !res.state) return;
+      this._cloudHydrated = true;
       const r = res.state;
       const patch = { cloudSyncNote: res.synced ? "已与云端同步" : "暂存本机，联网后自动同步" };
       const nowS = hydrateWeights(r.value_weights, "cloud");
@@ -633,23 +657,28 @@ Page({
     }
   },
 
-  scheduleCloudSync() {
+  scheduleCloudSync(overrideKeys = []) {
     if (this._disposed || this.data.pendingReviewBlocked) return;
+    if (Array.isArray(overrideKeys) && overrideKeys.length) {
+      this._pendingOverrideKeys = [...new Set([...(this._pendingOverrideKeys || []), ...overrideKeys])];
+    }
     this._cloudSyncPending = true;
     if (this.cloudSyncTimer) clearTimeout(this.cloudSyncTimer);
     this.cloudSyncTimer = setTimeout(async () => {
       this.cloudSyncTimer = null;
       this._cloudSyncPending = false;
+      const overrides = Array.isArray(this._pendingOverrideKeys) ? this._pendingOverrideKeys.slice() : [];
+      this._pendingOverrideKeys = [];
       if (this._disposed) return;
       const session = captureAuthSession();
-      const payload = this.buildCurrentCloudPayload();
+      const payload = this.buildCurrentCloudPayload(overrides);
       try {
         if (!isLoggedIn()) {
-          await pf.pushPerfectionismCloudState(null, payload);
+          await pf.pushPerfectionismCloudState(null, payload, { overrideKeys: overrides });
           if (!this._disposed && isCurrentAuthSession(session)) this.setData({ cloudSyncNote: "已暂存本机，登录后自动同步云端" });
           return;
         }
-        const res = await pf.pushPerfectionismCloudState(api, payload);
+        const res = await pf.pushPerfectionismCloudState(api, payload, { overrideKeys: overrides });
         if (!this._disposed && isCurrentAuthSession(session)) {
           this.setData({ cloudSyncNote: res && res.synced ? "已同步至云端" : "暂存本机，联网后自动同步" });
         }
@@ -1513,7 +1542,7 @@ Page({
     if (!swap || !swap.isCustom) return;
     pf.removeCustomSwapCard(swap.id);
     this.refreshAllDerivedCollections();
-    this.scheduleCloudSync();
+    this.scheduleCloudSync(this._cloudHydrated ? ["custom_swaps"] : []);
     toastNone("已删除这张自建翻卡");
   },
   applyDiarySnippetToPhrase(e) {
@@ -1739,6 +1768,9 @@ Page({
       });
       if (this._disposed || reqId !== this._feedbackReqId || this.data.activeWorkshop !== workshop || !isCurrentAuthSession(session)) return;
       if (review.crisisIntercept && review.safetyGuidance) {
+        if (safetyState && typeof safetyState.applyRiskAssessment === "function") {
+          safetyState.applyRiskAssessment(review.risk_assessment || { risk_tier: "high", risk_level: "high" });
+        }
         this.setData({
           instantFeedbackMode: "crisis",
           crisisGuidance: review.safetyGuidance,

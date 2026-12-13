@@ -317,12 +317,20 @@ Page({
         loadIfThenAnchors(),
       );
       replaceIfThenAnchors(nextList);
-      await patchPerfectionismCloudFields(api, { if_then_anchors: nextList }, []);
+      const res = await patchPerfectionismCloudFields(api, { if_then_anchors: nextList }, []);
       if (this._consentDisposed || !isCurrentAuthSession(session)) return;
-      vibrateLight();
-      this.setData({ savingAnchor: false, anchorSaved: true, anchorSaveError: "" });
-      if (typeof wx !== "undefined" && typeof wx.showToast === "function") {
-        wx.showToast({ title: "已存入情境锚点库", icon: "success" });
+      if (res && res.synced) {
+        vibrateLight();
+        this.setData({ savingAnchor: false, anchorSaved: true, anchorSaveError: "" });
+        if (typeof wx !== "undefined" && typeof wx.showToast === "function") {
+          wx.showToast({ title: "已存入情境锚点库", icon: "success" });
+        }
+      } else {
+        this.setData({
+          savingAnchor: false,
+          anchorSaved: false,
+          anchorSaveError: (res && res.error && res.error.message) || "锚点暂时没能同步，已保存在本机，可点击重试。",
+        });
       }
     } catch (error) {
       if (this._consentDisposed || !isCurrentAuthSession(session)) return;

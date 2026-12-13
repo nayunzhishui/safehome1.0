@@ -20,6 +20,7 @@ const {
 } = require("../../../../utils/perfectionismFlow");
 const { getGridRelatedCards } = require("../../../../utils/perfectionismWorkshops");
 const { getPageGuide, evaluateWritingAndBuildFeedback } = require("../../../../utils/companionGuides");
+const safetyState = require("../../../../utils/safetyState");
 
 const baseConfig = createTherapeuticAssessmentStepPageConfig("issue");
 const api = createSafeHomeApi();
@@ -538,6 +539,9 @@ Page({
   onQualitySubmitAnyway() {
     const review = evaluateWritingAndBuildFeedback({ kind: "ta_issue", text: this.data.value });
     if (review.crisisIntercept && review.safetyGuidance) {
+      if (safetyState && typeof safetyState.applyRiskAssessment === "function") {
+        safetyState.applyRiskAssessment(review.risk_assessment || { risk_tier: "high", risk_level: "high" });
+      }
       this.setData({
         instantFeedbackMode: "crisis",
         crisisGuidance: review.safetyGuidance,
@@ -557,6 +561,9 @@ Page({
   confirmAndContinue() {
     const review = evaluateWritingAndBuildFeedback({ kind: "ta_issue", text: this.data.value });
     if (review.crisisIntercept && review.safetyGuidance) {
+      if (safetyState && typeof safetyState.applyRiskAssessment === "function") {
+        safetyState.applyRiskAssessment(review.risk_assessment || { risk_tier: "high", risk_level: "high" });
+      }
       this.setData({
         instantFeedbackMode: "crisis",
         crisisGuidance: review.safetyGuidance,
@@ -574,6 +581,9 @@ Page({
     }
     const review = evaluateWritingAndBuildFeedback({ kind: "ta_issue", text: this.data.value });
     if (review.crisisIntercept && review.safetyGuidance) {
+      if (safetyState && typeof safetyState.applyRiskAssessment === "function") {
+        safetyState.applyRiskAssessment(review.risk_assessment || { risk_tier: "high", risk_level: "high" });
+      }
       this.setData({
         instantFeedbackMode: "crisis",
         crisisGuidance: review.safetyGuidance,
@@ -646,55 +656,75 @@ Page({
     wx.navigateTo({ url: "/pages/assessment/index" });
   },
 
-  saveSelfCheckAndPractice() {
-    const topicRelease = getPerfectionismTopicReleaseState();
-    const normalizedIds = normalizeSelectedTileIds(this.data.selectedSelfCheckIds);
-    const saved = saveSelfCheckSelection(normalizedIds);
-    const grid = buildSelfCheckGrid(normalizedIds);
-    const now = new Date();
-    const savedAt = now.toISOString();
-    const dateIso = localDateIsoFrom(now);
-    const stage = this.data.activeChildStage || "all";
-    const existingHistory = mergeSelfCheckHistory(readLocalSelfCheckHistory(), this.data.selfCheckHistory);
-    const latest = existingHistory.length ? existingHistory[existingHistory.length - 1] : null;
-    const shouldAppend = (!latest && normalizedIds.length > 0)
-      || (Boolean(latest) && (
-        !sameIdList(latest.selected_ids, normalizedIds)
-        || (Boolean(dateIso) && latest.date_iso !== dateIso && normalizedIds.length > 0)
-      ));
-    const nextHistory = shouldAppend
-      ? writeLocalSelfCheckHistory([
-        ...existingHistory,
-        {
-          id: `sc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          selected_ids: normalizedIds,
-          grid,
-          stage,
-          saved_at: savedAt,
-          date_iso: dateIso,
-        },
-      ])
-      : writeLocalSelfCheckHistory(existingHistory);
-    this.setData({
-      selfCheckHistory: nextHistory,
-      selfCheckDiff: computeSelfCheckDiff(nextHistory, normalizedIds),
-    });
-    if (isLoggedIn()) {
-      Promise.resolve(
-        patchPerfectionismCloudFields(api, {
-          self_check_grid: grid,
-          self_check_history: nextHistory,
-        }),
-      ).catch(() => {});
+  async saveSelfCheckAndPractice() {
+    if (this._savingSelfCheck) return;
+    this._savingSelfCheck = true;
+    this.setData({ savingSelfCheck: true });
+    try {
+      const topicRelease = getPerfectionismTopicReleaseState();
+      const normalizedIds = normalizeSelectedTileIds(this.data.selectedSelfCheckIds);
+      const saved = saveSelfCheckSelection(normalizedIds);
+      const grid = buildSelfCheckGrid(normalizedIds);
+      const now = new Date();
+      const savedAt = now.toISOString();
+      const dateIso = localDateIsoFrom(now);
+      const stage = this.data.activeChildStage || "all";
+      const existingHistory = mergeSelfCheckHistory(readLocalSelfCheckHistory(), this.data.selfCheckHistory);
+      const latest = existingHistory.length ? existingHistory[existingHistory.length - 1] : null;
+      const shouldAppend = (!latest && normalizedIds.length > 0)
+        || (Boolean(latest) && (
+          !sameIdList(latest.selected_ids, normalizedIds)
+          || (Boolean(dateIso) && latest.date_iso !== dateIso && normalizedIds.length > 0)
+        ));
+      const nextHistory = shouldAppend
+        ? writeLocalSelfCheckHistory([
+          ...existingHistory,
+          {
+            id: `sc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            selected_ids: normalizedIds,
+            grid,
+            stage,
+            saved_at: savedAt,
+            date_iso: dateIso,
+          },
+        ])
+        : writeLocalSelfCheckHistory(existingHistory);
+      this.setData({
+        selfCheckHistory: nextHistory,
+        selfCheckDiff: computeSelfCheckDiff(nextHistory, normalizedIds),
+      });
+      if (isLoggedIn()) {
+        const syncTask = Promise.resolve(
+          patchPerfectionismCloudFields(api, {
+            self_check_grid: grid,
+            self_check_history: nextHistory,
+          }),
+        ).catch(() => null);
+        if (typeof setTimeout === "function") {
+          await Promise.race([
+            syncTask,
+            new Promise((resolve) => {
+              const t = setTimeout(resolve, 2500);
+              if (t && typeof t.unref === "function") t.unref();
+            }),
+          ]);
+        } else {
+          await syncTask;
+        }
+      }
+      if (this._disposed) return;
+      if (!topicRelease.allowed) {
+        wx.navigateTo({ url: "/pages/task-detail/index?source=ta" });
+        return;
+      }
+      const cardId = (saved && saved.recommendedCardId) || "pp_inner_referee";
+      wx.navigateTo({
+        url: `/pages/training-card/index?mode=perfectionism&card_ids=${encodeURIComponent(cardId)}&stage=${encodeURIComponent(stage)}`,
+      });
+    } finally {
+      this._savingSelfCheck = false;
+      if (!this._disposed) this.setData({ savingSelfCheck: false });
     }
-    if (!topicRelease.allowed) {
-      wx.navigateTo({ url: "/pages/task-detail/index?source=ta" });
-      return;
-    }
-    const cardId = (saved && saved.recommendedCardId) || "pp_inner_referee";
-    wx.navigateTo({
-      url: `/pages/training-card/index?mode=perfectionism&card_ids=${encodeURIComponent(cardId)}&stage=${encodeURIComponent(stage)}`,
-    });
   },
 
   skipSelfCheck() {

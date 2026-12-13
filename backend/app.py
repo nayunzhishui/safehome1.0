@@ -89,6 +89,19 @@ CORE_2C_CONTENT_FILES = [
     "knowledge_card_posters_manifest.json",
     "thermometer_anchors.json",
     "assessment_dimension_guides.json",
+    "supportive_review_guide.json",
+    "therapeutic_assessment_service_levels.json",
+    "therapeutic_assessment_production_contract.json",
+    "therapeutic_assessment_state_machine.json",
+    "therapeutic_assessment_adult_launch_policy.json",
+    "therapeutic_assessment_child_policy.json",
+    "therapeutic_assessment_multi_party_policy.json",
+    "therapeutic_assessment_method_library.json",
+    "therapeutic_assessment_stop_recovery_policy.json",
+    "therapeutic_assessment_competency_policy.json",
+    "therapeutic_assessment_quality_policy.json",
+    "therapeutic_assessment_feedback_policy.json",
+    "therapeutic_assessment_action_policy.json",
 ]
 INTERNAL_ADMIN_CONTENT_FILES = [
     "showcase_access.json",
@@ -107,20 +120,12 @@ INTERNAL_ADMIN_CONTENT_FILES = [
     "task37_data_use_governance.json",
     "task37_computation_contract.json",
     "task37_execution_harness.json",
-    "therapeutic_assessment_service_levels.json",
-    "therapeutic_assessment_production_contract.json",
     "therapeutic_assessment_queue_policy.json",
     "publication_gate_policy.json",
     "therapeutic_assessment_release_gate_policy.json",
-    "therapeutic_assessment_state_machine.json",
-    "therapeutic_assessment_adult_launch_policy.json",
-    "therapeutic_assessment_child_policy.json",
-    "therapeutic_assessment_multi_party_policy.json",
     "therapeutic_assessment_ai_assist_policy.json",
-    "therapeutic_assessment_method_library.json",
     "therapeutic_assessment_research_protocol.json",
     "therapeutic_assessment_pilot_evidence_registry.json",
-    "therapeutic_assessment_stop_recovery_policy.json",
     "researcher_capability_registry.json",
     "security_privacy_abuse_registry.json",
     "reliability_release_registry.json",
@@ -130,7 +135,6 @@ INTERNAL_ADMIN_CONTENT_FILES = [
     "operations_knowledge_index.json",
     "operations_release_manifest.json",
     "readfeedback/student_profile_model.json",
-    "supportive_review_guide.json",
 ]
 REQUIRED_CONTENT_FILES = CORE_2C_CONTENT_FILES + INTERNAL_ADMIN_CONTENT_FILES
 CORE_2C_BLUEPRINTS = (
@@ -395,6 +399,9 @@ def create_app(
         app.register_blueprint(import_module("routes.supervision").bp)
     elif channel["requested_channel"] == "public_2c":
         app.register_blueprint(import_module("routes.supervision_participant").participant_bp)
+        app.register_blueprint(import_module("routes.supportive_review").bp)
+        app.register_blueprint(import_module("routes.feedback_ledger_participant").participant_bp)
+        app.register_blueprint(import_module("routes.therapeutic_assessment_participant").participant_bp)
     with app.app_context():
         load_compiled_rules()
 

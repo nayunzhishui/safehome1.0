@@ -4,6 +4,7 @@ const { displayEmotions } = require("../../utils/emotion-entry");
 const { formatLocalDateParts } = require("../../utils/chart");
 const { getUiThemeClass } = require("../../utils/uiTheme");
 const safetyState = require("../../utils/safetyState");
+const { evaluateOfflineRisk } = require("../../utils/generatedRiskRules");
 
 const api = createSafeHomeApi();
 const NET = new Set(["network_error", "local_http_error", "ERR_NETWORK"]);
@@ -67,7 +68,7 @@ Page({
     sceneFilters: ["全部"], activeScene: "全部", errorMessage: "", errorTitle: "", errorKind: "error",
     editingRecord: null, editScene: "", editDescription: "", editThought: "", editBehavior: "", editIntensity: 5,
     editEmotion: "", editEmotionDisplay: "", editEmotionChanged: false, editEmotionPresets: PRESETS,
-    editError: "", savingEdit: false,
+    editError: "", savingEdit: false, deletingId: "",
   },
   onLoad() {
     this.setData({ uiThemeClass: getUiThemeClass() });
@@ -201,6 +202,19 @@ Page({
       behavior: String(this.data.editBehavior || "").trim(),
     };
     if (this.data.editEmotionChanged && this.data.editEmotion) payload.parent_emotion = this.data.editEmotion;
+    let offlineRisk = null;
+    try {
+      const eng = safetyState && typeof safetyState.getEngineState === "function" ? safetyState.getEngineState() : {};
+      offlineRisk = evaluateOfflineRisk({ text: [scene, desc, payload.automatic_thought, payload.behavior, payload.parent_emotion].filter(Boolean).join("\n"), temperature: this.data.editIntensity }, { state: eng });
+    } catch (err) { offlineRisk = null; }
+    if (offlineRisk && (offlineRisk.risk_tier === "high" || offlineRisk.risk_level === "high")) {
+      if (safetyState && typeof safetyState.applyRiskAssessment === "function") safetyState.applyRiskAssessment(offlineRisk);
+      this.setData({ editingRecord: null, savingEdit: false, editError: "" });
+      const sub = offlineRisk.risk_subtype && offlineRisk.risk_subtype !== "none" ? `?subtype=${encodeURIComponent(offlineRisk.risk_subtype)}` : "";
+      const url = `/pages/emergency-guide/index${sub}`;
+      wx.navigateTo({ url, fail: () => wx.redirectTo && wx.redirectTo({ url }) });
+      return;
+    }
     const s = captureAuthSession();
     this.setData({ savingEdit: true, editError: "" });
     try {
@@ -219,14 +233,16 @@ Page({
   },
   confirmDeleteRecord(e) {
     const id = String((e.currentTarget.dataset && e.currentTarget.dataset.id) || "");
-    if (!id) return;
+    if (!id || this.data.deletingId) return;
     wx.showModal({
       title: "删除这条记录？", content: "删除后这条情绪记录将无法恢复。", confirmText: "确认删除", confirmColor: "#8A2F2A", cancelText: "保留",
       success: (res) => { if (res && res.confirm) this.performDeleteRecord(id); },
     });
   },
   async performDeleteRecord(id) {
+    if (!id || this.data.deletingId || this._consentDisposed) return;
     const s = captureAuthSession();
+    this.setData({ deletingId: id });
     try {
       await api.deleteDiary(id);
       if (this._consentDisposed || !isCurrentAuthSession(s)) return;
@@ -235,6 +251,8 @@ Page({
       wx.showToast({ title: "已删除", icon: "success" });
     } catch (e) {
       if (!this._consentDisposed && isCurrentAuthSession(s)) wx.showToast({ title: (e && e.message) || "删除失败，请稍后再试", icon: "none" });
+    } finally {
+      if (!this._consentDisposed) this.setData({ deletingId: "" });
     }
   },
   retry() { this.loadRecords(); },

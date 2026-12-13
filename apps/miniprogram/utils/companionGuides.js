@@ -8,6 +8,7 @@ const {
   RULE_BUNDLE_HASH,
   SHORT_DISCLAIMER,
 } = require("./generatedRiskRules");
+const safetyState = require("./safetyState");
 
 const scaleExplainerCache = {};
 
@@ -20,206 +21,54 @@ function stripInternalCodes(text) {
     .trim();
 }
 
-const EXPLAINER_COURSE_ROUTES = {
-  "G-01": {
-    courseId: "guide_miniprogram_walkthrough",
-    sectionId: "G-01",
-    title: "90 秒导览：心安处怎么用",
-    durationLabel: "约 90 秒",
-  },
-  "T-01": {
-    courseId: "guide_miniprogram_walkthrough",
-    sectionId: "T-01",
-    title: "90 秒示范：怎么写清一件事",
-    durationLabel: "约 90 秒",
-  },
-  "T-02": {
-    courseId: "guide_miniprogram_walkthrough",
-    sectionId: "T-02",
-    title: "100 秒示范：支持性整理怎么写",
-    durationLabel: "约 100 秒",
-  },
-  "T-03": {
-    courseId: "guide_miniprogram_walkthrough",
-    sectionId: "T-03",
-    title: "95 秒示范：自我关怀双步写",
-    durationLabel: "约 95 秒",
-  },
-  "T-04": {
-    courseId: "guide_miniprogram_walkthrough",
-    sectionId: "T-04",
-    title: "95 秒示范：价值饼图与微瑕",
-    durationLabel: "约 95 秒",
-  },
-  "SA-01": {
-    courseId: "scale_emotion_stress_explainers",
-    sectionId: "SA-01",
-    title: "75 秒动画：情绪调节",
-    durationLabel: "约 75 秒",
-  },
-  "SA-02": {
-    courseId: "scale_emotion_stress_explainers",
-    sectionId: "SA-02",
-    title: "78 秒动画：接纳与行动",
-    durationLabel: "约 78 秒",
-  },
-  "SA-03": {
-    courseId: "scale_emotion_stress_explainers",
-    sectionId: "SA-03",
-    title: "107 秒动画：父母养育倦怠",
-    durationLabel: "约 107 秒",
-  },
-  "SA-04": {
-    courseId: "scale_protective_resources_explainers",
-    sectionId: "SA-04",
-    title: "94 秒动画：家长反思功能",
-    durationLabel: "约 94 秒",
-  },
-  "SA-05": {
-    courseId: "scale_emotion_stress_explainers",
-    sectionId: "SA-05",
-    title: "110 秒动画：焦虑与低落自评",
-    durationLabel: "约 110 秒",
-  },
-  "SA-06": {
-    courseId: "scale_protective_resources_explainers",
-    sectionId: "SA-06",
-    title: "88 秒动画：自我关怀",
-    durationLabel: "约 88 秒",
-  },
-  "SA-07": {
-    courseId: "scale_protective_resources_explainers",
-    sectionId: "SA-07",
-    title: "64 秒动画：正念觉察",
-    durationLabel: "约 64 秒",
-  },
-  "SA-08": {
-    courseId: "scale_protective_resources_explainers",
-    sectionId: "SA-08",
-    title: "68 秒动画：心理韧性",
-    durationLabel: "约 68 秒",
-  },
-  "SA-09": {
-    courseId: "scale_protective_resources_explainers",
-    sectionId: "SA-09",
-    title: "67 秒动画：社会支持",
-    durationLabel: "约 67 秒",
-  },
-  "SA-10": {
-    courseId: "scale_emotion_stress_explainers",
-    sectionId: "SA-10",
-    title: "66 秒动画：松动完美主义",
-    durationLabel: "约 66 秒",
-  },
-  "SA-12": {
-    courseId: "scale_protective_resources_explainers",
-    sectionId: "SA-12",
-    title: "59 秒动画：反思功能",
-    durationLabel: "约 59 秒",
-  },
-  "SA-13": {
-    courseId: "scale_traits_life_explainers",
-    sectionId: "SA-13",
-    title: "66 秒动画：健康体验观察",
-    durationLabel: "约 66 秒",
-  },
-  "SA-14": {
-    courseId: "scale_traits_life_explainers",
-    sectionId: "SA-14",
-    title: "65 秒动画：情绪反应观察",
-    durationLabel: "约 65 秒",
-  },
-  "SA-15": {
-    courseId: "scale_traits_life_explainers",
-    sectionId: "SA-15",
-    title: "58 秒动画：生活满意度",
-    durationLabel: "约 58 秒",
-  },
-  "SA-16": {
-    courseId: "scale_protective_resources_explainers",
-    sectionId: "SA-16",
-    title: "58 秒动画：正念观察",
-    durationLabel: "约 58 秒",
-  },
-  "SA-17": {
-    courseId: "scale_traits_life_explainers",
-    sectionId: "SA-17",
-    title: "63 秒动画：健康生活方式",
-    durationLabel: "约 63 秒",
-  },
-  "SA-18": {
-    courseId: "scale_traits_life_explainers",
-    sectionId: "SA-18",
-    title: "63 秒动画：一般调节聚焦",
-    durationLabel: "约 63 秒",
-  },
-  "SA-19": {
-    courseId: "scale_traits_life_explainers",
-    sectionId: "SA-19",
-    title: "65 秒动画：大五特征观察",
-    durationLabel: "约 65 秒",
-  },
-  "SA-20": {
-    courseId: "scale_emotion_stress_explainers",
-    sectionId: "SA-20",
-    title: "66 秒动画：睡眠困扰与节律",
-    durationLabel: "约 66 秒",
-  },
-};
+const C_WALK = "guide_miniprogram_walkthrough";
+const C_EMO = "scale_emotion_stress_explainers";
+const C_PRO = "scale_protective_resources_explainers";
+const C_TR = "scale_traits_life_explainers";
+const EXPLAINER_COURSE_ROUTES = Object.fromEntries([
+  ["G-01", C_WALK, "90 秒导览：心安处怎么用", "约 90 秒"],
+  ["T-01", C_WALK, "90 秒示范：怎么写清一件事", "约 90 秒"],
+  ["T-02", C_WALK, "100 秒示范：支持性整理怎么写", "约 100 秒"],
+  ["T-03", C_WALK, "95 秒示范：自我关怀双步写", "约 95 秒"],
+  ["T-04", C_WALK, "95 秒示范：价值饼图与微瑕", "约 95 秒"],
+  ["SA-01", C_EMO, "75 秒动画：情绪调节", "约 75 秒"],
+  ["SA-02", C_EMO, "78 秒动画：接纳与行动", "约 78 秒"],
+  ["SA-03", C_EMO, "107 秒动画：父母养育倦怠", "约 107 秒"],
+  ["SA-04", C_PRO, "94 秒动画：家长反思功能", "约 94 秒"],
+  ["SA-05", C_EMO, "110 秒动画：焦虑与低落自评", "约 110 秒"],
+  ["SA-06", C_PRO, "88 秒动画：自我关怀", "约 88 秒"],
+  ["SA-07", C_PRO, "64 秒动画：正念觉察", "约 64 秒"],
+  ["SA-08", C_PRO, "68 秒动画：心理韧性", "约 68 秒"],
+  ["SA-09", C_PRO, "67 秒动画：社会支持", "约 67 秒"],
+  ["SA-10", C_EMO, "66 秒动画：松动完美主义", "约 66 秒"],
+  ["SA-12", C_PRO, "59 秒动画：反思功能", "约 59 秒"],
+  ["SA-13", C_TR, "66 秒动画：健康体验观察", "约 66 秒"],
+  ["SA-14", C_TR, "65 秒动画：情绪反应观察", "约 65 秒"],
+  ["SA-15", C_TR, "58 秒动画：生活满意度", "约 58 秒"],
+  ["SA-16", C_PRO, "58 秒动画：正念观察", "约 58 秒"],
+  ["SA-17", C_TR, "63 秒动画：健康生活方式", "约 63 秒"],
+  ["SA-18", C_TR, "63 秒动画：一般调节聚焦", "约 63 秒"],
+  ["SA-19", C_TR, "65 秒动画：大五特征观察", "约 65 秒"],
+  ["SA-20", C_EMO, "66 秒动画：睡眠困扰与节律", "约 66 秒"],
+].map(([id, courseId, title, durationLabel]) => [id, { courseId, sectionId: id, title, durationLabel }]));
 
 const WORKSHEET_EXPLAINER_MAP = {
-  emotion_regulation_erq: "SA-01",
-  acceptance_action_aaq2: "SA-02",
-  parental_burnout_pba: "SA-03",
-  parent_reflective_functioning_prfq: "SA-04",
-  gad7_anxiety: "SA-05",
-  phq9_cesd10_depression: "SA-05",
-  self_compassion_scs_cn: "SA-06",
-  mindful_attention_awareness_maas: "SA-07",
-  cd_risc10_brief_resilience: "SA-08",
-  perceived_social_support_psss: "SA-09",
-  rfq8_reflective_functioning: "SA-12",
-  ghq12_general_health: "SA-13",
-  epq_emotional_stability_24: "SA-14",
-  swls_life_satisfaction: "SA-15",
-  fmi_12_mindfulness: "SA-16",
-  hplp_c_health_promoting_lifestyle: "SA-17",
-  regulatory_focus_general_18: "SA-18",
-  regulatory_focus_relationship_18: "SA-18",
-  big_five_bfi_60: "SA-19",
-  big_five_tipi_10: "SA-19",
+  emotion_regulation_erq: "SA-01", acceptance_action_aaq2: "SA-02", parental_burnout_pba: "SA-03",
+  parent_reflective_functioning_prfq: "SA-04", gad7_anxiety: "SA-05", phq9_cesd10_depression: "SA-05",
+  self_compassion_scs_cn: "SA-06", mindful_attention_awareness_maas: "SA-07", cd_risc10_brief_resilience: "SA-08",
+  perceived_social_support_psss: "SA-09", rfq8_reflective_functioning: "SA-12", ghq12_general_health: "SA-13",
+  epq_emotional_stability_24: "SA-14", swls_life_satisfaction: "SA-15", fmi_12_mindfulness: "SA-16",
+  hplp_c_health_promoting_lifestyle: "SA-17", regulatory_focus_general_18: "SA-18",
+  regulatory_focus_relationship_18: "SA-18", big_five_bfi_60: "SA-19", big_five_tipi_10: "SA-19",
 };
 
 const LEGACY_EXPLAINER_ALIAS_MAP = {
-  erq: "SA-01",
-  aaq2: "SA-02",
-  pba: "SA-03",
-  prfq: "SA-04",
-  gad7: "SA-05",
-  phq9: "SA-05",
-  scs: "SA-06",
-  maas: "SA-07",
-  cdrisc10: "SA-08",
-  psss: "SA-09",
-  "diary-free": "T-01",
-  "diary-six-step": "T-01",
-  "ta-hub": "T-02",
-  "ta-self-check": "T-02",
-  "ta-issue": "T-02",
-  "ta-recent-event": "T-02",
-  "pp-referee": "SA-10",
-  "pp-pie": "T-04",
-  "pp-experiment": "T-04",
-  "pp-up": "T-03",
-  "pp-rule": "SA-10",
-  "pp-bedtime": "T-03",
-  referee: "SA-10",
-  pie: "T-04",
-  experiment: "T-04",
-  up: "T-03",
-  cooling: "T-03",
-  rule: "SA-10",
-  bedtime: "T-03",
+  erq: "SA-01", aaq2: "SA-02", pba: "SA-03", prfq: "SA-04", gad7: "SA-05", phq9: "SA-05",
+  scs: "SA-06", maas: "SA-07", cdrisc10: "SA-08", psss: "SA-09",
+  "diary-free": "T-01", "diary-six-step": "T-01", "ta-hub": "T-02", "ta-self-check": "T-02",
+  "ta-issue": "T-02", "ta-recent-event": "T-02", "pp-referee": "SA-10", "pp-pie": "T-04",
+  "pp-experiment": "T-04", "pp-up": "T-03", "pp-rule": "SA-10", "pp-bedtime": "T-03",
+  referee: "SA-10", pie: "T-04", experiment: "T-04", up: "T-03", cooling: "T-03", rule: "SA-10", bedtime: "T-03",
 };
 
 function buildCourseEpisodeUrl(courseId, sectionId) {
@@ -389,130 +238,55 @@ async function fetchWorkshopVideoUrl(api, workshopKey) {
   return (route && route.courseUrl) || "";
 }
 
+const mkPageGuide = (explainerId, steps = [], writingPrompt = "", vagueExample = "", goodExample = "", dismissLabel = "已了解") => ({
+  explainerId, videoUrl: "", steps, writingPrompt, vagueExample, goodExample, dismissLabel,
+});
 const PAGE_COMPANION_GUIDES = {
-  getting_started: {
-    explainerId: "G-01",
-    videoUrl: "",
-    steps: [],
-    writingPrompt: "",
-    vagueExample: "",
-    goodExample: "",
-    dismissLabel: "已了解",
-  },
-  diary_free: {
-    explainerId: "T-01",
-    videoUrl: "",
-    steps: [
-      "先定住一个画面：几点、在哪、当时在做什么（不用写一整天）。",
-      "写下你脱口而出的一句话，或者脑子里一闪而过的念头。",
-      "勾出此刻最明显的情绪和强弱，提交后会马上收到三段回应。",
-    ],
-    writingPrompt: "不用写得像作文，把刚才最卡住的那十秒钟像放慢镜头一样记下来，后面的回应就会更贴近你的处境。",
-    vagueExample: "今天真的很烦，又控制不住自己，好崩溃。",
-    goodExample: "晚饭后八点多陪写算术题，本子摊开半天只写了三行，我忍不住拔高声音，心里冒出“今晚又要熬到这么晚”。",
-    dismissLabel: "已了解，开始写",
-  },
-  diary_six_step: {
-    explainerId: "T-01",
-    videoUrl: "",
-    steps: [
-      "先拉上面的情绪温度；如果已经到 8 分，可以先稳一稳呼吸再回来写。",
-      "把“发生了什么”和“脑子里冒出的那句话”分开写，不用急着评判对错。",
-      "点出身体的紧绷位置和当时的做法，最后两项可留白，提交即可看到回应。",
-    ],
-    writingPrompt: "把一团乱麻拆成“事、念头、身体、做法”四小格，本身就能帮大脑先降一点温。",
-    vagueExample: "作业写太慢，我很着急，后来吵架了。",
-    goodExample: "九点语文作业还差两行，脑子里冒出“今晚又要睡太晚”，胸口发闷，连催了三遍。",
-    dismissLabel: "已了解，开始拆开写",
-  },
-  ta_hub: {
-    explainerId: "T-02",
-    videoUrl: "",
-    steps: [
-      "先写下一个你最近反复卡住的问题，不用急着分清谁对谁错。",
-      "补充一次具体的小片段和曾经没那么难受的例外时刻，线索就会清楚很多。",
-      "所有内容默认只有你自己可见，每一步都可以暂停、修改或随时撤回。",
-    ],
-    writingPrompt: "不需要把前因后果全想明白才开始；先把最绕不开的那一个疑问放进纸面，我们就从这里慢慢理。",
-    vagueExample: "我跟孩子关系不好，不知道怎么办。",
-    goodExample: "每次一到写作业或催出门，我明知道喊没用还是忍不住发火，我想弄清自己到底在怕什么。",
-    dismissLabel: "已了解，开始整理",
-  },
-  ta_issue_self_check: {
-    explainerId: "T-02",
-    videoUrl: "",
-    steps: [
-      "不用逐条分析，凭第一反应勾出最近一周最耗你精力的 1 到 2 个时刻。",
-      "没有哪一项代表你做得不好，它们只是帮你挑出今晚最省力的起步练习。",
-      "如果都不贴近，也可以直接点底部“先跳过”，先去记一件刚发生的小事。",
-    ],
-    writingPrompt: "先圈出 1 到 2 个让你心里微微一紧的日常瞬间，我们从最轻的那一个开始松动。",
-    vagueExample: "",
-    goodExample: "",
-    dismissLabel: "已了解，开始勾画",
-  },
-  ta_issue: {
-    explainerId: "T-02",
-    videoUrl: "",
-    steps: [
-      "用“我想弄清楚……”开头，聚焦一件近期反复出现的互动或感受。",
-      "可以顺手补一句“我现在的猜测……”，哪怕还不确定也没关系。",
-      "写完后点下方按钮，会先给你一段三段式即时回应，再由你决定是否继续。",
-    ],
-    writingPrompt: "好的问题不是“我为什么这么差”，而是“在什么时刻，什么让我一下子绷紧了”。写一两句就够。",
-    vagueExample: "我情绪不稳定，老是焦虑。",
-    goodExample: "我想弄清楚：为什么孩子一拖延我就特别慌？我现在的猜测是怕他以后掉队，也怕家人觉得我没带好。",
-    dismissLabel: "已了解，开始写",
-  },
-  ta_recent_event: {
-    explainerId: "T-02",
-    videoUrl: "",
-    steps: [
-      "只挑最近一次具体片段：什么时候、在哪里、和谁一起。",
-      "按顺序补一句：身体哪儿紧、脑子里闪过什么念头、你做了什么、之后怎样。",
-      "不用解释深层原因，把经过照实写下来，就能看见最真实的线索。",
-    ],
-    writingPrompt: "像拍一段 30 秒生活片段：写清“当时发生了什么 + 身体和念头 + 接下来怎么了”，两三句话就很好。",
-    vagueExample: "昨天又吵架了，心情很差，很无力。",
-    goodExample: "周日晚上在书桌旁，语文抄写还差两行孩子一直低头转笔，我喉咙发紧、想到又要熬到十点，声音一下子拔高，孩子把笔一放扭头不说话。",
-    dismissLabel: "已了解，开始写",
-  },
-  supportive_review: {
-    explainerId: "T-02",
-    videoUrl: "",
-    steps: [],
-    writingPrompt: "",
-    vagueExample: "",
-    goodExample: "",
-    dismissLabel: "已了解",
-  },
-  hot_topics_perfectionism: {
-    explainerId: "SA-10",
-    videoUrl: "",
-    steps: [],
-    writingPrompt: "",
-    vagueExample: "",
-    goodExample: "",
-    dismissLabel: "已了解",
-  },
-  program_exam_anxiety: {
-    explainerId: "T-03",
-    videoUrl: "",
-    steps: [],
-    writingPrompt: "",
-    vagueExample: "",
-    goodExample: "",
-    dismissLabel: "已了解",
-  },
-  program_sleep_health: {
-    explainerId: "SA-20",
-    videoUrl: "",
-    steps: [],
-    writingPrompt: "",
-    vagueExample: "",
-    goodExample: "",
-    dismissLabel: "已了解",
-  },
+  getting_started: mkPageGuide("G-01"),
+  diary_free: mkPageGuide("T-01", [
+    "先定住一个画面：几点、在哪、当时在做什么（不用写一整天）。",
+    "写下你脱口而出的一句话，或者脑子里一闪而过的念头。",
+    "勾出此刻最明显的情绪和强弱，提交后会马上收到三段回应。",
+  ], "不用写得像作文，把刚才最卡住的那十秒钟像放慢镜头一样记下来，后面的回应就会更贴近你的处境。",
+  "今天真的很烦，又控制不住自己，好崩溃。",
+  "晚饭后八点多陪写算术题，本子摊开半天只写了三行，我忍不住拔高声音，心里冒出“今晚又要熬到这么晚”。", "已了解，开始写"),
+  diary_six_step: mkPageGuide("T-01", [
+    "先拉上面的情绪温度；如果已经到 8 分，可以先稳一稳呼吸再回来写。",
+    "把“发生了什么”和“脑子里冒出的那句话”分开写，不用急着评判对错。",
+    "点出身体的紧绷位置和当时的做法，最后两项可留白，提交即可看到回应。",
+  ], "把一团乱麻拆成“事、念头、身体、做法”四小格，本身就能帮大脑先降一点温。",
+  "作业写太慢，我很着急，后来吵架了。",
+  "九点语文作业还差两行，脑子里冒出“今晚又要睡太晚”，胸口发闷，连催了三遍。", "已了解，开始拆开写"),
+  ta_hub: mkPageGuide("T-02", [
+    "先写下一个你最近反复卡住的问题，不用急着分清谁对谁错。",
+    "补充一次具体的小片段和曾经没那么难受的例外时刻，线索就会清楚很多。",
+    "所有内容默认只有你自己可见，每一步都可以暂停、修改或随时撤回。",
+  ], "不需要把前因后果全想明白才开始；先把最绕不开的那一个疑问放进纸面，我们就从这里慢慢理。",
+  "我跟孩子关系不好，不知道怎么办。",
+  "每次一到写作业或催出门，我明知道喊没用还是忍不住发火，我想弄清自己到底在怕什么。", "已了解，开始整理"),
+  ta_issue_self_check: mkPageGuide("T-02", [
+    "不用逐条分析，凭第一反应勾出最近一周最耗你精力的 1 到 2 个时刻。",
+    "没有哪一项代表你做得不好，它们只是帮你挑出今晚最省力的起步练习。",
+    "如果都不贴近，也可以直接点底部“先跳过”，先去记一件刚发生的小事。",
+  ], "先圈出 1 到 2 个让你心里微微一紧的日常瞬间，我们从最轻的那一个开始松动。", "", "", "已了解，开始勾画"),
+  ta_issue: mkPageGuide("T-02", [
+    "用“我想弄清楚……”开头，聚焦一件近期反复出现的互动或感受。",
+    "可以顺手补一句“我现在的猜测……”，哪怕还不确定也没关系。",
+    "写完后点下方按钮，会先给你一段三段式即时回应，再由你决定是否继续。",
+  ], "好的问题不是“我为什么这么差”，而是“在什么时刻，什么让我一下子绷紧了”。写一两句就够。",
+  "我情绪不稳定，老是焦虑。",
+  "我想弄清楚：为什么孩子一拖延我就特别慌？我现在的猜测是怕他以后掉队，也怕家人觉得我没带好。", "已了解，开始写"),
+  ta_recent_event: mkPageGuide("T-02", [
+    "只挑最近一次具体片段：什么时候、在哪里、和谁一起。",
+    "按顺序补一句：身体哪儿紧、脑子里闪过什么念头、你做了什么、之后怎样。",
+    "不用解释深层原因，把经过照实写下来，就能看见最真实的线索。",
+  ], "像拍一段 30 秒生活片段：写清“当时发生了什么 + 身体和念头 + 接下来怎么了”，两三句话就很好。",
+  "昨天又吵架了，心情很差，很无力。",
+  "周日晚上在书桌旁，语文抄写还差两行孩子一直低头转笔，我喉咙发紧、想到又要熬到十点，声音一下子拔高，孩子把笔一放扭头不说话。", "已了解，开始写"),
+  supportive_review: mkPageGuide("T-02"),
+  hot_topics_perfectionism: mkPageGuide("SA-10"),
+  program_exam_anxiety: mkPageGuide("T-03"),
+  program_sleep_health: mkPageGuide("SA-20"),
 };
 
 function getPageGuide(key) {
@@ -872,6 +646,12 @@ function evaluateWritingAndBuildFeedback(input = {}) {
 
 async function requestWritingFeedback(api, options = {}) {
   const local = evaluateWritingAndBuildFeedback(options);
+  if (local && local.crisisIntercept) {
+    if (safetyState && typeof safetyState.applyRiskAssessment === "function") {
+      safetyState.applyRiskAssessment(local.risk_assessment || { risk_tier: "high", risk_level: "high" });
+    }
+    return local;
+  }
   const combinedText = collectWritingText(options);
   const text = String((options && options.text) || combinedText || "").trim();
   if (!text || !api || typeof api.evaluateWritingFeedback !== "function") {
@@ -895,6 +675,9 @@ async function requestWritingFeedback(api, options = {}) {
       : local.risk_assessment;
 
     if (remote.crisis_intercept) {
+      if (safetyState && typeof safetyState.applyRiskAssessment === "function") {
+        safetyState.applyRiskAssessment(resolvedAssessment || { risk_tier: "high", risk_level: "high" });
+      }
       return {
         source: "remote",
         crisisIntercept: true,
@@ -965,119 +748,51 @@ function splitCaptionLines(text) {
 
 // 温和语音朗读封装：有音频源走 wx.createInnerAudioContext，无音频源或播放失败时自动切换柔和定时字幕降级。
 function createGentleSpeaker() {
-  let audioCtx = null;
-  let timer = null;
-  let speaking = false;
-  let playToken = 0;
-
-  function clearSubtitleTimer() {
-    if (timer) {
-      clearInterval(timer);
-      timer = null;
-    }
-  }
-
-  function destroyAudio() {
-    if (audioCtx) {
-      const ctx = audioCtx;
-      audioCtx = null;
-      try {
-        ctx.stop();
-        ctx.destroy();
-      } catch (error) {
-        // 忽略释放阶段异常
-      }
-    }
-  }
-
+  let audioCtx = null, timer = null, speaking = false, playToken = 0;
+  const clearSubtitleTimer = () => { if (timer) { clearInterval(timer); timer = null; } };
+  const destroyAudio = () => {
+    if (!audioCtx) return;
+    const ctx = audioCtx; audioCtx = null;
+    try { ctx.stop(); ctx.destroy(); } catch (e) {}
+  };
+  const emit = (cb, state) => { if (typeof cb === "function") cb(state); };
   function stop(onStateChange) {
-    playToken += 1;
-    clearSubtitleTimer();
-    destroyAudio();
-    const wasSpeaking = speaking;
-    speaking = false;
-    if (wasSpeaking && typeof onStateChange === "function") {
-      onStateChange({ speaking: false, subtitle: "", mode: "" });
-    }
+    playToken += 1; clearSubtitleTimer(); destroyAudio();
+    const was = speaking; speaking = false;
+    if (was) emit(onStateChange, { speaking: false, subtitle: "", mode: "" });
   }
-
   function startSubtitleFallback(text, onStateChange, token) {
     if (token !== playToken) return;
     clearSubtitleTimer();
     const lines = splitCaptionLines(text);
-    if (!lines.length) {
-      speaking = false;
-      if (typeof onStateChange === "function") onStateChange({ speaking: false, subtitle: "", mode: "" });
-      return;
-    }
-    speaking = true;
-    let index = 0;
-    if (typeof onStateChange === "function") {
-      onStateChange({ speaking: true, subtitle: lines[0], mode: "subtitle" });
-    }
+    if (!lines.length) { speaking = false; emit(onStateChange, { speaking: false, subtitle: "", mode: "" }); return; }
+    speaking = true; let index = 0;
+    emit(onStateChange, { speaking: true, subtitle: lines[0], mode: "subtitle" });
     if (token !== playToken) return;
     timer = setInterval(() => {
-      if (token !== playToken) {
-        clearSubtitleTimer();
-        return;
-      }
+      if (token !== playToken) { clearSubtitleTimer(); return; }
       index += 1;
-      if (index >= lines.length) {
-        clearSubtitleTimer();
-        speaking = false;
-        if (typeof onStateChange === "function") {
-          onStateChange({ speaking: false, subtitle: "", mode: "" });
-        }
-        return;
-      }
-      if (typeof onStateChange === "function") {
-        onStateChange({ speaking: true, subtitle: lines[index], mode: "subtitle" });
-      }
+      if (index >= lines.length) { clearSubtitleTimer(); speaking = false; emit(onStateChange, { speaking: false, subtitle: "", mode: "" }); return; }
+      emit(onStateChange, { speaking: true, subtitle: lines[index], mode: "subtitle" });
     }, 2400);
   }
-
   function play({ audioUrl = "", text = "", onStateChange }) {
-    stop();
-    playToken += 1;
-    const token = playToken;
+    stop(); playToken += 1; const token = playToken;
     const cleanUrl = String(audioUrl || "").trim();
     if (cleanUrl && typeof wx !== "undefined" && typeof wx.createInnerAudioContext === "function") {
       try {
         const ctx = wx.createInnerAudioContext();
-        audioCtx = ctx;
-        ctx.src = cleanUrl;
-        speaking = true;
-        if (typeof onStateChange === "function") {
-          onStateChange({ speaking: true, subtitle: splitCaptionLines(text)[0] || "", mode: "audio" });
-        }
-        if (token !== playToken) {
-          destroyAudio();
-          return;
-        }
-        ctx.onEnded(() => {
-          if (token !== playToken) return;
-          stop(onStateChange);
-        });
-        ctx.onError(() => {
-          if (token !== playToken) return;
-          destroyAudio();
-          startSubtitleFallback(text, onStateChange, token);
-        });
-        ctx.play();
-        return;
-      } catch (error) {
-        destroyAudio();
-      }
+        audioCtx = ctx; ctx.src = cleanUrl; speaking = true;
+        emit(onStateChange, { speaking: true, subtitle: splitCaptionLines(text)[0] || "", mode: "audio" });
+        if (token !== playToken) { destroyAudio(); return; }
+        ctx.onEnded(() => { if (token === playToken) stop(onStateChange); });
+        ctx.onError(() => { if (token === playToken) { destroyAudio(); startSubtitleFallback(text, onStateChange, token); } });
+        ctx.play(); return;
+      } catch (e) { destroyAudio(); }
     }
     startSubtitleFallback(text, onStateChange, token);
   }
-
-  return {
-    play,
-    stop,
-    isSpeaking: () => speaking,
-    destroy: () => stop(),
-  };
+  return { play, stop, isSpeaking: () => speaking, destroy: () => stop() };
 }
 
 module.exports = {

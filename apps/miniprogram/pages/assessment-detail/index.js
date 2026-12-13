@@ -5,6 +5,7 @@ const { createResilientForm } = require("../../utils/resilientForm");
 const { fetchScaleExplainer } = require("../../utils/companionGuides");
 const { getUiThemeClass } = require("../../utils/uiTheme");
 const safetyState = require("../../utils/safetyState");
+const { evaluateOfflineRisk } = require("../../utils/generatedRiskRules");
 
 const api = createSafeHomeApi();
 const safeDecode = (raw) => { try { return raw ? decodeURIComponent(String(raw)) : ""; } catch (e) { return String(raw || ""); } };
@@ -267,6 +268,18 @@ Page({
         if (this.data.viewMode === "focus") this.setData({ currentIndex: first });
         else if (wx.pageScrollTo) wx.pageScrollTo({ selector: `#q-${first}`, duration: 240 });
       });
+      return;
+    }
+    let offlineRisk = null;
+    try {
+      const freeTexts = answers.map((a) => String((a && a.value) || "").trim()).filter((v) => v && !/^\d+$/.test(v));
+      const eng = safetyState && typeof safetyState.getEngineState === "function" ? safetyState.getEngineState() : {};
+      offlineRisk = evaluateOfflineRisk({ text: freeTexts, assessments: [{ worksheet_id: ws.id, answers }] }, { state: eng });
+    } catch (e) { offlineRisk = null; }
+    if (offlineRisk && (offlineRisk.risk_tier === "high" || offlineRisk.risk_level === "high")) {
+      if (safetyState && typeof safetyState.applyRiskAssessment === "function") safetyState.applyRiskAssessment(offlineRisk);
+      const sub = offlineRisk.risk_subtype && offlineRisk.risk_subtype !== "none" ? `?subtype=${encodeURIComponent(offlineRisk.risk_subtype)}` : "";
+      nav(`/pages/emergency-guide/index${sub}`, true);
       return;
     }
     if (this.draftController) this.setData(this.draftController.flush({ answers }));

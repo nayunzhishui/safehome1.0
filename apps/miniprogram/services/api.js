@@ -2,6 +2,13 @@ const { getAnonymousUserId } = require("./userIdentity");
 const { DEFAULT_CLOUD_CONFIG, getCloudConfig } = require("./cloudConfig");
 const { captureAuthSession, isCurrentAuthSession } = require("../utils/authGuard");
 
+function resetSafetyStateMemory() {
+  try {
+    const s = require("../utils/safetyState");
+    if (s && typeof s.resetInMemory === "function") s.resetInMemory();
+  } catch (e) {}
+}
+
 const DEFAULT_CONTAINER_SERVICE = DEFAULT_CLOUD_CONFIG.containerService;
 const DEFAULT_CLOUD_ENV_ID = DEFAULT_CLOUD_CONFIG.cloudEnvId;
 const DEFAULT_HTTP_BASE_URL = DEFAULT_CLOUD_CONFIG.httpBaseUrl;
@@ -73,7 +80,9 @@ const ERROR_MESSAGES_BY_STATUS = {
   403: "当前账号没有权限执行这个操作。",
   404: "没有找到对应内容，可能已经更新或不可访问。",
   409: "当前内容已被更新，请刷新后再试一次。",
+  413: "提交的内容超出大小限制，请精简后再试。",
   422: "提交内容还不完整，请检查后再试一次。",
+  426: "当前小程序版本需要更新，请更新后再继续。",
   429: "操作有点频繁，请稍后再试。",
   500: "服务暂时没有响应，请稍后再试。",
   502: "服务暂时没有响应，请稍后再试。",
@@ -120,7 +129,59 @@ const ERROR_MESSAGES_BY_CODE = {
   commerce_not_available: "支付功能暂未开放。",
   order_not_payable: "当前订单状态无法重复支付。",
   student_entry_disabled: "当前版本仅面向家长开放注册。",
+  payload_too_large: "提交的内容超出大小限制，请精简后再试。",
+  upgrade_required: "当前小程序版本需要更新，请更新后再继续。",
+  card_not_available: "这张练习卡暂不可用或已调整，请返回选择其他练习卡。",
 };
+
+const SESSION_TEMP_KEYS = [
+  "safehome_dismissed_data_claim_id",
+  "safehome:selectedTrainingCard",
+  "safehome:taskDetailCheckinHandoff",
+  "safehome:latestTrainingRecommendation",
+  "safehome:threeDayLightPlan",
+  "safehome.quickCard.pending",
+  "safehome.quickCard.pendingEvents",
+  "safehome.channel",
+  "safehome_safety_state",
+  "safehome_saved_pattern_snapshots",
+  "safehome_peer_resonance",
+  "safehome_gentle_reminder_once",
+];
+
+function clearSessionTempCaches(userId = "") {
+  const keys = SESSION_TEMP_KEYS.slice();
+  const uid = String(userId || ((readStorageSafe("auth_user", null) || {}).id) || "");
+  if (uid) keys.push(`safehome_saved_pattern_snapshots:${uid}`, `safehome_peer_resonance:user:${uid}`, `safehome_gentle_reminder_once:user:${uid}`);
+  try {
+    if (typeof wx !== "undefined" && typeof wx.getStorageInfoSync === "function") {
+      ((wx.getStorageInfoSync() || {}).keys || []).forEach((key) => {
+        if (key.startsWith("safehome_saved_pattern_snapshots:")
+            || key.startsWith("safehome_peer_resonance:user:")
+            || key.startsWith("safehome_gentle_reminder_once:user:")) {
+          keys.push(key);
+        }
+      });
+    }
+  } catch (error) {}
+  keys.forEach(removeStorageSafe);
+  resetSafetyStateMemory();
+}
+
+function clearAuthSession(userId = "") {
+  let appUserId = userId;
+  try {
+    const app = typeof getApp === "function" ? getApp() : null;
+    if (app && app.globalData) {
+      if (!appUserId && app.globalData.user && app.globalData.user.id) appUserId = String(app.globalData.user.id);
+      app.globalData.token = "";
+      app.globalData.user = null;
+    }
+  } catch (error) {}
+  clearSessionTempCaches(appUserId);
+  removeStorageSafe("auth_token");
+  removeStorageSafe("auth_user");
+}
 
 const API_ENDPOINTS = {
   healthz: "/healthz",
@@ -238,27 +299,6 @@ function createSafeHomeApi(options = {}) {
     };
   }
 
-  function clearAuthSession() {
-    removeStorageSafe("auth_token");
-    removeStorageSafe("auth_user");
-    removeStorageSafe("safehome_dismissed_data_claim_id");
-    removeStorageSafe("safehome:selectedTrainingCard");
-    removeStorageSafe("safehome:latestTrainingRecommendation");
-    removeStorageSafe("safehome:threeDayLightPlan");
-    removeStorageSafe("safehome.quickCard.pending");
-    removeStorageSafe("safehome.quickCard.pendingEvents");
-    removeStorageSafe("safehome.channel");
-    try {
-      const app = typeof getApp === "function" ? getApp() : null;
-      if (app && app.globalData) {
-        app.globalData.token = "";
-        app.globalData.user = null;
-      }
-    } catch (error) {
-      // getApp can be unavailable in isolated service-layer tests.
-    }
-  }
-
   function getPendingLogout() {
     const pending = readStorageSafe(PENDING_LOGOUT_KEY, null);
     if (!pending || typeof pending !== "object" || !pending.user_id || !pending.requested_at) {
@@ -308,9 +348,21 @@ function createSafeHomeApi(options = {}) {
 
   function saveAuthResult(result) {
     if (result && result.token) {
+      const prevUser = readStorageSafe("auth_user", null);
+      const prevId = String((prevUser && prevUser.id) || "");
+      const nextId = String((result.user && result.user.id) || "");
+      if (prevId !== nextId) clearSessionTempCaches();
       writeStorageSafe("auth_token", result.token);
       writeStorageSafe("auth_user", result.user || null);
       removeStorageSafe("safehome_anonymous_user_id");
+      resetSafetyStateMemory();
+      try {
+        const app = typeof getApp === "function" ? getApp() : null;
+        if (app && app.globalData) {
+          app.globalData.token = result.token;
+          app.globalData.user = result.user || null;
+        }
+      } catch (error) {}
     }
     if (result && result.pending_logout_resolved) {
       clearPendingLogout();
@@ -414,6 +466,7 @@ function createSafeHomeApi(options = {}) {
         method: wireMethod,
         data: options.data || {},
         dataType: options.rawText ? "text" : "json",
+        timeout: options.timeout || 15000,
         header: {
           "content-type": "application/json",
           ...authHeader,
@@ -524,6 +577,7 @@ function createSafeHomeApi(options = {}) {
       method,
       status: statusCode,
       statusCode,
+      details: backendError.details || null,
       payload,
       debug,
       debugMessage: rawMessage ? `后端返回：${rawMessage}` : "",
@@ -563,681 +617,163 @@ function createSafeHomeApi(options = {}) {
     return template.replace(":id", encodeURIComponent(id));
   }
 
+  const E = API_ENDPOINTS;
+  const auth = { requiresAuth: true };
+  const enc = encodeURIComponent;
+  const getU = (ep, p = {}) => request(`${ep}${queryString(withDefaultUser(p))}`, auth);
+  const postU = (ep, d = {}) => request(ep, { method: "POST", data: withDefaultUser(d), requiresAuth: true });
+  const postA = (ep, data = {}, key = "") => request(ep, { method: "POST", data, header: key ? { "Idempotency-Key": key } : {}, requiresAuth: true });
+  const postSub = (ep, d) => postA(ep, withDefaultUser(d), d.client_submission_id || "");
+  const postKey = (ep, d = {}) => { const p = { ...d }; return postA(ep, p, p.idempotency_key || ""); };
+
   const client = {
     request,
     getDebugConfig() {
-      return {
-        cloudEnvId,
-        containerService,
-        httpBaseUrl,
-        localHttpBaseUrl,
-        useLocalHttp,
-        transport: useLocalHttp ? "local-http" : "cloud-container",
-        defaultUserId,
-      };
+      return { cloudEnvId, containerService, httpBaseUrl, localHttpBaseUrl, useLocalHttp, transport: useLocalHttp ? "local-http" : "cloud-container", defaultUserId };
     },
-
-    healthz() {
-      return request(API_ENDPOINTS.healthz);
-    },
-
-    readyz() {
-      return request(API_ENDPOINTS.readyz);
-    },
-
-    login(data) {
-      return request(API_ENDPOINTS.authLogin, {
-        method: "POST",
-        data: withPendingLogout({
-          ...data,
-          anonymous_id: defaultUserId,
-        }),
-      }).then(saveAuthResult);
-    },
-
-    getAuthCapabilities() {
-      return request(API_ENDPOINTS.authCapabilities);
-    },
-
-    getDataClaimPreview() {
-      return request(API_ENDPOINTS.authDataClaimPreview, { requiresAuth: true });
-    },
-
-    getIdentityStatus() {
-      return request(API_ENDPOINTS.authIdentityStatus, { requiresAuth: true });
-    },
-
-    unbindIdentity(identityType, expectedAuthEpoch) {
-      return request(API_ENDPOINTS.authIdentityUnbind, {
-        method: "POST",
-        data: {
-          identity_type: identityType,
-          expected_auth_epoch: expectedAuthEpoch,
-          confirm: true,
-        },
-        requiresAuth: true,
-      });
-    },
-
-    claimAnonymousData(claimId, expectedVersion = 0) {
-      return request(API_ENDPOINTS.authDataClaim, {
-        method: "POST",
-        data: { claim_id: claimId, confirm: true, expected_version: expectedVersion },
-        header: { "Idempotency-Key": `data-claim-${claimId}` },
-        requiresAuth: true,
-      });
-    },
-
+    healthz() { return request(E.healthz); },
+    readyz() { return request(E.readyz); },
+    login(data) { return request(E.authLogin, { method: "POST", data: withPendingLogout({ ...data, anonymous_id: defaultUserId }) }).then(saveAuthResult); },
+    getAuthCapabilities() { return request(E.authCapabilities); },
+    getDataClaimPreview() { return request(E.authDataClaimPreview, auth); },
+    getIdentityStatus() { return request(E.authIdentityStatus, auth); },
+    unbindIdentity(identityType, expectedAuthEpoch) { return postA(E.authIdentityUnbind, { identity_type: identityType, expected_auth_epoch: expectedAuthEpoch, confirm: true }); },
+    claimAnonymousData(claimId, expectedVersion = 0) { return postA(E.authDataClaim, { claim_id: claimId, confirm: true, expected_version: expectedVersion }, `data-claim-${claimId}`); },
     changePassword(data) {
-      return request(API_ENDPOINTS.authChangePassword, {
-        method: "POST",
-        data,
-        requiresAuth: true,
-      }).then((result) => {
-        if (result && result.token) {
-          writeStorageSafe("auth_token", result.token);
-          writeStorageSafe("auth_user", result.user || null);
-        }
-        return result;
+      return postA(E.authChangePassword, data).then((r) => {
+        if (r && r.token) { writeStorageSafe("auth_token", r.token); writeStorageSafe("auth_user", r.user || null); }
+        return r;
       });
     },
-
-    updateMyNickname(nickname) {
-      return request(API_ENDPOINTS.authMe, {
-        method: "POST",
-        data: { nickname },
-        requiresAuth: true,
-      }).then((result) => {
-        if (result && result.user) writeStorageSafe("auth_user", result.user);
-        return result;
-      });
-    },
-
-    wechatLogin(data) {
-      return request(API_ENDPOINTS.authWechatLogin, {
-        method: "POST",
-        data: withPendingLogout({
-          ...data,
-          anonymous_id: defaultUserId,
-        }),
-      }).then(saveAuthResult);
-    },
-
-    phoneLogin(data) {
-      return request(API_ENDPOINTS.authPhoneLogin, {
-        method: "POST",
-        data: withPendingLogout({
-          ...data,
-          anonymous_id: defaultUserId,
-        }),
-      }).then(saveAuthResult);
-    },
-
-    register(data) {
-      return request(API_ENDPOINTS.authRegister, {
-        method: "POST",
-        data: {
-          ...data,
-          anonymous_id: defaultUserId,
-        },
-      }).then((result) => {
-        if (result && result.token) {
-          writeStorageSafe("auth_token", result.token);
-          writeStorageSafe("auth_user", result.user || null);
-          removeStorageSafe("safehome_anonymous_user_id");
-        }
-        return result;
-      });
-    },
-
+    updateMyNickname(nickname) { return postA(E.authMe, { nickname }).then((r) => { if (r && r.user) writeStorageSafe("auth_user", r.user); return r; }); },
+    wechatLogin(data) { return request(E.authWechatLogin, { method: "POST", data: withPendingLogout({ ...data, anonymous_id: defaultUserId }) }).then(saveAuthResult); },
+    phoneLogin(data) { return request(E.authPhoneLogin, { method: "POST", data: withPendingLogout({ ...data, anonymous_id: defaultUserId }) }).then(saveAuthResult); },
+    register(data) { return request(E.authRegister, { method: "POST", data: { ...data, anonymous_id: defaultUserId } }).then(saveAuthResult); },
     logout() {
-      const authToken = readStorageSafe("auth_token", "") || "";
-      const authUser = readStorageSafe("auth_user", null) || null;
-      return request(API_ENDPOINTS.authLogout, {
-        method: "POST",
-        authToken,
-      }).then((result) => {
+      const authToken = readStorageSafe("auth_token", "") || "", authUser = readStorageSafe("auth_user", null) || null;
+      return request(E.authLogout, { method: "POST", authToken }).then((result) => {
         clearPendingLogoutForUser(authUser && authUser.id);
-        const currentToken = readStorageSafe("auth_token", "") || "";
-        if (currentToken && authToken !== currentToken) {
-          return { tokens_revoked: false, pending_logout: false, session_changed: true };
-        }
+        const cur = readStorageSafe("auth_token", "") || "";
+        if (cur && authToken !== cur) return { tokens_revoked: false, pending_logout: false, session_changed: true };
         clearAuthSession();
         return { ...result, pending_logout: false };
       }).catch((error) => {
-        const currentToken = readStorageSafe("auth_token", "") || "";
-        if (currentToken && authToken !== currentToken) {
-          return { tokens_revoked: false, pending_logout: false, session_changed: true };
-        }
+        const cur = readStorageSafe("auth_token", "") || "";
+        if (cur && authToken !== cur) return { tokens_revoked: false, pending_logout: false, session_changed: true };
         const pending = authToken ? markPendingLogout(authUser) : null;
         clearAuthSession();
-        return {
-          tokens_revoked: false,
-          pending_logout: Boolean(pending),
-          error_code: error && error.code || "logout_request_failed",
-        };
+        return { tokens_revoked: false, pending_logout: Boolean(pending), error_code: error && error.code || "logout_request_failed" };
       });
     },
-
-    createGoal(data) {
-      const idempotencyKey = data.client_submission_id || "";
-      return request(API_ENDPOINTS.goals, {
-        method: "POST",
-        data: withDefaultUser(data),
-        header: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {},
-        requiresAuth: true,
-      });
-    },
-
-    createConsent(data) {
-      const { user_id: _ignoredUserId, subject_id: _ignoredSubjectId, ...selfConsent } = data || {};
-      return request(API_ENDPOINTS.consent, {
-        method: "POST",
-        data: selfConsent,
-        requiresAuth: true,
-      });
-    },
-
-    listConsentRecords() {
-      return request(API_ENDPOINTS.consent, { requiresAuth: true });
-    },
-
-    createDiary(data) {
-      const idempotencyKey = data.client_submission_id || "";
-      return request(API_ENDPOINTS.diaries, {
-        method: "POST",
-        data: withDefaultUser(data),
-        header: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {},
-        requiresAuth: true,
-      });
-    },
-
-    listDiaries(params = {}) {
-      return request(`${API_ENDPOINTS.diaries}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
-    },
-
-    updateDiary(id, data = {}) {
-      return request(`${API_ENDPOINTS.diaries}/${encodeURIComponent(id)}`, {
-        method: "PATCH",
-        data,
-        requiresAuth: true,
-      });
-    },
-
-    deleteDiary(id) {
-      return request(`${API_ENDPOINTS.diaries}/${encodeURIComponent(id)}`, {
-        method: "DELETE",
-        requiresAuth: true,
-      });
-    },
-
-    createEmotionThermometer(data) {
-      const idempotencyKey = data.client_submission_id || "";
-      return request(API_ENDPOINTS.emotionThermometer, {
-        method: "POST",
-        data: withDefaultUser(data),
-        header: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {},
-        requiresAuth: true,
-      });
-    },
-
-    getEmotionThermometerDay(params = {}) {
-      return request(`${API_ENDPOINTS.emotionThermometerDay}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
-    },
-
-    getEmotionThermometerTrend(params = {}) {
-      return request(`${API_ENDPOINTS.emotionThermometerTrend}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
-    },
-
-    deleteEmotionThermometer(id) {
-      return request(`${API_ENDPOINTS.emotionThermometer}/${encodeURIComponent(id)}`, { method: "DELETE", requiresAuth: true });
-    },
-
-    generateFeedback(data) {
-      return request(API_ENDPOINTS.feedbackGenerate, {
-        method: "POST",
-        data: withDefaultUser(data),
-        requiresAuth: true,
-      });
-    },
-
-    createProfile(data) {
-      const idempotencyKey = data.client_submission_id || "";
-      return request(API_ENDPOINTS.profile, {
-        method: "POST",
-        data: withDefaultUser(data),
-        header: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {},
-        requiresAuth: true,
-      });
-    },
-
-    getProfileStats(params = {}) {
-      return request(`${API_ENDPOINTS.profileStats}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
-    },
-
-    getProgressSummary(params = {}) {
-      return request(`${API_ENDPOINTS.progressSummary}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
-    },
-
-    listMessages(params = {}) {
-      return request(`${API_ENDPOINTS.messages}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
-    },
-
-    getMessage(id, params = {}) {
-      return request(`${API_ENDPOINTS.messages}/${encodeURIComponent(id)}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
-    },
-
-    markAllMessagesRead(params = {}) {
-      return request(`${API_ENDPOINTS.messages}/read-all`, {
-        method: "POST",
-        data: withDefaultUser(params),
-        requiresAuth: true,
-      });
-    },
-
-    listCards() {
-      return request(API_ENDPOINTS.cards);
-    },
-
-    // 单张训练卡详情；生产环境未过临床审校的卡返回 404，调用方需自行兜底。
-    getCardDetail(cardId) {
-      return request(`${API_ENDPOINTS.cards}/${encodeURIComponent(String(cardId || ""))}`);
-    },
-
-    recommendCards(params = {}) {
-      return request(
-        `${API_ENDPOINTS.cardsRecommend}${queryString({
-          ...params,
-          tags: Array.isArray(params.tags) ? params.tags.join(",") : params.tags,
-        })}`,
-      );
-    },
-
-    getTrainingPlan(params = {}) {
-      return request(`${API_ENDPOINTS.trainingPlan}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
-    },
-
-    getTodayJourney(params = {}) {
-      return request(`${API_ENDPOINTS.journeyToday}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
-    },
-
-    createFeedbackLedgerEntry(data) {
-      const payload = { ...data };
-      const idempotencyKey = payload.idempotency_key || "";
-      return request(API_ENDPOINTS.feedbackLedger, {
-        method: "POST",
-        data: payload,
-        header: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {},
-        requiresAuth: true,
-      });
-    },
-
-    applyFeedbackLedgerAction(entryId, data = {}) {
-      const payload = { ...data };
-      const idempotencyKey = payload.idempotency_key || "";
-      return request(`${API_ENDPOINTS.feedbackLedger}/${encodeURIComponent(entryId)}/actions`, {
-        method: "POST",
-        data: payload,
-        header: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {},
-        requiresAuth: true,
-      });
-    },
-
-    replayTrainingRecommendation(data = {}) {
-      const payload = { ...data };
-      const idempotencyKey = payload.idempotency_key || "";
-      return request(API_ENDPOINTS.trainingRecommendationReplay, {
-        method: "POST",
-        data: payload,
-        header: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {},
-        requiresAuth: true,
-      });
-    },
-
-    getFeedbackLedgerSummary(params = {}) {
-      return request(`${API_ENDPOINTS.feedbackLedgerSummary}${queryString(params)}`, { requiresAuth: true });
-    },
-
-    listPrivacyRequests(params = {}) {
-      return request(`${API_ENDPOINTS.privacyRequests}${queryString(params)}`, { requiresAuth: true });
-    },
-
-    createPrivacyDeleteRequest(data = {}) {
-      return request(API_ENDPOINTS.privacyDeleteMyData, {
-        method: "POST",
-        data,
-        requiresAuth: true,
-      });
-    },
-
-    cancelPrivacyRequest(requestId, data = {}, idempotencyKey = "") {
-      return request(`${API_ENDPOINTS.privacyRequests}/${encodeURIComponent(requestId)}/cancel`, {
-        method: "POST",
-        data,
-        header: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {},
-        requiresAuth: true,
-      });
-    },
-
-    appealPrivacyRequest(requestId, data = {}, idempotencyKey = "") {
-      return request(`${API_ENDPOINTS.privacyRequests}/${encodeURIComponent(requestId)}/appeal`, {
-        method: "POST",
-        data,
-        header: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {},
-        requiresAuth: true,
-      });
-    },
-
-    saveTrainingPlanAssignment(data) {
-      return request(API_ENDPOINTS.trainingPlanAssignment, {
-        method: "POST",
-        data: withDefaultUser(data),
-        requiresAuth: true,
-      });
-    },
-
-    getNotificationConfig(params = {}) {
-      return request(`${API_ENDPOINTS.notificationConfig}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
-    },
-
-    saveNotificationConsent(data) {
-      return request(API_ENDPOINTS.notificationConsent, {
-        method: "POST",
-        data: withDefaultUser(data),
-        requiresAuth: true,
-      });
-    },
-
-    listPrograms(params = {}) {
-      return request(`${API_ENDPOINTS.programs}${queryString(params)}`, { requiresAuth: Boolean(params.include_drafts) });
-    },
-
-    getProgram(id, params = {}) {
-      return request(`${endpointWithId(API_ENDPOINTS.programDetailBase, id)}${queryString(params)}`, { requiresAuth: Boolean(params.include_drafts) });
-    },
-
-    listProgramEntries(programId, params = {}) {
-      return request(`${endpointWithId(API_ENDPOINTS.programEntriesBase, programId)}${queryString(withDefaultUser(params))}`, {
-        requiresAuth: true,
-      });
-    },
-
-    createProgramEntry(programId, data) {
-      return request(endpointWithId(API_ENDPOINTS.programEntriesBase, programId), {
-        method: "POST",
-        data: withDefaultUser(data),
-        requiresAuth: true,
-      });
-    },
-
-    listAssessments(params = {}) {
-      return request(`${API_ENDPOINTS.assessments}${queryString(params)}`);
-    },
-
-    getAssessment(id) {
-      return request(`${API_ENDPOINTS.assessments}/${encodeURIComponent(id)}`);
-    },
-
-    createAssessmentResult(data) {
-      const idempotencyKey = data.client_submission_id || "";
-      return request(API_ENDPOINTS.assessmentResults, {
-        method: "POST",
-        data: withDefaultUser(data),
-        header: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {},
-        requiresAuth: true,
-      });
-    },
-
-    listAssessmentResults(params = {}) {
-      return request(`${API_ENDPOINTS.assessmentResults}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
-    },
-
-    getAssessmentResult(id, params = {}) {
-      return request(`${API_ENDPOINTS.assessmentResults}/${encodeURIComponent(id)}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
-    },
-
-    getAssessmentResultsHistory(worksheetId, params = {}) {
-      return request(`${API_ENDPOINTS.assessmentResultsHistory}${queryString(withDefaultUser({ ...params, worksheet_id: worksheetId }))}`, { requiresAuth: true });
-    },
-
-    getAssessmentProfilePosition(id, params = {}) {
-      return request(`${endpointWithId(API_ENDPOINTS.assessmentProfilePositionBase, id)}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
-    },
-
-    getAssessmentExploratoryAnalysis(id, params = {}) {
-      return request(`${endpointWithId(API_ENDPOINTS.assessmentExploratoryAnalysisBase, id)}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
-    },
-
-    trackProductEvent(eventName, metadata = {}, clientEventId = "") {
-      return request(API_ENDPOINTS.productEvents, {
-        method: "POST",
-        data: { event_name: eventName, metadata, client_event_id: clientEventId || undefined },
-        requiresAuth: true,
-      });
-    },
-
-    createCheckin(data) {
-      const idempotencyKey = data.client_submission_id || "";
-      return request(API_ENDPOINTS.checkins, {
-        method: "POST",
-        data: withDefaultUser(data),
-        header: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {},
-        requiresAuth: true,
-      });
-    },
-
-    listCheckins(params = {}) {
-      return request(`${API_ENDPOINTS.checkins}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
-    },
-
-    getWeeklyReport(params = {}) {
-      return request(`${API_ENDPOINTS.weeklyReport}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
-    },
-
-    getGrowthOverview(params = {}) {
-      return request(`${API_ENDPOINTS.growthOverview}${queryString(withDefaultUser(params))}`, { requiresAuth: true });
-    },
-
-    getQuickCards() {
-      return request(API_ENDPOINTS.cardsQuick);
-    },
-
-    getThermometerAnchors() {
-      return request(API_ENDPOINTS.thermometerAnchors);
-    },
-
-    saveMyThermometerAnchors(anchors) {
-      return request(API_ENDPOINTS.thermometerAnchorsMe, {
-        method: "PUT",
-        data: { anchors },
-        requiresAuth: true,
-      });
-    },
-
-    getPersonalBaseline() {
-      return request(API_ENDPOINTS.insightsBaseline, { requiresAuth: true });
-    },
-
-    getPeerSceneCounts(week = "") {
-      return request(`${API_ENDPOINTS.insightsPeerSceneCounts}${queryString({ week })}`, {
-        requiresAuth: true,
-      });
-    },
-
-    getDeepReportPreview(params = {}) {
-      const days = pickDeepWindow(params);
-      return request(`${API_ENDPOINTS.deepReportPreview}${days ? queryString({ window_days: days }) : ""}`, { requiresAuth: true });
-    },
-
-    generateDeepReport(params = {}) {
-      const days = pickDeepWindow(params);
-      return request(API_ENDPOINTS.deepReport, {
-        method: "POST",
-        data: days ? { window_days: days } : {},
-        requiresAuth: true,
-      });
-    },
-
-    getLatestDeepReport(params = {}) {
-      const days = pickDeepWindow(params);
-      return request(`${API_ENDPOINTS.deepReportLatest}${days ? queryString({ window_days: days }) : ""}`, { requiresAuth: true });
-    },
-
-    getCommerceSkus() {
-      return request(API_ENDPOINTS.commerceSkus, { requiresAuth: true });
-    },
-
-    createCommerceOrder(data) {
-      return request(API_ENDPOINTS.commerceOrders, {
-        method: "POST",
-        data,
-        requiresAuth: true,
-      });
-    },
-
-    getCommerceOrder(orderId) {
-      return request(endpointWithId(API_ENDPOINTS.commerceOrderBase, orderId), {
-        requiresAuth: true,
-      });
-    },
-
-    getMyEntitlements() {
-      return request(API_ENDPOINTS.commerceEntitlementsMe, { requiresAuth: true });
-    },
-
-    mockPayCommerceOrder(orderId) {
-      return request(API_ENDPOINTS.commerceMockPay, {
-        method: "POST",
-        data: { order_id: orderId },
-        requiresAuth: true,
-      });
-    },
-
-    getContentMapNextStep(id, riskLevel = "") {
-      return request(`${API_ENDPOINTS.contentMapNextStep}${queryString({ id, risk_level: riskLevel })}`);
-    },
-
-    getContentLibrary(scene = "") {
-      return request(`${API_ENDPOINTS.contentMapLibrary}${queryString(scene ? { scene } : {})}`);
-    },
-
-    getPhraseLibrary(scene = "") {
-      return request(`${API_ENDPOINTS.contentMapPhrases}${queryString(scene ? { scene } : {})}`);
-    },
-
-    getScaleExplainers(worksheetId = "") {
-      return request(`${API_ENDPOINTS.contentMapScaleExplainers}${queryString(worksheetId ? { worksheet_id: worksheetId } : {})}`);
-    },
-
-    evaluateWritingFeedback(data = {}) {
-      return request(API_ENDPOINTS.contentMapWritingFeedback, {
-        method: "POST",
-        data,
-      });
-    },
-
+    createGoal(data) { return postSub(E.goals, data); },
+    createConsent(data) { const { user_id: _u, subject_id: _s, ...selfConsent } = data || {}; return postA(E.consent, selfConsent); },
+    listConsentRecords() { return request(E.consent, auth); },
+    createDiary(data) { return postSub(E.diaries, data); },
+    listDiaries(params = {}) { return getU(E.diaries, params); },
+    updateDiary(id, data = {}) { return request(`${E.diaries}/${enc(id)}`, { method: "PATCH", data, requiresAuth: true }); },
+    deleteDiary(id) { return request(`${E.diaries}/${enc(id)}`, { method: "DELETE", requiresAuth: true }); },
+    createEmotionThermometer(data) { return postSub(E.emotionThermometer, data); },
+    getEmotionThermometerDay(params = {}) { return getU(E.emotionThermometerDay, params); },
+    getEmotionThermometerTrend(params = {}) { return getU(E.emotionThermometerTrend, params); },
+    deleteEmotionThermometer(id) { return request(`${E.emotionThermometer}/${enc(id)}`, { method: "DELETE", requiresAuth: true }); },
+    generateFeedback(data) { return postU(E.feedbackGenerate, data); },
+    createProfile(data) { return postSub(E.profile, data); },
+    getProfileStats(params = {}) { return getU(E.profileStats, params); },
+    getProgressSummary(params = {}) { return getU(E.progressSummary, params); },
+    listMessages(params = {}) { return getU(E.messages, params); },
+    getMessage(id, params = {}) { return getU(`${E.messages}/${enc(id)}`, params); },
+    markAllMessagesRead(params = {}) { return postU(`${E.messages}/read-all`, params); },
+    listCards() { return request(E.cards); },
+    getCardDetail(cardId) { return request(`${E.cards}/${enc(String(cardId || ""))}`); },
+    recommendCards(params = {}) { return request(`${E.cardsRecommend}${queryString({ ...params, tags: Array.isArray(params.tags) ? params.tags.join(",") : params.tags })}`); },
+    getTrainingPlan(params = {}) { return getU(E.trainingPlan, params); },
+    getTodayJourney(params = {}) { return getU(E.journeyToday, params); },
+    createFeedbackLedgerEntry(data) { return postKey(E.feedbackLedger, data); },
+    applyFeedbackLedgerAction(entryId, data = {}) { return postKey(`${E.feedbackLedger}/${enc(entryId)}/actions`, data); },
+    replayTrainingRecommendation(data = {}) { return postKey(E.trainingRecommendationReplay, data); },
+    getFeedbackLedgerSummary(params = {}) { return request(`${E.feedbackLedgerSummary}${queryString(params)}`, auth); },
+    listPrivacyRequests(params = {}) { return request(`${E.privacyRequests}${queryString(params)}`, auth); },
+    createPrivacyDeleteRequest(data = {}) { return postA(E.privacyDeleteMyData, data); },
+    cancelPrivacyRequest(requestId, data = {}, idempotencyKey = "") { return postA(`${E.privacyRequests}/${enc(requestId)}/cancel`, data, idempotencyKey); },
+    appealPrivacyRequest(requestId, data = {}, idempotencyKey = "") { return postA(`${E.privacyRequests}/${enc(requestId)}/appeal`, data, idempotencyKey); },
+    saveTrainingPlanAssignment(data) { return postU(E.trainingPlanAssignment, data); },
+    getNotificationConfig(params = {}) { return getU(E.notificationConfig, params); },
+    saveNotificationConsent(data) { return postU(E.notificationConsent, data); },
+    listPrograms(params = {}) { return request(`${E.programs}${queryString(params)}`, { requiresAuth: Boolean(params.include_drafts) }); },
+    getProgram(id, params = {}) { return request(`${endpointWithId(E.programDetailBase, id)}${queryString(params)}`, { requiresAuth: Boolean(params.include_drafts) }); },
+    listProgramEntries(programId, params = {}) { return getU(endpointWithId(E.programEntriesBase, programId), params); },
+    createProgramEntry(programId, data) { return postU(endpointWithId(E.programEntriesBase, programId), data); },
+    listAssessments(params = {}) { return request(`${E.assessments}${queryString(params)}`); },
+    getAssessment(id) { return request(`${E.assessments}/${enc(id)}`); },
+    createAssessmentResult(data) { return postSub(E.assessmentResults, data); },
+    listAssessmentResults(params = {}) { return getU(E.assessmentResults, params); },
+    getAssessmentResult(id, params = {}) { return getU(`${E.assessmentResults}/${enc(id)}`, params); },
+    getAssessmentResultsHistory(worksheetId, params = {}) { return getU(E.assessmentResultsHistory, { ...params, worksheet_id: worksheetId }); },
+    getAssessmentProfilePosition(id, params = {}) { return getU(endpointWithId(E.assessmentProfilePositionBase, id), params); },
+    getAssessmentExploratoryAnalysis(id, params = {}) { return getU(endpointWithId(E.assessmentExploratoryAnalysisBase, id), params); },
+    trackProductEvent(eventName, metadata = {}, clientEventId = "") { return postA(E.productEvents, { event_name: eventName, metadata, client_event_id: clientEventId || undefined }); },
+    createCheckin(data) { return postSub(E.checkins, data); },
+    listCheckins(params = {}) { return getU(E.checkins, params); },
+    getWeeklyReport(params = {}) { return getU(E.weeklyReport, params); },
+    getGrowthOverview(params = {}) { return getU(E.growthOverview, params); },
+    getQuickCards() { return request(E.cardsQuick); },
+    getThermometerAnchors() { return request(E.thermometerAnchors); },
+    saveMyThermometerAnchors(anchors) { return request(E.thermometerAnchorsMe, { method: "PUT", data: { anchors }, requiresAuth: true }); },
+    getPersonalBaseline() { return request(E.insightsBaseline, auth); },
+    getPeerSceneCounts(week = "") { return request(`${E.insightsPeerSceneCounts}${queryString({ week })}`, auth); },
+    getDeepReportPreview(params = {}) { const d = pickDeepWindow(params); return request(`${E.deepReportPreview}${d ? queryString({ window_days: d }) : ""}`, auth); },
+    generateDeepReport(params = {}) { const d = pickDeepWindow(params); return postA(E.deepReport, d ? { window_days: d } : {}); },
+    getLatestDeepReport(params = {}) { const d = pickDeepWindow(params); return request(`${E.deepReportLatest}${d ? queryString({ window_days: d }) : ""}`, auth); },
+    getCommerceSkus() { return request(E.commerceSkus, auth); },
+    createCommerceOrder(data) { return postA(E.commerceOrders, data); },
+    getCommerceOrder(orderId) { return request(endpointWithId(E.commerceOrderBase, orderId), auth); },
+    getMyEntitlements() { return request(E.commerceEntitlementsMe, auth); },
+    mockPayCommerceOrder(orderId) { return postA(E.commerceMockPay, { order_id: orderId }); },
+    getContentMapNextStep(id, riskLevel = "") { return request(`${E.contentMapNextStep}${queryString({ id, risk_level: riskLevel })}`); },
+    getContentLibrary(scene = "") { return request(`${E.contentMapLibrary}${queryString(scene ? { scene } : {})}`); },
+    getPhraseLibrary(scene = "") { return request(`${E.contentMapPhrases}${queryString(scene ? { scene } : {})}`); },
+    getScaleExplainers(worksheetId = "") { return request(`${E.contentMapScaleExplainers}${queryString(worksheetId ? { worksheet_id: worksheetId } : {})}`); },
+    evaluateWritingFeedback(data = {}) { return request(E.contentMapWritingFeedback, { method: "POST", data }); },
     buildMediaUrl(pathOrUrl) {
       const raw = String(pathOrUrl || "").trim();
       if (!raw) return "";
       if (/^(https?:\/\/|cloud:\/\/)/i.test(raw)) return raw;
       if (!raw.startsWith("/")) return "";
       const base = (useLocalHttp ? localHttpBaseUrl : httpBaseUrl) || "";
-      if (!base) return "";
-      return `${base.replace(/\/$/, "")}${raw}`;
+      return base ? `${base.replace(/\/$/, "")}${raw}` : "";
     },
-
     buildPosterImageUrl(edition, cardId) {
       const ed = edition === "celadon" ? "celadon" : "watercolor";
       const id = String(cardId || "").trim().toUpperCase();
       if (!/^K-(?:0[1-9]|[1-5]\d|6[0-4])$/.test(id)) return "";
       const base = (useLocalHttp ? localHttpBaseUrl : httpBaseUrl) || "";
-      if (!base) return "";
-      return `${base.replace(/\/$/, "")}${API_ENDPOINTS.contentMapPosters}/${ed}/${id}.jpg`;
+      return base ? `${base.replace(/\/$/, "")}${E.contentMapPosters}/${ed}/${id}.jpg` : "";
     },
-
-    getHomeBootstrap() {
-      return request(API_ENDPOINTS.homeBootstrap);
-    },
-
-    getTriageClusters() {
-      return request(API_ENDPOINTS.triageClusters);
-    },
-
-    getPerfectionismState() {
-      return request(API_ENDPOINTS.perfectionismState, { requiresAuth: true });
-    },
-
+    getHomeBootstrap() { return request(E.homeBootstrap); },
+    getTriageClusters() { return request(E.triageClusters); },
+    getPerfectionismState() { return request(E.perfectionismState, auth); },
     savePerfectionismState(state, expectedVersion) {
-      const payload =
-        expectedVersion === undefined &&
-        state &&
-        typeof state === "object" &&
-        Object.prototype.hasOwnProperty.call(state, "state") &&
-        Object.prototype.hasOwnProperty.call(state, "expected_version")
-          ? state
-          : { state, expected_version: expectedVersion };
-      return request(API_ENDPOINTS.perfectionismState, {
-        method: "POST",
-        data: payload,
-        requiresAuth: true,
-      });
+      const payload = expectedVersion === undefined && state && typeof state === "object"
+        && Object.prototype.hasOwnProperty.call(state, "state") && Object.prototype.hasOwnProperty.call(state, "expected_version")
+        ? state : { state, expected_version: expectedVersion };
+      return postA(E.perfectionismState, payload);
     },
-
     postPeerResonance(clusterId) {
-      const payload =
-        clusterId && typeof clusterId === "object"
-          ? { cluster_id: String(clusterId.cluster_id || "") }
-          : { cluster_id: String(clusterId || "") };
-      return request(API_ENDPOINTS.peerResonance, {
-        method: "POST",
-        data: payload,
-      });
+      const cid = clusterId && typeof clusterId === "object" ? clusterId.cluster_id : clusterId;
+      return request(E.peerResonance, { method: "POST", data: { cluster_id: String(cid || "") } });
     },
-
-    getSafetyState() {
-      return request(API_ENDPOINTS.safetyState, { requiresAuth: true });
-    },
-
+    getSafetyState() { return request(E.safetyState, auth); },
     confirmSafetyCard(actionId) {
-      const payload =
-        actionId && typeof actionId === "object"
-          ? { action_id: String(actionId.action_id || "") }
-          : { action_id: String(actionId || "") };
-      return request(API_ENDPOINTS.safetyConfirmCard, {
-        method: "POST",
-        data: payload,
-        requiresAuth: true,
-      });
+      const aid = actionId && typeof actionId === "object" ? actionId.action_id : actionId;
+      return postA(E.safetyConfirmCard, { action_id: String(aid || "") });
     },
-
-    resumeSafetyNormal() {
-      return request(API_ENDPOINTS.safetyResumeNormal, {
-        method: "POST",
-        data: {},
-        requiresAuth: true,
-      });
-    },
-
+    resumeSafetyNormal() { return postA(E.safetyResumeNormal, {}); },
     requestPrivacySelfDelete(reason = "") {
       const text = reason && typeof reason === "object" ? String(reason.reason || "") : String(reason || "");
-      return request(API_ENDPOINTS.privacySelfDeleteRequest, {
-        method: "POST",
-        data: { confirm_delete: true, reason: text },
-        requiresAuth: true,
-      });
+      return postA(E.privacySelfDeleteRequest, { confirm_delete: true, reason: text });
     },
-
-    cancelPrivacySelfDelete() {
-      return request(API_ENDPOINTS.privacySelfDeleteCancel, {
-        method: "POST",
-        data: {},
-        requiresAuth: true,
-      });
-    },
-
-    getPrivacySelfDeleteStatus() {
-      return request(API_ENDPOINTS.privacySelfDeleteStatus, { requiresAuth: true });
-    },
+    cancelPrivacySelfDelete() { return postA(E.privacySelfDeleteCancel, {}); },
+    getPrivacySelfDeleteStatus() { return request(E.privacySelfDeleteStatus, auth); },
   };
   const consentFeatures = {
     createGoal: "goal",
@@ -1274,5 +810,7 @@ module.exports = {
   DEFAULT_CLOUD_ENV_ID,
   DEFAULT_CONTAINER_SERVICE,
   DEFAULT_HTTP_BASE_URL,
+  clearAuthSession,
+  clearSessionTempCaches,
   createSafeHomeApi,
 };

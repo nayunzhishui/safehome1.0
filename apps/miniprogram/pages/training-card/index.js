@@ -3,6 +3,7 @@ const { createSafeHomeApi } = require("../../services/api");
 const { isLoggedIn, captureAuthSession, isCurrentAuthSession } = require("../../utils/authGuard");
 const { joinRules, firstSentence, sanitizeTheorySource } = require("../../utils/card-text");
 const { getUiThemeClass } = require("../../utils/uiTheme");
+const safetyState = require("../../utils/safetyState");
 const pf = require("../../utils/perfectionismFlow");
 const pieCanvas = require("../../utils/perfectionismPieCanvas");
 const ws = require("../../utils/perfectionismWorkshops");
@@ -171,6 +172,7 @@ Page({
     const initExc = stageRulePresets.exceptionClauses[0];
     const savedThought = pf.loadLatestThought();
 
+    this._session = captureAuthSession();
     this.setData({
       uiThemeClass: getUiThemeClass(), tags, librarySource, cardIds, diaryId: safeDecode(options.diary_id || ""),
       tagsText: reasonText || formatRecSource(tags, cardIds, topic),
@@ -200,17 +202,34 @@ Page({
   },
 
   onShow() {
+    const switched = Boolean(this._session && !isCurrentAuthSession(this._session));
+    if (switched) {
+      this._session = captureAuthSession();
+      if (this.cloudSyncTimer) { clearTimeout(this.cloudSyncTimer); this.cloudSyncTimer = null; }
+      this._feedbackReqId = (this._feedbackReqId || 0) + 1;
+      this.setData({ instantFeedbackMode: "", submittingFeedback: false, cloudSyncNote: "" });
+    }
     this.setData({
       uiThemeClass: getUiThemeClass(),
       recentExperimentLogs: loadRecentEvidenceLogs(3),
       recentRefereeRewrites: ws.formatRecentRefereeRewrites(pf.loadRefereeRewrites(), 3),
       recentRuleRewrites: ws.formatRecentRuleRewrites(pf.loadRuleRewrites(), 3),
       recentBedtimeClosures: ws.formatRecentBedtimeClosures(pf.loadBedtimeClosures(), 3),
+      pieSnapshots: pf.loadPieSnapshots(),
     });
     if (this.pieCanvasRect) this.refreshPieCanvasRect();
+    if (switched) this.loadCards(this.data.tags || [], this.data.cardIds || []);
     if (this.data.perfectionismGuidedMode && isLoggedIn()) this.syncPerfectionismFromCloud();
   },
-  onHide() { this.cleanupTimersAndAudio(); },
+  flushPerfectionismSyncNow() {
+    if (!this.cloudSyncTimer) return;
+    clearTimeout(this.cloudSyncTimer);
+    this.cloudSyncTimer = null;
+    if (!this.data.perfectionismGuidedMode) return;
+    const payload = this.buildCurrentCloudPayload();
+    pf.pushPerfectionismCloudState(isLoggedIn() ? api : null, payload).catch(() => null);
+  },
+  onHide() { this.flushPerfectionismSyncNow(); this.cleanupTimersAndAudio(); },
   onPageScroll(event) {
     const top = Number(event.scrollTop) || 0;
     if (this.pieCanvasRect) this.pieCanvasRect.top -= top - (this._pieScrollTop || 0);
@@ -231,6 +250,7 @@ Page({
     this._disposed = true;
     this._cardsLoadId = (this._cardsLoadId || 0) + 1;
     this._feedbackReqId = (this._feedbackReqId || 0) + 1;
+    this.flushPerfectionismSyncNow();
     this.cleanupTimersAndAudio();
   },
   cleanupTimersAndAudio() {
@@ -935,6 +955,9 @@ Page({
       });
       if (this._disposed || reqId !== this._feedbackReqId || this.data.activeWorkshop !== workshop || !isCurrentAuthSession(session)) return;
       if (review.crisisIntercept && review.safetyGuidance) {
+        if (safetyState && typeof safetyState.applyRiskAssessment === "function") {
+          safetyState.applyRiskAssessment(review.risk_assessment || { risk_tier: "high", risk_level: "high" });
+        }
         this.setData({ instantFeedbackMode: "crisis", crisisGuidance: review.safetyGuidance, feedbackBoundaryNote: review.boundaryNote });
         return;
       }

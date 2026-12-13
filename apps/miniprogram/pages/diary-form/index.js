@@ -185,7 +185,11 @@ Page({
     if (!desc) return this.setData({ errorMessage: "请先写下发生了什么。" });
     if (!eff.length) return this.setData({ errorMessage: "请至少选一个你当时的情绪。" });
     if (!this.data.parentIntensitySet) return this.setData({ errorMessage: "请在强度条上选一下主要情绪有多强。" });
-    const rev = evaluateWritingAndBuildFeedback({ kind: "diary", text: [desc, this.data.automaticThought.trim(), this.data.behavior.trim(), rw].filter(Boolean).join(" "), scene, emotion: emotionEntry.composeEmotions(eff), intensity: this.data.parentIntensity, thought: this.data.automaticThought.trim(), behavior: this.data.behavior.trim() });
+    const allFreeText = [
+      this.data.customScene.trim(), desc, this.data.automaticThought.trim(), this.data.behavior.trim(), rw,
+      this.data.childReaction.trim(), this.data.shortTermResult.trim(), this.data.longTermImpact.trim(), this.data.bodySensationNote.trim(),
+    ].filter(Boolean).join(" ");
+    const rev = evaluateWritingAndBuildFeedback({ kind: "diary", text: allFreeText, scene, emotion: emotionEntry.composeEmotions(eff), intensity: this.data.parentIntensity, thought: this.data.automaticThought.trim(), behavior: this.data.behavior.trim() });
     if (rev.crisisIntercept && rev.safetyGuidance) {
       safetyState.applyRiskAssessment(rev.risk_assessment || { risk_tier: "high" });
       return this.setData({ instantFeedbackMode: "crisis", crisisGuidance: rev.safetyGuidance, instantFeedback: {}, errorMessage: "" });

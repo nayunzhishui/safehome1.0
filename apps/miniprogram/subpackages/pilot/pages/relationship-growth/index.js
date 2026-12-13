@@ -238,7 +238,8 @@ Page({
           String(form.setback_coping || "").trim() || String(form.achievement || "").trim()
           || String(form.setback || "").trim() || String(form.event_summary || "").trim()
           || Number(form.active_social_count || 0) || Number(form.authentic_expression_count || 0)
-          || Number(form.approach_willingness || 3) !== 3 || Number(form.worry_intensity || 3) !== 3,
+          || Number(form.approach_willingness != null ? form.approach_willingness : 3) !== 3
+          || Number(form.worry_intensity != null ? form.worry_intensity : 3) !== 3,
         );
       },
     });

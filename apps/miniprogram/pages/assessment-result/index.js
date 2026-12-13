@@ -346,8 +346,14 @@ Page({
       const guideStrip = rawGuide && rawGuide.courseUrl ? rawGuide : null;
       if (!ok()) return;
       const profileSummary = buildProfileSummary(result);
+      const riskSummary = buildRiskSummary(result);
+      const highRisk = Boolean(
+        (riskSummary && riskSummary.riskLevel === "high")
+        || (profileSummary && profileSummary.riskLevel === "high")
+        || (result && (result.risk_level === "high" || (result.risk_assessment && (result.risk_assessment.risk_tier === "high" || result.risk_assessment.risk_level === "high")))),
+      );
       let profilePosition = null;
-      if (result && !profileSummary) {
+      if (result && !profileSummary && !highRisk) {
         const posPl = await api.getAssessmentProfilePosition(result.id).catch(() => null);
         if (!ok()) return;
         profilePosition = buildProfilePositionSummary(posPl);
@@ -355,8 +361,6 @@ Page({
       const scaleDimensions = buildScaleDimensions(result, profileSummary);
       const scaleVisualization = decorateViz(buildDimensionVisualization(scaleDimensions, worksheet));
       const sourceNotice = buildSourceNotice(worksheet, profileSummary);
-      const riskSummary = buildRiskSummary(result);
-      const highRisk = Boolean((riskSummary && riskSummary.riskLevel === "high") || (profileSummary && profileSummary.riskLevel === "high"));
       if (highRisk) safetyState.applyRiskAssessment((result && result.risk_assessment) || { risk_tier: "high" });
       else if (result && result.risk_assessment) safetyState.applyRiskAssessment(result.risk_assessment);
       const recommendationBlocked = Boolean(highRisk || isRecommendationBlocked(result, profileSummary));
@@ -391,8 +395,10 @@ Page({
         totalScoreText: result && result.total_score != null ? `${result.total_score}` : "本工作表不自动计分",
         recommendedCardsText: profileSummary ? profileSummary.recommendedCardsText : (trainingRecommendation ? "已为你准备练习建议" : "暂无固定推荐"),
         profileSummary, scaleDimensions, scaleVisualization, expandedDimMap: {}, historyCompare, resultSummaryText,
-        sourceNotice, trainingRecommendation, recommendationBlocked, riskSummary, highRisk, nextSteps: [], profilePosition,
-        exploratoryAnalysis: buildEmotionInsightsView(expPl), guideStrip, specialtyBridge,
+        sourceNotice, trainingRecommendation, recommendationBlocked, riskSummary, highRisk, nextSteps: [],
+        profilePosition: highRisk ? null : profilePosition,
+        exploratoryAnalysis: highRisk ? null : buildEmotionInsightsView(expPl),
+        guideStrip: highRisk ? null : guideStrip, specialtyBridge,
       }, () => { this.drawProfilePositionCharts(); this.drawScaleDimensionChart(); this.drawHistoryTrendChart(); });
     } catch (e) {
       if (ok()) this.setData({ loading: false, errorMessage: e.message || "结果暂时没能读取，请检查网络后再试一次。" });
@@ -546,6 +552,7 @@ Page({
     if (this.data.highRisk || !bridge || !bridge.url) return;
     nav(bridge.url);
   },
+  openEmergencyGuide() { nav("/pages/emergency-guide/index", { fallbackRedirect: true, fallbackToast: "请直接联系身边可信赖的人或拨打官方热线" }); },
   openEmergencyResources() { nav("/pages/emergency-resources/index", { fallbackRedirect: true, fallbackToast: "请直接联系身边可信赖的人或拨打官方热线" }); },
   backToAssessment() {
     const go = () => wx.redirectTo && wx.redirectTo({ url: "/pages/assessment/index", fail: () => wx.showToast && wx.showToast({ title: "页面暂时未能返回，请稍后再试", icon: "none" }) });

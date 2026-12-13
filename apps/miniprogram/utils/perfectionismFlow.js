@@ -628,8 +628,27 @@ function mergeCloudAndLocalState(cloudState = {}, localState = {}, overrideKeys 
   if (local.read_knowledge_card_ids !== undefined || cloud.read_knowledge_card_ids !== undefined) {
     merged.read_knowledge_card_ids = sanitizeCardIdList([...(local.read_knowledge_card_ids || []), ...(cloud.read_knowledge_card_ids || [])]);
   }
-  if (local.weekly_plan_anchors !== undefined || cloud.weekly_plan_anchors !== undefined) merged.weekly_plan_anchors = local.weekly_plan_anchors !== undefined ? local.weekly_plan_anchors : cloud.weekly_plan_anchors;
+  if (local.weekly_plan_anchors !== undefined || cloud.weekly_plan_anchors !== undefined) {
+    const lw = local.weekly_plan_anchors, cw = cloud.weekly_plan_anchors;
+    if (lw && typeof lw === "object" && cw && typeof cw === "object") {
+      const lt = Date.parse(lw.updatedAt || lw.updated_at || "");
+      const ct = Date.parse(cw.updatedAt || cw.updated_at || "");
+      merged.weekly_plan_anchors = Number.isFinite(ct) && (!Number.isFinite(lt) || ct > lt) ? cw : lw;
+    } else {
+      merged.weekly_plan_anchors = lw !== undefined ? lw : cw;
+    }
+  }
   return merged;
+}
+
+const pushQueues = new Map();
+function enqueueUserPush(task) {
+  const key = scopedStorageKey(STORAGE_KEYS.cloudState);
+  const prev = pushQueues.get(key) || Promise.resolve();
+  const next = prev.catch(() => {}).then(task);
+  pushQueues.set(key, next);
+  next.finally(() => { if (pushQueues.get(key) === next) pushQueues.delete(key); });
+  return next;
 }
 
 function loadCloudSyncMeta() {
@@ -660,21 +679,28 @@ async function pullPerfectionismCloudState(api) {
   saveCloudSyncMeta(rv, rs, false);
   return { state: rs, version: rv, synced: true };
 }
-async function pushPerfectionismCloudState(api, nextState, options = {}) {
+async function pushPerfectionismCloudStateInner(api, nextState, options = {}) {
   const session = safeCaptureAuthSession(), meta = loadCloudSyncMeta(), ov = Array.isArray(options && options.overrideKeys) ? options.overrideKeys : [];
   const changed = () => ({ state: nextState, version: meta.version, synced: false, sessionChanged: true });
   saveCloudSyncMeta(meta.version, nextState, true);
   if (!api || typeof api.savePerfectionismState !== "function") return { state: nextState, version: meta.version, synced: false };
+  const attachRisk = (out, resp) => {
+    if (resp && resp.risk_level) out.risk_level = resp.risk_level;
+    if (resp && resp.safe_response) out.safe_response = resp.safe_response;
+    if (resp && resp.risk_assessment) out.risk_assessment = resp.risk_assessment;
+    return out;
+  };
   try {
     const saved = await api.savePerfectionismState(nextState, meta.version);
     if (!safeIsCurrentAuthSession(session)) return changed();
     const nv = Math.max(0, Number(saved && saved.version) || (meta.version + 1)), ss = (saved && saved.state) || nextState;
     saveCloudSyncMeta(nv, ss, false);
-    return { state: ss, version: nv, synced: true };
+    return attachRisk({ state: ss, version: nv, synced: true }, saved);
   } catch (error) {
     if (!safeIsCurrentAuthSession(session)) return changed();
     if (!(error && (error.code === "version_conflict" || error.status === 409 || error.statusCode === 409))) return { state: nextState, version: meta.version, synced: false, error };
-    let latest = error && error.details && error.details.state ? error.details : null;
+    let latest = (error && error.details && error.details.state ? error.details : null)
+      || (error && error.payload && error.payload.error && error.payload.error.details && error.payload.error.details.state ? error.payload.error.details : null);
     if (!latest && typeof api.getPerfectionismState === "function") {
       latest = await api.getPerfectionismState().catch(() => null);
       if (!safeIsCurrentAuthSession(session)) return changed();
@@ -686,7 +712,7 @@ async function pushPerfectionismCloudState(api, nextState, options = {}) {
       if (!safeIsCurrentAuthSession(session)) return changed();
       const fv = Math.max(0, Number(retried && retried.version) || (lv + 1)), fs = (retried && retried.state) || merged;
       saveCloudSyncMeta(fv, fs, false);
-      return { state: fs, version: fv, synced: true, merged: true };
+      return attachRisk({ state: fs, version: fv, synced: true, merged: true }, retried);
     } catch (retryError) {
       if (!safeIsCurrentAuthSession(session)) return changed();
       saveCloudSyncMeta(lv, merged, true);
@@ -694,14 +720,24 @@ async function pushPerfectionismCloudState(api, nextState, options = {}) {
     }
   }
 }
-async function patchPerfectionismCloudFields(api, partialFields = {}, overrideKeys = []) {
-  const b = (loadCloudSyncMeta().state && typeof loadCloudSyncMeta().state === "object") ? loadCloudSyncMeta().state : {};
-  return pushPerfectionismCloudState(api, {
-    value_weights: b.value_weights || {}, judge_scales: b.judge_scales || {},
-    imperfection_list: Array.isArray(b.imperfection_list) ? b.imperfection_list : [],
-    repair_records: Array.isArray(b.repair_records) ? b.repair_records : [],
-    self_check_grid: b.self_check_grid || {}, ...b, ...partialFields,
-  }, { overrideKeys });
+function pushPerfectionismCloudState(api, nextState, options = {}) {
+  if (!api || typeof api.savePerfectionismState !== "function") {
+    const meta = loadCloudSyncMeta();
+    saveCloudSyncMeta(meta.version, nextState, true);
+    return Promise.resolve({ state: nextState, version: meta.version, synced: false });
+  }
+  return enqueueUserPush(() => pushPerfectionismCloudStateInner(api, nextState, options));
+}
+function patchPerfectionismCloudFields(api, partialFields = {}, overrideKeys = []) {
+  return enqueueUserPush(() => {
+    const b = (loadCloudSyncMeta().state && typeof loadCloudSyncMeta().state === "object") ? loadCloudSyncMeta().state : {};
+    return pushPerfectionismCloudStateInner(api, {
+      value_weights: b.value_weights || {}, judge_scales: b.judge_scales || {},
+      imperfection_list: Array.isArray(b.imperfection_list) ? b.imperfection_list : [],
+      repair_records: Array.isArray(b.repair_records) ? b.repair_records : [],
+      self_check_grid: b.self_check_grid || {}, ...b, ...partialFields,
+    }, { overrideKeys });
+  });
 }
 
 const INTERNAL_CODE_RE = /(?:CL|K)-\d+/i;

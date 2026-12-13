@@ -58,8 +58,9 @@ def make_app(tmp_path, monkeypatch):
 
 def test_public_2c_registers_only_core_and_internal_paths_are_404(make_app):
     app = make_app(COMMERCE_ENABLED=True)
-    assert set(app.blueprints) == CORE_BLUEPRINT_NAMES | {"supervision"}
-    assert len(app.blueprints) == 33
+    participant_safe = {"supervision", "supportive_review", "feedback_ledger", "therapeutic_assessment"}
+    assert set(app.blueprints) == CORE_BLUEPRINT_NAMES | participant_safe
+    assert len(app.blueprints) == 36
     supervision_rules = {
         (rule.rule, method)
         for rule in app.url_map.iter_rules()
@@ -71,31 +72,62 @@ def test_public_2c_registers_only_core_and_internal_paths_are_404(make_app):
         ("/api/supervision/mine", "GET"),
         ("/api/supervision/<request_id>/withdraw", "POST"),
     }
+    feedback_ledger_rules = {
+        (rule.rule, method)
+        for rule in app.url_map.iter_rules()
+        if str(rule.rule).startswith("/api/feedback-ledger")
+        for method in rule.methods - {"HEAD", "OPTIONS"}
+    }
+    assert feedback_ledger_rules == {("/api/feedback-ledger", "POST")}
+    ta_rules = {
+        rule.rule
+        for rule in app.url_map.iter_rules()
+        if str(rule.rule).startswith("/api/therapeutic-assessment")
+    }
+    for forbidden_fragment in (
+        "/work-queue", "/duty-shifts", "/publication-candidates", "/researcher-workbench",
+        "/lifecycle/metrics", "/production-gate", "/research-export", "/research-protocol",
+        "/pilot-evidence", "/ai-assist", "/quality/reviews",
+    ):
+        assert not any(forbidden_fragment in r for r in ta_rules), forbidden_fragment
     assert not any(
         "routes." + name in sys.modules
         for name in importlib.import_module("app").INTERNAL_ADMIN_BLUEPRINT_MODULES
-        if name != "supervision"
+        if name not in participant_safe
     )
     client = app.test_client()
     assert client.get("/healthz").status_code == 200
     ready = client.get("/readyz")
     assert ready.status_code == 200, ready.get_json()
     for path in INTERNAL_PATHS:
-        if path == "/api/supervision":
-            assert client.get(path).status_code == 405
-            assert client.post(path, json={}).status_code == 401
+        if path in {"/api/supervision", "/api/feedback-ledger"}:
+            assert client.get(path).status_code == 405, path
+            assert client.post(path, json={}).status_code == 401, path
+            continue
+        if path == "/api/supportive-review/guide":
+            assert client.get(path).status_code == 401, path
+            continue
+        if path == "/api/therapeutic-assessment/cases":
+            assert client.get(path).status_code == 401, path
+            assert client.post(path, json={}).status_code == 401, path
             continue
         assert client.get(path).status_code == 404, path
         assert client.post(path, json={}).status_code == 404, path
-    for staff_sup_path in (
+    for staff_internal_path in (
         "/api/supervision/demo",
         "/api/supervision/demo/reviewer",
         "/api/supervision/demo/acknowledge",
         "/api/supervision/demo/reply",
         "/api/supervision/demo/resolve",
+        "/api/feedback-ledger/summary",
+        "/api/feedback-ledger/demo",
+        "/api/feedback-ledger/demo/review",
+        "/api/therapeutic-assessment/work-queue",
+        "/api/therapeutic-assessment/production-gate",
+        "/api/therapeutic-assessment/duty-shifts",
     ):
-        assert client.get(staff_sup_path).status_code == 404, staff_sup_path
-        assert client.post(staff_sup_path, json={}).status_code == 404, staff_sup_path
+        assert client.get(staff_internal_path).status_code == 404, staff_internal_path
+        assert client.post(staff_internal_path, json={}).status_code == 404, staff_internal_path
     assert client.get("/api/commerce/admin/orders").status_code in {401, 403}
     assert client.get("/api/privacy/admin/requests").status_code in {401, 403}
 

@@ -3,6 +3,8 @@ const { beginServiceEntry, finishServiceConsent } = require("../../../../utils/s
 const { isLoggedIn, requireLogin } = require("../../../../utils/authGuard");
 const { createResilientForm } = require("../../../../utils/resilientForm");
 const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
+const safetyState = require("../../../../utils/safetyState");
+const { evaluateOfflineRisk } = require("../../../../utils/generatedRiskRules");
 
 const api = createSafeHomeApi();
 const CHECKIN_HANDOFF_KEY = "safehome:taskDetailCheckinHandoff";
@@ -448,6 +450,20 @@ Page({
       return;
     }
 
+    const combinedText = [this.data.reflection, this.data.skipReason].map((s) => String(s || "").trim()).filter(Boolean).join("\n");
+    let offlineRisk = null;
+    try {
+      const engineState = safetyState && typeof safetyState.getEngineState === "function" ? safetyState.getEngineState() : {};
+      offlineRisk = evaluateOfflineRisk({ text: combinedText }, { state: engineState });
+    } catch (e) {
+      offlineRisk = null;
+    }
+    if (offlineRisk && (offlineRisk.risk_tier === "high" || offlineRisk.risk_level === "high")) {
+      if (safetyState && typeof safetyState.applyRiskAssessment === "function") safetyState.applyRiskAssessment(offlineRisk);
+      this.openEmergencyGuide(offlineRisk.risk_subtype);
+      return;
+    }
+
     if (this.draftController) this.setData(this.draftController.flush(this.data));
     this.setData({ submitting: true, slowSubmitting: false, successMessage: "", errorMessage: "" });
     if (this.slowTimer) clearTimeout(this.slowTimer);
@@ -457,7 +473,7 @@ Page({
     }, 8000);
 
     try {
-      await api.createCheckin({
+      const res = await api.createCheckin({
         card_id: this.data.cardId,
         diary_id: this.data.diaryId || undefined,
         completed: true,
@@ -469,6 +485,19 @@ Page({
         source_recommendation_id: this.data.sourceRecommendationId || undefined,
         client_submission_id: this.draftController ? this.draftController.getSubmissionId() : undefined,
       });
+
+      const ra = res && res.risk_assessment && typeof res.risk_assessment === "object" ? res.risk_assessment : null;
+      const isHighRisk = Boolean(res && (res.risk_level === "high" || (ra && (ra.risk_tier === "high" || ra.risk_level === "high"))));
+      if (isHighRisk) {
+        if (this.draftController) this.draftController.clear();
+        if (safetyState && typeof safetyState.applyRiskAssessment === "function") {
+          safetyState.applyRiskAssessment(ra || { risk_tier: "high", risk_level: "high", safe_response: res.safe_response });
+        }
+        if (!this._consentDisposed) {
+          this.openEmergencyGuide(ra && ra.risk_subtype);
+        }
+        return;
+      }
 
       if (this.draftController) this.draftController.clear();
       if (this._consentDisposed) return;
@@ -492,6 +521,23 @@ Page({
         this.setData({ submitting: false, slowSubmitting: false });
       }
     }
+  },
+
+  openEmergencyGuide(subtype) {
+    const sub = subtype && subtype !== "none" ? `?subtype=${encodeURIComponent(subtype)}` : "";
+    const url = `/pages/emergency-guide/index${sub}`;
+    const fallback = () => {
+      if (typeof wx.redirectTo === "function") {
+        wx.redirectTo({
+          url,
+          fail: () => {
+            if (typeof wx.showToast === "function") wx.showToast({ title: "请直接联系身边可信赖的人或拨打官方热线", icon: "none" });
+          },
+        });
+      }
+    };
+    if (typeof wx.navigateTo === "function") wx.navigateTo({ url, fail: fallback });
+    else fallback();
   },
 
   openEmergencyResources() {

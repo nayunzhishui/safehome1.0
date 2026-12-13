@@ -1,4 +1,5 @@
 const { getCloudConfig } = require("./cloudConfig");
+const { clearAuthSession } = require("./api");
 
 function createRequestId() {
   return `minor-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -27,11 +28,6 @@ function normalizeError({ payload = {}, statusCode = 0, path = "", method = "GET
     requestId: String(payload.request_id || requestId || ""),
     retryable: statusCode === 0 || statusCode === 429 || statusCode >= 500,
   };
-}
-
-function clearAuthSession() {
-  wx.removeStorageSync("auth_token");
-  wx.removeStorageSync("auth_user");
 }
 
 function request(path, method = "GET", data = {}) {
@@ -82,6 +78,7 @@ function request(path, method = "GET", data = {}) {
         url: `${cloudConfig.localHttpBaseUrl}${path}`,
         method,
         data,
+        timeout: 15000,
         header,
         success: handle,
         fail,
@@ -104,6 +101,7 @@ function request(path, method = "GET", data = {}) {
       path,
       method,
       data,
+      timeout: 15000,
       header: { ...header, "X-WX-SERVICE": cloudConfig.containerService },
       success: handle,
       fail,

@@ -12,6 +12,7 @@ const { getUiThemeClass } = require("../../utils/uiTheme");
 const { groupTrainingLibrary } = require("../../utils/training-library");
 const { CHILD_STAGE_OPTIONS, getPerfectionismTopicReleaseState, loadChildStage, saveChildStage, resolveTriageWorkshopUrl } = require("../../utils/perfectionismFlow");
 const { FLAGSHIP_SPECIALTY, PROGRAM_LIST_URL } = require("../../utils/specialtyRegistry");
+const safetyState = require("../../utils/safetyState");
 const triageBundle = require("../../utils/generatedTriageClusters");
 
 const api = createSafeHomeApi();
@@ -129,7 +130,7 @@ function planDays(days, completed) {
 
 Page({
   data: {
-    uiThemeClass: getUiThemeClass(), statusBarHeight: 44, scrolled: false,
+    uiThemeClass: getUiThemeClass(), statusBarHeight: 44, scrolled: false, isHighRisk: false,
     latestRecommendation: null, recommendationReasonOpen: false, threeDayPlan: null,
     stageOptions: CHILD_STAGE_OPTIONS, activeStage: "all",
     clusterTabs: buildClusterTabs("all"), selectedClusterId: "all", selectedClusterWorkshop: null,
@@ -170,10 +171,31 @@ Page({
     if (!this._disposed) this.setData({ filteredCards: [], visibleCards: [], filteredTotalCount: 0, libraryStages: [], latestRecommendation: null, threeDayPlan: null });
   },
   onUnload() { this._disposed = true; this._cardsLoadId = (this._cardsLoadId || 0) + 1; this._availableCards = []; },
+  checkHighRisk() {
+    const eng = safetyState && typeof safetyState.getEngineState === "function" ? safetyState.getEngineState() : null;
+    const sup = safetyState && typeof safetyState.getSuppression === "function" ? safetyState.getSuppression() : null;
+    return Boolean((eng && eng.current_tier === "high") || (sup && sup.scope === "global_72h_cooldown"));
+  },
+  enterHighRiskState() {
+    this._availableCards = [];
+    if (!this._disposed) {
+      this.setData({
+        isHighRisk: true, cardsLoading: false, cardsError: "",
+        latestRecommendation: null, threeDayPlan: null,
+        filteredCards: [], visibleCards: [], filteredTotalCount: 0, libraryStages: [],
+      });
+    }
+  },
+  openEmergencyGuide() {
+    const url = "/pages/emergency-guide/index";
+    if (typeof wx.navigateTo === "function") wx.navigateTo({ url, fail: () => { if (typeof wx.redirectTo === "function") wx.redirectTo({ url }); } });
+    else if (typeof wx.redirectTo === "function") wx.redirectTo({ url });
+  },
   async onShow() {
     this._disposed = false;
-    const stage = loadChildStage();
-    this.setData({ uiThemeClass: getUiThemeClass(), activeStage: stage, clusterTabs: buildClusterTabs(stage), selectedClusterWorkshop: resolveClusterWorkshop(this.data.selectedClusterId, stage) });
+    const stage = loadChildStage(), highRisk = this.checkHighRisk();
+    this.setData({ uiThemeClass: getUiThemeClass(), isHighRisk: highRisk, activeStage: stage, clusterTabs: buildClusterTabs(stage), selectedClusterWorkshop: resolveClusterWorkshop(this.data.selectedClusterId, stage) });
+    if (highRisk) { this.enterHighRiskState(); return; }
     await this.loadAvailableCards();
   },
   selectStage(e) {
@@ -198,6 +220,11 @@ Page({
     try {
       const plan = await api.getTrainingPlan();
       if (this._disposed || loadId !== this._cardsLoadId || token !== readStorage("auth_token", "")) return;
+      if (plan && plan.high_risk_active) {
+        if (safetyState && typeof safetyState.applyRiskAssessment === "function") safetyState.applyRiskAssessment({ risk_tier: "high", risk_level: "high" });
+        this.enterHighRiskState();
+        return;
+      }
       const completed = new Set(plan.recently_completed_card_ids || []);
       if (!completed.size) return;
       this._completedCardIds = completed;

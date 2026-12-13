@@ -675,7 +675,7 @@ Page({
       });
     } catch (error) {
       if (!isCurrent()) return;
-      if (error.code !== "auth_required") console.warn("[program entries]", error);
+      if (error.code !== "auth_required") console.warn("[program entries]", (error && error.code) || "load_failed");
     }
   },
 
@@ -686,6 +686,12 @@ Page({
       scene,
       intensity,
     });
+    if (local && local.crisisIntercept) {
+      if (safetyState && typeof safetyState.applyRiskAssessment === "function") {
+        safetyState.applyRiskAssessment(local.risk_assessment || { risk_tier: "high", risk_level: "high" });
+      }
+      return local;
+    }
     if (!text || !api || typeof api.evaluateWritingFeedback !== "function") {
       return local;
     }
@@ -695,7 +701,7 @@ Page({
         text: clippedText,
         scene,
         source: "program_detail",
-        mood_score: intensity > 0 ? intensity : undefined,
+        mood_score: intensity != null && intensity !== "" ? Number(intensity) : undefined,
         context: {
           program_id: programId,
           session_no: sessionNo,

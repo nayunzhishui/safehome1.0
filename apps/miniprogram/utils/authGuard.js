@@ -37,6 +37,15 @@ function requireLogin(options = {}) {
 }
 
 function logout() {
+  try {
+    const { clearAuthSession } = require("../services/api");
+    if (typeof clearAuthSession === "function") {
+      clearAuthSession();
+      return;
+    }
+  } catch (error) {
+    // Fallback when services/api is unavailable in isolated tests.
+  }
   wx.removeStorageSync("auth_token");
   wx.removeStorageSync("auth_user");
   try {

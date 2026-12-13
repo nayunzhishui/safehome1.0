@@ -10,7 +10,7 @@ const {
   loadEffectivePhrases, replaceEffectivePhrases,
   loadSavedKnowledgeCardIds, toggleSavedKnowledgeCardId, replaceSavedKnowledgeCardIds,
   loadReadKnowledgeCardIds, markKnowledgeCardRead, replaceReadKnowledgeCardIds,
-  pullPerfectionismCloudState, patchPerfectionismCloudFields,
+  loadCloudSyncMeta, pullPerfectionismCloudState, patchPerfectionismCloudFields,
 } = require("../../utils/perfectionismFlow");
 const { createGentleSpeaker, getPageGuide } = require("../../utils/companionGuides");
 const triageBundle = require("../../utils/generatedTriageClusters");
@@ -225,7 +225,14 @@ Page({
   },
 
   onShow() {
-    this.clearCloudSyncTimer();
+    const switched = Boolean(this._session && !isCurrentAuthSession(this._session));
+    if (switched) {
+      this._cloudHydrated = false;
+      this._pendingCloudPatch = null;
+      this._pendingOverrideKeys = [];
+      this.clearCloudSyncTimer();
+    }
+    this._session = captureAuthSession();
     const savedIds = loadSavedKnowledgeCardIds(), readIds = loadReadKnowledgeCardIds();
     const savedMap = idMap(savedIds), readMap = idMap(readIds);
     const visibleCards = this.computeScopedCards(this.data.cards, savedMap);
@@ -241,12 +248,23 @@ Page({
     this.syncCollectionsFromCloud();
   },
 
-  onHide() { this.clearCloudSyncTimer(); this.stopSwapMedia(); },
+  flushCollectionCloudSyncNow() {
+    const hadTimer = Boolean(this.cloudSyncTimer);
+    this.clearCloudSyncTimer();
+    const patch = this._pendingCloudPatch;
+    const overrides = this._pendingOverrideKeys || [];
+    this._pendingCloudPatch = null;
+    this._pendingOverrideKeys = [];
+    if ((!hadTimer && !patch) || !patch || !isLoggedIn() || typeof api.savePerfectionismState !== "function") return;
+    patchPerfectionismCloudFields(api, patch, overrides).catch(() => null);
+  },
+
+  onHide() { this.flushCollectionCloudSyncNow(); this.stopSwapMedia(); },
   onUnload() {
     this._disposed = true;
     this._libraryLoadId = (this._libraryLoadId || 0) + 1;
     this._nextStepsLoadId = (this._nextStepsLoadId || 0) + 1;
-    this.clearCloudSyncTimer();
+    this.flushCollectionCloudSyncNow();
     this.stopSwapMedia();
   },
   clearCloudSyncTimer() { if (this.cloudSyncTimer) { clearTimeout(this.cloudSyncTimer); this.cloudSyncTimer = null; } },
@@ -264,6 +282,7 @@ Page({
     try {
       const res = await pullPerfectionismCloudState(api);
       if (this._disposed || !isCurrentAuthSession(s) || !res || !res.state) return;
+      this._cloudHydrated = true;
       const remote = res.state;
       let changed = false;
       if (Array.isArray(remote.custom_swaps)) {
@@ -444,16 +463,19 @@ Page({
     const sc = this.data.customPhraseScene || this.data.activePhraseScene;
     if (!this.data.phraseScenes.includes(sc)) return;
     const next = saveCustomSwapCard({ scene: sc, raw_phrase: rawPhrase, better_phrase: betterPhrase });
+    const cached = (loadCloudSyncMeta().state && Array.isArray(loadCloudSyncMeta().state.custom_swaps)) ? loadCloudSyncMeta().state.custom_swaps : [];
+    const mergedMap = new Map();
+    [...next, ...cached].forEach((it) => { if (it && it.id && !mergedMap.has(it.id)) mergedMap.set(it.id, it); });
     this.setData({ customRawPhrase: "", customBetterPhrase: "", customWorkshopOpen: false });
     this.applyPhraseScene(sc);
-    this.scheduleCollectionCloudSync({ custom_swaps: next }, ["custom_swaps"]);
+    this.scheduleCollectionCloudSync({ custom_swaps: Array.from(mergedMap.values()).slice(0, 20) });
   },
   deleteCurrentCustomSwap() {
     const sw = this.data.currentSwap;
     if (!sw || !sw.isCustom) return;
     const next = removeCustomSwapCard(sw.id);
     this.refreshSwapCards();
-    this.scheduleCollectionCloudSync({ custom_swaps: next }, ["custom_swaps"]);
+    this.scheduleCollectionCloudSync({ custom_swaps: next }, this._cloudHydrated ? ["custom_swaps"] : []);
   },
   selectPhraseGroup(e) {
     const g = e.currentTarget.dataset.group || "全部";
@@ -564,8 +586,10 @@ Page({
     if (!sw || !sw.better_phrase) return;
     vibe();
     const next = saveTonightPhrase(sw.better_phrase);
+    const cached = (loadCloudSyncMeta().state && Array.isArray(loadCloudSyncMeta().state.tonight_phrases)) ? loadCloudSyncMeta().state.tonight_phrases : [];
+    const merged = [...new Set([...next, ...cached])].slice(0, 30);
     this.setData({ tonightPhrases: next, currentSwapSaved: true });
-    this.scheduleCollectionCloudSync({ tonight_phrases: next }, ["tonight_phrases"]);
+    this.scheduleCollectionCloudSync({ tonight_phrases: merged });
     toast("已收藏为今晚想试的一句");
   },
   nextSwap() {
@@ -602,7 +626,9 @@ Page({
     const res = toggleSavedKnowledgeCardId(c.id), savedMap = idMap(res.ids);
     const visibleCards = this.data.savedCardsOnly ? filterKnowledgeCards(this.data.cards, this.data.activeClusterId, this.data.cardSearchQuery, true, savedMap) : this.data.visibleCards;
     this.setData({ savedCardIds: res.ids, savedCardMap: savedMap, visibleCards, ...readerNavState(visibleCards, c, savedMap) });
-    this.scheduleCollectionCloudSync({ saved_knowledge_card_ids: res.ids }, ["saved_knowledge_card_ids"]);
+    const cached = (loadCloudSyncMeta().state && Array.isArray(loadCloudSyncMeta().state.saved_knowledge_card_ids)) ? loadCloudSyncMeta().state.saved_knowledge_card_ids : [];
+    const payloadIds = res.saved ? [...new Set([...res.ids, ...cached])].slice(0, 200) : res.ids;
+    this.scheduleCollectionCloudSync({ saved_knowledge_card_ids: payloadIds }, (!res.saved && this._cloudHydrated) ? ["saved_knowledge_card_ids"] : []);
     toast(res.saved ? "已收藏这篇知识卡" : "已取消收藏");
   },
   openPrevCard() {

@@ -4,6 +4,8 @@
 // 付费面板等商业元件只问 isCommerceSuppressed()，不各自解析风险结果，避免页面之间出现竞态漏出。
 "use strict";
 
+const { scopedStorageKey } = require("./perfectionismFlow");
+
 const STORAGE_KEY = "safehome_safety_state";
 const HOUR_MS = 3600 * 1000;
 const SCOPE_HOURS = { global_72h_cooldown: 72, rolling_24h_escalation: 24 };
@@ -11,6 +13,7 @@ const SCOPE_HOURS = { global_72h_cooldown: 72, rolling_24h_escalation: 24 };
 let sessionSuppressed = false;
 let sessionReason = "";
 let memoryState = null;
+let memoryStateKey = "";
 const listeners = [];
 
 function nowMs(now) {
@@ -33,25 +36,45 @@ function laterIso(a, b) {
   return tb > ta ? b : a;
 }
 
+function storageKey() {
+  return scopedStorageKey(STORAGE_KEY);
+}
+
 function readStore() {
-  if (memoryState) return memoryState;
+  const key = storageKey();
+  if (memoryState && memoryStateKey === key) return memoryState;
+  if (memoryStateKey && memoryStateKey !== key) {
+    sessionSuppressed = false;
+    sessionReason = "";
+  }
   let stored = null;
   try {
-    if (typeof wx !== "undefined" && typeof wx.getStorageSync === "function") stored = wx.getStorageSync(STORAGE_KEY);
+    if (typeof wx !== "undefined" && typeof wx.getStorageSync === "function") stored = wx.getStorageSync(key);
   } catch (error) {
     stored = null;
   }
+  memoryStateKey = key;
   memoryState = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
   return memoryState;
 }
 
 function writeStore(next) {
+  const key = storageKey();
+  memoryStateKey = key;
   memoryState = next;
   try {
-    if (typeof wx !== "undefined" && typeof wx.setStorageSync === "function") wx.setStorageSync(STORAGE_KEY, next);
+    if (typeof wx !== "undefined" && typeof wx.setStorageSync === "function") wx.setStorageSync(key, next);
   } catch (error) {
     // 存储失败时仍保留内存态，当次使用期间熔断照常生效。
   }
+}
+
+function resetInMemory() {
+  memoryState = null;
+  memoryStateKey = "";
+  sessionSuppressed = false;
+  sessionReason = "";
+  notify();
 }
 
 function getSuppression(now) {
@@ -178,6 +201,7 @@ module.exports = {
   applyRiskAssessment,
   suppressCurrentSession,
   clearSessionSuppression,
+  resetInMemory,
   resumeNormalPractice,
   getEngineState,
   getActiveSubtype,

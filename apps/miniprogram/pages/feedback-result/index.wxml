@@ -1,6 +1,13 @@
 <view class="feedback-page {{uiThemeClass}} {{isHighRisk ? 'p3-crisis-pure' : ''}}" role="main" aria-label="支持性反馈">
 <page-state wx:if="{{loading}}" kind="loading" title="正在整理这次回信" />
-<page-state wx:elif="{{errorMessage}}" kind="error" title="反馈暂时没有生成" description="{{errorMessage}}" action-label="{{missingDiaryId ? '去记录一次事件' : '重新生成'}}" bind:action="handleFeedbackStateAction" />
+<view wx:elif="{{errorMessage}}" class="feedback-error">
+<page-state kind="error" title="反馈暂时没有生成" description="{{errorMessage}}" action-label="{{missingDiaryId ? '去记录一次事件' : '重新生成'}}" bind:action="handleFeedbackStateAction" />
+<view class="p3-notice p3-notice--risk" role="region" aria-label="离线安全求助入口">
+<text class="p3-notice__title">若此刻正感到撑不住或存在安全风险</text>
+<text class="p3-notice__body">无需等待反馈生成，可直接拨打 12356 心理援助、120 急救、110 报警或 12338 妇联维权热线。</text>
+<button class="p3-btn p3-btn--primary" bindtap="openEmergencyGuide">查看紧急安全指引</button>
+</view>
+</view>
 <block wx:else>
 <view class="feedback-head">
 <image wx:if="{{!isHighRisk && !isMinimalTheme}}" class="feedback-head__teacup" src="/assets/art/journal-teacup-steam.svg" mode="aspectFit" aria-hidden="true" />

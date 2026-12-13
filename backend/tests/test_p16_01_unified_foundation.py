@@ -625,11 +625,11 @@ def test_triage_clusters_3layer_stage_adaptive_16_expanded_scenes_and_platform_n
             assert bad not in raw_str, f"Forbidden token {bad!r} in {source_name}"
 
     # 3. Platform-neutral supportive review guide ("在自己的账号里", zero "在小程序里")
-    # Also preserves public_2c isolation (supportive-review HTTP route stays 404 in public_2c)
-    assert client.get("/api/supportive-review/guide", headers=headers).status_code == 404
-    with app.app_context():
-        supportive_service = importlib.import_module("services.supportive_review_service")
-        guide_json = json.dumps(supportive_service.guide_payload(), ensure_ascii=False)
+    # Opened to participants on public_2c (P0-08b / Decision 1b); unauth remains 401
+    assert client.get("/api/supportive-review/guide").status_code == 401
+    guide_resp = client.get("/api/supportive-review/guide", headers=headers)
+    assert guide_resp.status_code == 200
+    guide_json = json.dumps(guide_resp.get_json()["data"], ensure_ascii=False)
     assert "在小程序里" not in guide_json
     assert "在自己的账号里" in guide_json
     assert "在小程序里" not in (BACKEND_ROOT / "services" / "supportive_review_service.py").read_text(encoding="utf-8")
