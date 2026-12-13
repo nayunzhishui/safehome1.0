@@ -1,15 +1,47 @@
-// Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
-import { useState } from "react";
+// Author: Antigravity | Date: 2026-12-14 | Tool created by Antigravity
+import { useEffect, useRef, useState } from "react";
 
 import type {
   AffectModelCandidateRegistry,
   OfflineAnnotationGovernance,
   OfflineModelMonitoringStatus,
-  OfflineModelReleaseGateStatus,
+  OfflineModelReviewQueueItem,
   OfflineModelShadowRun,
   OfflineModelVersion,
 } from "../../../../../shared/types/api";
-import { benchmarkStatusZh, copyToClipboard, GATE_ZH } from "./benchmarkLabels";
+import {
+  getRuntimeActionReasonMaxLen,
+  MIN_BENCHMARK_REASON_LEN,
+  type BenchmarkExternalEvidenceInput,
+  type BenchmarkMonitorDrillResult,
+  type BenchmarkReleaseGateStatus,
+  type BenchmarkRuntimeAction,
+  type ReleaseGateState,
+} from "../../services/domains/benchmarkWorkbenchApi";
+import {
+  benchmarkStatusZh,
+  CANDIDATE_DETAIL_ZH,
+  copyToClipboard,
+  GATE_ZH,
+} from "./benchmarkLabels";
+import { WbPaginationBar } from "./WorkbenchPrimitives";
+
+const METRIC_NAME_ZH: Record<string, string> = {
+  mean_input_length_delta: "平均输入长度偏移",
+  label_distribution_jsd: "标签分布散度",
+  colloquial_style_rate_delta: "口语风格比例变化",
+  missing_rate: "特征缺失率",
+  abstention_rate: "模型弃答率",
+  maximum_subgroup_error_gap: "子群误差最大差值",
+  human_overturn_rate: "人工推翻率",
+  provider_exception_rate: "依赖异常率",
+};
+
+const RUNTIME_ACTION_LABELS: Record<Exclude<BenchmarkRuntimeAction, "threshold_rollback">, string> = {
+  readonly_degrade: "切换为只读降级",
+  full_disable: "停用离线模型运行",
+  model_rollback: "回滚恢复影子模式",
+};
 
 export interface BenchmarkShadowTabProps {
   isAdmin: boolean;
@@ -19,24 +51,44 @@ export interface BenchmarkShadowTabProps {
   candidates: AffectModelCandidateRegistry | null;
   modelVersions: OfflineModelVersion[];
   shadowRuns: OfflineModelShadowRun[];
+  shadowQueue: OfflineModelReviewQueueItem[];
+  shadowQueueTotal: number;
+  shadowQueuePage: number;
+  shadowQueuePageSize: number;
+  shadowQueueLoading: boolean;
   monitoring: OfflineModelMonitoringStatus | null;
-  releaseGate: OfflineModelReleaseGateStatus | null;
+  releaseGate: BenchmarkReleaseGateStatus | null;
+  lastDrillOutcome: BenchmarkMonitorDrillResult | null;
+  runtimeConflictMessage: string;
+  onChangeShadowQueuePage: (nextPage: number) => void;
   onRegisterModelVersion: (codeCommit: string) => Promise<boolean>;
   onRunModelShadow: (modelVersionId: string) => Promise<boolean>;
   onReplayModelShadow: (runId: string, modelVersionId: string) => Promise<boolean>;
-  onRunMonitorDrill: (scenario: "baseline" | "abstention_spike", modelVersionId: string) => Promise<boolean>;
-  onDegradeRuntime: () => Promise<boolean>;
+  onRunMonitorDrill: (
+    scenario: "baseline" | "abstention_spike",
+    modelVersionId: string,
+  ) => Promise<BenchmarkMonitorDrillResult | null>;
+  onApplyRuntimeAction: (
+    action: BenchmarkRuntimeAction,
+    payload: { reason: string; expected_version: number; model_version_id?: string },
+  ) => Promise<boolean>;
+  onRefreshMonitoring: () => Promise<void>;
   onBuildReleaseGate: () => Promise<boolean>;
-  onRecordExternalEvidence: (payload: {
-    gate_id: string;
-    evidence_type: string;
-    signer_name: string;
-    source_environment: string;
-    evidence_hash: string;
-    notes?: string;
-    simulated_agent: false;
-  }) => Promise<boolean>;
+  onRecordExternalEvidence: (payload: BenchmarkExternalEvidenceInput) => Promise<boolean>;
   onNotify: (message: string, tone?: "success" | "info" | "error") => void;
+}
+
+function formatDateTime(value?: string | null): string {
+  if (!value) return "时间未记录";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return parsed.toLocaleString("zh-CN", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 export function BenchmarkShadowTab({
@@ -47,13 +99,22 @@ export function BenchmarkShadowTab({
   candidates,
   modelVersions,
   shadowRuns,
+  shadowQueue,
+  shadowQueueTotal,
+  shadowQueuePage,
+  shadowQueuePageSize,
+  shadowQueueLoading,
   monitoring,
   releaseGate,
+  lastDrillOutcome,
+  runtimeConflictMessage,
+  onChangeShadowQueuePage,
   onRegisterModelVersion,
   onRunModelShadow,
   onReplayModelShadow,
   onRunMonitorDrill,
-  onDegradeRuntime,
+  onApplyRuntimeAction,
+  onRefreshMonitoring,
   onBuildReleaseGate,
   onRecordExternalEvidence,
   onNotify,
@@ -66,8 +127,49 @@ export function BenchmarkShadowTab({
   const [evidenceHash, setEvidenceHash] = useState("");
   const [evidenceNotes, setEvidenceNotes] = useState("");
 
+  // Drift drill confirmation modal state
+  const [pendingDrillVersionId, setPendingDrillVersionId] = useState<string | null>(null);
+  const drillDialogRef = useRef<HTMLDialogElement>(null);
+
+  // Admin runtime control state (CAS with expected_version + MySQL 191-char budget)
+  const [runtimeAction, setRuntimeAction] = useState<
+    Exclude<BenchmarkRuntimeAction, "threshold_rollback">
+  >("readonly_degrade");
+  const [runtimeReason, setRuntimeReason] = useState("研究者工作台人工运行控制演练");
+  const [rollbackModelId, setRollbackModelId] = useState("");
+
+  useEffect(() => {
+    const dialog = drillDialogRef.current;
+    if (!dialog) return;
+    if (pendingDrillVersionId) {
+      if (!dialog.open) dialog.showModal();
+    } else if (dialog.open) {
+      dialog.close();
+    }
+  }, [pendingDrillVersionId]);
+
+  const effectiveRollbackModelId =
+    modelVersions.find((item) => item.id === rollbackModelId)?.id || modelVersions[0]?.id || "";
+  const maxRuntimeReasonLen = getRuntimeActionReasonMaxLen(runtimeAction);
+  const trimmedRuntimeReason = runtimeReason.trim();
+  const runtimeReasonValid =
+    trimmedRuntimeReason.length >= MIN_BENCHMARK_REASON_LEN &&
+    trimmedRuntimeReason.length <= maxRuntimeReasonLen;
+
+  const runtimeMode = monitoring?.runtime_control.mode || "shadow";
+  const shadowAllowed = runtimeMode === "shadow";
+  const latestMonitorRun = lastDrillOutcome || monitoring?.recent_runs[0] || null;
+
+  // Structured release gate state: distinguish not_generated vs stale vs ready.
+  const gateState: ReleaseGateState =
+    releaseGate?.gate_state || (releaseGate?.latest ? "ready" : "not_generated");
+  const staleReasonText =
+    releaseGate?.stale_reason || "已有历史检查包，但当前证据或摘要已失效，请重新生成。";
+
   const externalGates =
-    releaseGate?.latest?.checks.filter((check) => check.source === "external_evidence") || [];
+    gateState === "ready" && releaseGate?.latest
+      ? releaseGate.latest.checks.filter((check) => check.source === "external_evidence")
+      : [];
   const selectedEvidenceGate =
     externalGates.find((check) => check.gate_id === evidenceGateId)?.gate_id ||
     externalGates[0]?.gate_id ||
@@ -93,6 +195,19 @@ export function BenchmarkShadowTab({
             <span className="wbPill wbPill--warn">
               {benchmarkStatusZh(governance?.active_data_class || "synthetic")}
             </span>
+            {monitoring ? (
+              <span
+                className={`wbPill ${
+                  runtimeMode === "off"
+                    ? "wbPill--danger"
+                    : runtimeMode === "readonly_degraded"
+                      ? "wbPill--warn"
+                      : "wbPill--teal"
+                }`}
+              >
+                运行态：{benchmarkStatusZh(runtimeMode)}（v{monitoring.runtime_control.version}）
+              </span>
+            ) : null}
           </div>
         </div>
 
@@ -120,6 +235,26 @@ export function BenchmarkShadowTab({
             >
               登记模型版本
             </button>
+          </div>
+        ) : null}
+
+        {!shadowAllowed && monitoring ? (
+          <div
+            className={runtimeMode === "off" ? "wbToast wbToast--error" : "wbInlineConfirm"}
+            role="alert"
+          >
+            <div className="wbDetailBlock">
+              <strong>
+                {runtimeMode === "off"
+                  ? "离线模型已触发红色停用，新的只读影子分析已暂停"
+                  : "离线模型处于只读降级状态，仅允许查阅历史运行记录"}
+              </strong>
+              <p className="wbMutedNote">
+                当前控制版本 v{monitoring.runtime_control.version}，触发原因：
+                <code className="wbMono">{monitoring.runtime_control.reason}</code>
+                。历史结果与用户端功能不受影响；如需恢复影子验证，请由管理员在下方运行控制中回滚至已登记模型版本。
+              </p>
+            </div>
           </div>
         ) : null}
 
@@ -151,11 +286,12 @@ export function BenchmarkShadowTab({
                 <div className="wbActionRow">
                   <button
                     className="wbTonalBtn wbAutoBtn"
-                    disabled={busy}
+                    disabled={busy || !shadowAllowed}
                     type="button"
+                    title={shadowAllowed ? undefined : "当前运行态已停用或只读降级，请先恢复影子模式"}
                     onClick={() => void onRunModelShadow(version.id)}
                   >
-                    运行影子分析
+                    {shadowAllowed ? "运行影子分析" : "运行态已锁定"}
                   </button>
                 </div>
               </article>
@@ -202,8 +338,9 @@ export function BenchmarkShadowTab({
                       <td>
                         <button
                           className="secondaryButton wbCompactBtn"
-                          disabled={busy}
+                          disabled={busy || !shadowAllowed}
                           type="button"
+                          title={shadowAllowed ? undefined : "当前运行态已停用或只读降级"}
                           onClick={() => void onReplayModelShadow(run.id, run.model_version_id)}
                         >
                           复现回放
@@ -220,7 +357,7 @@ export function BenchmarkShadowTab({
         {monitoring ? (
           <div className="wbDetailBlock">
             <div className="wbPaneSubHeader">
-              <h3 className="wbDetailBlockTitle">运行时监测与降级演练</h3>
+              <h3 className="wbDetailBlockTitle">运行时监测、漂移演练与人工控制</h3>
               {canReview && modelVersions[0] ? (
                 <div className="wbActionRow">
                   <button
@@ -232,41 +369,66 @@ export function BenchmarkShadowTab({
                     基线监测
                   </button>
                   <button
-                    className="secondaryButton wbCompactBtn"
+                    className="wbDangerOutlineBtn wbCompactBtn"
                     disabled={busy}
                     type="button"
-                    onClick={() => void onRunMonitorDrill("abstention_spike", modelVersions[0].id)}
+                    onClick={() => setPendingDrillVersionId(modelVersions[0].id)}
                   >
-                    漂移演练
+                    漂移演练（触发红色停用）
                   </button>
-                  {isAdmin ? (
-                    <button
-                      className="secondaryButton wbCompactBtn"
-                      disabled={busy}
-                      type="button"
-                      onClick={() => void onDegradeRuntime()}
-                    >
-                      只读降级
-                    </button>
-                  ) : null}
                 </div>
               ) : null}
             </div>
+
+            {lastDrillOutcome ? (
+              <div
+                className={
+                  lastDrillOutcome.gate_status === "red_stopped"
+                    ? "wbToast wbToast--error"
+                    : lastDrillOutcome.gate_status === "yellow_review"
+                      ? "wbInlineConfirm"
+                      : "wbToast wbToast--success"
+                }
+                role={lastDrillOutcome.gate_status === "red_stopped" ? "alert" : "status"}
+              >
+                <div className="wbDetailBlock">
+                  <strong>
+                    本次演练结果：{benchmarkStatusZh(lastDrillOutcome.gate_status)}（实际运行态已切换为「
+                    {benchmarkStatusZh(lastDrillOutcome.runtime_control.mode)}」，版本 v
+                    {lastDrillOutcome.runtime_control.version}）
+                  </strong>
+                  {lastDrillOutcome.triggers.length > 0 ? (
+                    <p className="wbMutedNote wbTabular">
+                      触发告警指标：
+                      {lastDrillOutcome.triggers
+                        .map(
+                          (item) =>
+                            `${METRIC_NAME_ZH[item.metric] || item.metric} ${item.value}（${
+                              item.level === "red" ? "红色阈值" : "黄色阈值"
+                            } ${item.threshold}）`,
+                        )
+                        .join("；")}
+                    </p>
+                  ) : (
+                    <p className="wbMutedNote">各项合成监测指标均处于正常阈值内，未触发降级或停用。</p>
+                  )}
+                </div>
+              </div>
+            ) : null}
+
             <div className="wbBenchKpiStrip">
               <div className="wbBenchKpiCell">
                 <span>运行模式</span>
                 <strong>{benchmarkStatusZh(monitoring.runtime_control.mode)}</strong>
               </div>
               <div className="wbBenchKpiCell">
-                <span>策略版本</span>
-                <strong className="wbMono">{monitoring.runtime_control.version}</strong>
+                <span>控制版本（CAS）</span>
+                <strong className="wbMono">v{monitoring.runtime_control.version}</strong>
               </div>
               <div className="wbBenchKpiCell">
-                <span>最近监测</span>
+                <span>最近监测状态</span>
                 <strong>
-                  {monitoring.recent_runs[0]
-                    ? benchmarkStatusZh(monitoring.recent_runs[0].gate_status)
-                    : "尚未演练"}
+                  {latestMonitorRun ? benchmarkStatusZh(latestMonitorRun.gate_status) : "尚未演练"}
                 </strong>
               </div>
               <div className="wbBenchKpiCell">
@@ -274,8 +436,182 @@ export function BenchmarkShadowTab({
                 <strong>未接入</strong>
               </div>
             </div>
+
+            {runtimeConflictMessage ? (
+              <div className="wbToast wbToast--error" role="alert">
+                <div className="wbDetailBlock">
+                  <strong>运行控制版本冲突（409）</strong>
+                  <p className="wbMutedNote">{runtimeConflictMessage}</p>
+                  <div className="wbActionRow">
+                    <button
+                      type="button"
+                      className="secondaryButton wbCompactBtn"
+                      disabled={busy}
+                      onClick={() => void onRefreshMonitoring()}
+                    >
+                      刷新最新运行态
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            {isAdmin ? (
+              <div className="wbSoftBand" aria-label="管理员人工运行控制">
+                <div className="wbPaneSubHeader">
+                  <strong>管理员人工运行控制（携带预期版本 v{monitoring.runtime_control.version}）</strong>
+                  <span className="wbPill wbPill--neutral wbTabular">
+                    当前原因上限 {maxRuntimeReasonLen} 字
+                  </span>
+                </div>
+                <div className="wbEditorGrid2">
+                  <label className="wbFormField" htmlFor="runtime-control-action">
+                    控制动作
+                    <select
+                      id="runtime-control-action"
+                      value={runtimeAction}
+                      onChange={(event) => {
+                        const nextAction = event.target.value as Exclude<
+                          BenchmarkRuntimeAction,
+                          "threshold_rollback"
+                        >;
+                        setRuntimeAction(nextAction);
+                        const nextMax = getRuntimeActionReasonMaxLen(nextAction);
+                        setRuntimeReason((prev) => prev.slice(0, nextMax));
+                      }}
+                    >
+                      <option value="readonly_degrade">只读降级（暂停新影子运行，保留查询）</option>
+                      <option value="full_disable">全部停用（切换为 off 停用状态）</option>
+                      <option value="model_rollback">回滚恢复影子模式（从停用或降级恢复）</option>
+                    </select>
+                  </label>
+                  {runtimeAction === "model_rollback" ? (
+                    <label className="wbFormField" htmlFor="runtime-rollback-model">
+                      回滚目标已登记模型版本
+                      <select
+                        id="runtime-rollback-model"
+                        value={effectiveRollbackModelId}
+                        onChange={(event) => setRollbackModelId(event.target.value)}
+                      >
+                        {modelVersions.length ? (
+                          modelVersions.map((ver) => (
+                            <option key={ver.id} value={ver.id}>
+                              {ver.model_version}（{ver.code_commit.slice(0, 8)}）
+                            </option>
+                          ))
+                        ) : (
+                          <option value="">请先登记模型版本</option>
+                        )}
+                      </select>
+                    </label>
+                  ) : null}
+                </div>
+                <label className="wbFormField" htmlFor="runtime-control-reason">
+                  <span className="wbFieldHeader">
+                    <span>
+                      操作原因（必填，{MIN_BENCHMARK_REASON_LEN} 至 {maxRuntimeReasonLen} 字，含动作前缀不超过 191 字符）
+                    </span>
+                    <span className="wbCharCount wbTabular">
+                      {trimmedRuntimeReason.length} / {maxRuntimeReasonLen}
+                    </span>
+                  </span>
+                  <input
+                    id="runtime-control-reason"
+                    value={runtimeReason}
+                    maxLength={maxRuntimeReasonLen}
+                    onChange={(event) => setRuntimeReason(event.target.value)}
+                    placeholder="填写本次降级、停用或回滚恢复的原因说明"
+                  />
+                </label>
+                <div className="wbActionRow">
+                  <button
+                    type="button"
+                    className={runtimeAction === "full_disable" ? "wbDangerBtn wbAutoBtn" : "secondaryButton wbAutoBtn"}
+                    disabled={
+                      busy ||
+                      !runtimeReasonValid ||
+                      (runtimeAction === "model_rollback" && !effectiveRollbackModelId)
+                    }
+                    onClick={async () => {
+                      await onApplyRuntimeAction(runtimeAction, {
+                        reason: trimmedRuntimeReason,
+                        expected_version: monitoring.runtime_control.version,
+                        model_version_id:
+                          runtimeAction === "model_rollback"
+                            ? effectiveRollbackModelId
+                            : undefined,
+                      });
+                    }}
+                  >
+                    {RUNTIME_ACTION_LABELS[runtimeAction]}
+                  </button>
+                </div>
+              </div>
+            ) : null}
           </div>
         ) : null}
+      </section>
+
+      <section
+        id="shadow-review-queue-section"
+        className="wbPane wbBenchPane"
+        aria-label="弃答待复核样例队列"
+      >
+        <div className="wbPaneHeader">
+          <div>
+            <h2>弃答待复核样例队列</h2>
+            <p className="rdScopeFootnote">
+              展示影子分析触发弃权策略的合成样例明细；服务端真实累计共 {shadowQueueTotal} 条，不含真实原文或参与者标识。
+            </p>
+          </div>
+          <span className="wbPill wbPill--warn wbTabular">服务端累计 {shadowQueueTotal} 条</span>
+        </div>
+
+        {shadowQueueLoading && !shadowQueue.length ? (
+          <div className="wbEmptyPane wbEmptyPane--compact">
+            <p>正在读取弃答复核队列...</p>
+          </div>
+        ) : shadowQueue.length ? (
+          <div className="wbTableScroll" role="region" aria-label="弃答复核队列明细" tabIndex={0}>
+            <table className="wbMiniTable">
+              <thead>
+                <tr>
+                  <th scope="col">合成样例代号</th>
+                  <th scope="col">弃答触发原因</th>
+                  <th scope="col">关联影子运行</th>
+                  <th scope="col">状态</th>
+                  <th scope="col">入队时间</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shadowQueue.map((item) => (
+                  <tr key={item.id}>
+                    <td className="wbMono">{item.case_id}</td>
+                    <td>{CANDIDATE_DETAIL_ZH[item.reason] || item.reason}</td>
+                    <td className="wbMono">{item.shadow_run_id}</td>
+                    <td>
+                      <span className="wbPill wbPill--warn">{benchmarkStatusZh(item.status)}</span>
+                    </td>
+                    <td className="wbTabular">{formatDateTime(item.created_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="wbEmptyPane wbEmptyPane--compact">
+            <p>当前没有待人工复核的合成弃答样例。</p>
+          </div>
+        )}
+
+        <WbPaginationBar
+          page={shadowQueuePage}
+          pageSize={shadowQueuePageSize}
+          total={shadowQueueTotal}
+          busy={shadowQueueLoading || busy}
+          onPageChange={onChangeShadowQueuePage}
+          summaryLabel="弃答复核队列"
+        />
       </section>
 
       <section className="wbPane wbBenchPane" aria-label="模型上线准备检查">
@@ -283,28 +619,55 @@ export function BenchmarkShadowTab({
           <div>
             <h2>
               上线准备检查（
-              {releaseGate?.latest ? benchmarkStatusZh(releaseGate.latest.status) : "尚未生成检查结果"}）
+              {gateState === "ready" && releaseGate?.latest
+                ? benchmarkStatusZh(releaseGate.latest.status)
+                : gateState === "stale"
+                  ? "历史检查包已失效，请重新生成"
+                  : "尚未生成发布门禁检查包"}
+              ）
             </h2>
             <p className="rdScopeFootnote">
               待解决阻断项：
               <span className="wbTabular">
-                {releaseGate?.latest ? `${releaseGate.latest.blockers.length} 项` : "尚未生成证据包"}
+                {gateState === "ready" && releaseGate?.latest
+                  ? `${releaseGate.latest.blockers.length} 项`
+                  : gateState === "stale"
+                    ? "历史检查包已失效，需重新生成后核对"
+                    : "尚未生成检查包"}
               </span>
             </p>
           </div>
-          {canReview ? (
-            <button
-              className="secondaryButton wbAutoBtn"
-              disabled={busy}
-              type="button"
-              onClick={() => void onBuildReleaseGate()}
-            >
-              生成检查证据包
-            </button>
-          ) : null}
+          <div className="wbActionRow">
+            {gateState === "stale" ? (
+              <span className="wbPill wbPill--danger">历史包已失效</span>
+            ) : gateState === "not_generated" ? (
+              <span className="wbPill wbPill--neutral">尚未生成</span>
+            ) : (
+              <span className="wbPill wbPill--teal">核验有效</span>
+            )}
+            {canReview ? (
+              <button
+                className={gateState === "stale" ? "primaryButton wbAutoBtn" : "secondaryButton wbAutoBtn"}
+                disabled={busy}
+                type="button"
+                onClick={() => void onBuildReleaseGate()}
+              >
+                {gateState === "stale" ? "重新生成检查证据包" : "生成检查证据包"}
+              </button>
+            ) : null}
+          </div>
         </div>
 
-        {releaseGate?.latest ? (
+        {gateState === "stale" ? (
+          <div className="wbToast wbToast--error" role="alert">
+            <div className="wbDetailBlock">
+              <strong>已有历史检查包，但当前证据或摘要已失效</strong>
+              <p className="wbMutedNote">{staleReasonText}</p>
+            </div>
+          </div>
+        ) : null}
+
+        {gateState === "ready" && releaseGate?.latest ? (
           <div className="wbTableScroll" role="region" aria-label="上线门禁逐项检查" tabIndex={0}>
             <table className="wbMiniTable">
               <thead>
@@ -335,9 +698,17 @@ export function BenchmarkShadowTab({
               </tbody>
             </table>
           </div>
+        ) : gateState === "stale" ? (
+          <div className="wbEmptyPane wbEmptyPane--compact">
+            <p>
+              已有历史检查包，但当前外部证据或校验摘要已发生变化。为避免误读过期门禁结论，请由督导或管理员点击右上角「重新生成检查证据包」。
+            </p>
+          </div>
         ) : (
           <div className="wbEmptyPane wbEmptyPane--compact">
-            <p>请督导或管理员点击右上角「生成检查证据包」，再逐项核对门禁状态。</p>
+            <p>
+              尚未生成发布门禁检查包。请督导或管理员点击右上角「生成检查证据包」，再逐项核对门禁状态。
+            </p>
           </div>
         )}
 
@@ -389,6 +760,7 @@ export function BenchmarkShadowTab({
                     <input
                       id="external-evidence-type"
                       value={evidenceType}
+                      maxLength={120}
                       onChange={(event) => setEvidenceType(event.target.value)}
                       placeholder="例如：签署的权利批准报告"
                       required
@@ -399,8 +771,9 @@ export function BenchmarkShadowTab({
                     <input
                       id="external-signer"
                       value={signerName}
-                      onChange={(event) => setSignerName(event.target.value)}
                       minLength={2}
+                      maxLength={80}
+                      onChange={(event) => setSignerName(event.target.value)}
                       required
                     />
                   </label>
@@ -409,6 +782,7 @@ export function BenchmarkShadowTab({
                     <input
                       id="external-environment"
                       value={sourceEnvironment}
+                      maxLength={120}
                       onChange={(event) => setSourceEnvironment(event.target.value)}
                       placeholder="例如：独立测试云或线下签署材料"
                       required
@@ -429,10 +803,11 @@ export function BenchmarkShadowTab({
                   />
                 </label>
                 <label className="wbFormField" htmlFor="external-notes">
-                  备注（选填）
+                  备注（选填，最多 500 字）
                   <textarea
                     id="external-notes"
                     value={evidenceNotes}
+                    maxLength={500}
                     onChange={(event) => setEvidenceNotes(event.target.value)}
                   />
                 </label>
@@ -455,12 +830,57 @@ export function BenchmarkShadowTab({
               </form>
             ) : (
               <p className="wbMuted" style={{ marginTop: "8px" }}>
-                请先生成检查结果，获取可登记的外部人工门禁项。
+                {gateState === "stale"
+                  ? "历史检查包已失效，请先点击上方「重新生成检查证据包」核验最新门禁项后再登记外部证据。"
+                  : "尚未生成检查包，请先点击上方「生成检查证据包」获取可登记的外部人工门禁项。"}
               </p>
             )}
           </details>
         ) : null}
       </section>
+
+      <dialog
+        ref={drillDialogRef}
+        className="wbNativeConfirm"
+        aria-labelledby="drill-confirm-title"
+        onCancel={(event) => {
+          if (busy) event.preventDefault();
+          else setPendingDrillVersionId(null);
+        }}
+      >
+        {pendingDrillVersionId ? (
+          <>
+            <h2 id="drill-confirm-title">确认执行合成漂移演练（将触发红色停用）？</h2>
+            <p>
+              本次演练将模拟「弃答率突增（57%）」，超过红色熔断阈值后会自动把离线模型运行态切换为
+              <strong>「已停用（off）」</strong>
+              。停用后将阻止新的只读影子分析，须由管理员通过「回滚恢复影子模式」显式恢复。历史记录查询与用户端功能不受影响。
+            </p>
+            <div className="wbModalActions">
+              <button
+                type="button"
+                className="secondaryButton"
+                disabled={busy}
+                onClick={() => setPendingDrillVersionId(null)}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                className="wbDangerBtn"
+                disabled={busy}
+                onClick={async () => {
+                  const targetVersionId = pendingDrillVersionId;
+                  setPendingDrillVersionId(null);
+                  await onRunMonitorDrill("abstention_spike", targetVersionId);
+                }}
+              >
+                确认执行并触发红色停用
+              </button>
+            </div>
+          </>
+        ) : null}
+      </dialog>
     </div>
   );
 }

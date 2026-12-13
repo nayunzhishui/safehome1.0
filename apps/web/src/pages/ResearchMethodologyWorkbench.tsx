@@ -1,18 +1,30 @@
-// Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
-import { useCallback, useEffect, useMemo, useState } from "react";
+// Author: Antigravity | Date: 2026-12-14 | Tool created by Antigravity
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type {
   ResearchMethodologyCheck,
   ResearchMethodologyConfig,
-  ResearchMethodologyEvidence,
   ResearchMethodologyRegistry,
   ResearchMethodologySimulation,
-  ResearchMethodologyVersion,
 } from "../../../../shared/types/api";
 import { copyToClipboard, downloadTextFile } from "../components/admin/benchmarkLabels";
+import {
+  WbKpiCard,
+  WbPaginationBar,
+  WbSegmentedTabs,
+  useWorkbenchShortcuts,
+  type WbSegmentedOption,
+} from "../components/admin/WorkbenchPrimitives";
 import { PageHeader } from "../components/WebUi";
+import { AppLink } from "../router";
 import { getStoredAuthUser } from "../services/authState";
-import { formatSafeHomeError, safeHomeApi } from "../services/safehomeApi";
+import {
+  DomainApiError,
+  methodologyWorkbenchApi,
+  type MethodologyEvidencePackageRecord,
+  type MethodologyEvidenceResponse,
+  type MethodologyVersionSummary,
+} from "../services/domains/methodologyWorkbenchApi";
 
 type MethodologyTabKey = "overview" | "measures" | "blockers";
 
@@ -20,6 +32,22 @@ interface ToastMessage {
   text: string;
   tone: "success" | "info" | "error";
 }
+
+interface StructuredErrorState {
+  status: number;
+  code: string;
+  message: string;
+}
+
+const VERSION_PAGE_SIZE = 10;
+const PACKAGE_PAGE_SIZE = 8;
+const ADMIN_REFRESH_EVENT = "safehome:admin-refresh";
+
+const EMPTY_EVIDENCE: MethodologyEvidenceResponse = {
+  checks: [],
+  simulations: [],
+  packages: [],
+};
 
 const FREEZE_STATUS_LABELS: Record<string, string> = {
   draft_before_freeze: "草案待签字",
@@ -208,13 +236,64 @@ const SIGNATURE_EVIDENCE_ZH: Record<string, string> = {
   version_hash_code_environment_recovery: "版本哈希、代码提交、运行环境与恢复预案",
 };
 
-function freezeLabel(value?: string) {
+function classifyApiError(error: unknown, fallback: string): StructuredErrorState {
+  if (error instanceof DomainApiError) {
+    if (error.status === 401) {
+      return {
+        status: 401,
+        code: error.code,
+        message: "当前登录会话已过期或尚未认证，请重新登录后继续操作。",
+      };
+    }
+    if (error.status === 403) {
+      return {
+        status: 403,
+        code: error.code,
+        message: error.message || "当前账号暂无研究方法工作台访问或操作权限。",
+      };
+    }
+    return {
+      status: error.status,
+      code: error.code,
+      message: error.message || fallback,
+    };
+  }
+  return {
+    status: 0,
+    code: "unknown_error",
+    message: error instanceof Error && error.message ? error.message : fallback,
+  };
+}
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof DomainApiError && error.code === "aborted";
+}
+
+function freezeLabel(value?: string): string {
   return FREEZE_STATUS_LABELS[value || ""] || "待核对";
 }
 
 function reviewStatusMeta(value?: unknown) {
   const key = String(value || "");
   return REVIEW_STATUS_META[key] || { label: "待核对", tone: "neutral" as const };
+}
+
+function sanitizeFileSegment(raw: string, fallback: string): string {
+  const cleaned = raw.trim().replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
+  return cleaned || fallback;
+}
+
+function formatDateTime(value?: string | null): string {
+  if (!value) return "时间未记录";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return parsed.toLocaleString("zh-CN", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 function formatResponseScale(item: Record<string, unknown>): { rangeText: string; reverseNote: string } {
@@ -228,8 +307,12 @@ function formatResponseScale(item: Record<string, unknown>): { rangeText: string
   const primary = scales[0];
   const minVal = typeof primary.min === "number" ? primary.min : 1;
   const maxVal = typeof primary.max === "number" ? primary.max : 5;
-  const optCount = typeof primary.option_count === "number" ? primary.option_count : Math.round(maxVal - minVal + 1);
-  const label = optCount === 2 ? `${minVal} 至 ${maxVal} 分（是非）` : `${minVal} 至 ${maxVal} 分（${optCount} 级）`;
+  const optCount =
+    typeof primary.option_count === "number"
+      ? primary.option_count
+      : Math.round(maxVal - minVal + 1);
+  const label =
+    optCount === 2 ? `${minVal} 至 ${maxVal} 分（是非）` : `${minVal} 至 ${maxVal} 分（${optCount} 级）`;
   return {
     rangeText: label,
     reverseNote: reverse.length ? `含 ${reverse.length} 反向题` : "全正向计分",
@@ -250,22 +333,51 @@ export function ResearchMethodologyWorkbench() {
   const [activeTab, setActiveTab] = useState<MethodologyTabKey>("overview");
   const [config, setConfig] = useState<ResearchMethodologyConfig | null>(null);
   const [registry, setRegistry] = useState<ResearchMethodologyRegistry | null>(null);
-  const [versions, setVersions] = useState<ResearchMethodologyVersion[]>([]);
-  const [evidence, setEvidence] = useState<ResearchMethodologyEvidence>({
-    checks: [],
-    simulations: [],
-    packages: [],
-  });
+
+  // Server-paginated version history + explicit selected version binding
+  const [versions, setVersions] = useState<MethodologyVersionSummary[]>([]);
+  const [versionsTotal, setVersionsTotal] = useState(0);
+  const [versionPage, setVersionPage] = useState(1);
+  const [selectedVersionId, setSelectedVersionId] = useState("");
+  const [selectedVersionRecord, setSelectedVersionRecord] =
+    useState<MethodologyVersionSummary | null>(null);
+
+  // Version-scoped evidence state (strictly bound to selectedVersionId)
+  const [evidence, setEvidence] = useState<MethodologyEvidenceResponse>(EMPTY_EVIDENCE);
+  const [packagePage, setPackagePage] = useState(1);
   const [latestCheck, setLatestCheck] = useState<ResearchMethodologyCheck | null>(null);
   const [latestSimulation, setLatestSimulation] = useState<ResearchMethodologySimulation | null>(
     null,
   );
+
+  // Measure catalog filters
   const [query, setQuery] = useState("");
   const [populationFilter, setPopulationFilter] = useState("all");
   const [freezeFilter, setFreezeFilter] = useState("all");
-  const [toast, setToast] = useState<ToastMessage | null>(null);
-  const [partialError, setPartialError] = useState("");
+
+  // Loading & structured error states
+  const [coreLoading, setCoreLoading] = useState(true);
+  const [versionsLoading, setVersionsLoading] = useState(true);
+  const [evidenceLoading, setEvidenceLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [coreError, setCoreError] = useState<StructuredErrorState | null>(null);
+  const [versionsError, setVersionsError] = useState<StructuredErrorState | null>(null);
+  const [evidenceError, setEvidenceError] = useState<StructuredErrorState | null>(null);
+
+  // Refs for stale-response guards, aborts, and keyboard shortcuts
+  const coreSeqRef = useRef(0);
+  const coreAbortRef = useRef<AbortController | null>(null);
+  const versionsSeqRef = useRef(0);
+  const versionsAbortRef = useRef<AbortController | null>(null);
+  const evidenceSeqRef = useRef(0);
+  const evidenceAbortRef = useRef<AbortController | null>(null);
+  const selectedVersionIdRef = useRef(selectedVersionId);
+  const selectedVersionRecordRef = useRef<MethodologyVersionSummary | null>(selectedVersionRecord);
+  const measureSearchRef = useRef<HTMLInputElement | null>(null);
+
+  selectedVersionIdRef.current = selectedVersionId;
+  selectedVersionRecordRef.current = selectedVersionRecord;
 
   const notify = useCallback((text: string, tone: ToastMessage["tone"] = "success") => {
     setToast({ text, tone });
@@ -277,105 +389,319 @@ export function ResearchMethodologyWorkbench() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const load = useCallback(async (showToast = false) => {
+  const loadCore = useCallback(async (): Promise<boolean> => {
+    const reqSeq = ++coreSeqRef.current;
+    coreAbortRef.current?.abort();
+    const controller = new AbortController();
+    coreAbortRef.current = controller;
+
+    setCoreLoading(true);
+    setCoreError(null);
     const results = await Promise.allSettled([
-      safeHomeApi.getResearchMethodologyConfig(),
-      safeHomeApi.getResearchMethodologyRegistry(),
-      safeHomeApi.listResearchMethodologyVersions(),
-      safeHomeApi.getResearchMethodologyEvidence(),
+      methodologyWorkbenchApi.getConfig({ signal: controller.signal }),
+      methodologyWorkbenchApi.getRegistry({ signal: controller.signal }),
     ]);
-    const failures: string[] = [];
-    if (results[0].status === "fulfilled") setConfig(results[0].value);
-    else failures.push("配置状态");
-    if (results[1].status === "fulfilled") setRegistry(results[1].value);
-    else failures.push("方法注册表");
-    if (results[2].status === "fulfilled") setVersions(results[2].value.items);
-    else failures.push("历史版本");
-    if (results[3].status === "fulfilled") setEvidence(results[3].value);
-    else failures.push("检查证据");
 
-    if (failures.length) {
-      setPartialError(`部分研究方法数据暂未加载（${failures.join(" / ")}），请稍后刷新重试。`);
-    } else {
-      setPartialError("");
-      if (showToast) notify("研究方法与测量登记已刷新。", "success");
+    if (reqSeq !== coreSeqRef.current) return false;
+    if (results.every((item) => item.status === "rejected" && isAbortError(item.reason))) {
+      return false;
     }
-  }, [notify]);
 
-  useEffect(() => {
-    void load(false);
-  }, [load]);
+    let firstError: StructuredErrorState | null = null;
+    if (results[0].status === "fulfilled") {
+      setConfig(results[0].value);
+    } else if (!isAbortError(results[0].reason)) {
+      setConfig(null);
+      firstError = classifyApiError(results[0].reason, "研究方法配置读取失败。");
+    }
 
-  async function runAction(label: string, action: () => Promise<void>) {
-    setBusy(true);
-    notify(`正在执行：${label}...`, "info");
+    if (results[1].status === "fulfilled") {
+      setRegistry(results[1].value);
+    } else if (!isAbortError(results[1].reason)) {
+      setRegistry(null);
+      const err = classifyApiError(results[1].reason, "研究方法注册表读取失败。");
+      if (!firstError || err.status === 401 || err.status === 403) {
+        firstError = err;
+      }
+    }
+
+    setCoreError(firstError);
+    setCoreLoading(false);
+    return firstError === null;
+  }, []);
+
+  const loadEvidenceForVersion = useCallback(async (versionId: string): Promise<boolean> => {
+    const reqSeq = ++evidenceSeqRef.current;
+    evidenceAbortRef.current?.abort();
+
+    if (!versionId) {
+      setEvidence(EMPTY_EVIDENCE);
+      setEvidenceError(null);
+      setEvidenceLoading(false);
+      return true;
+    }
+
+    const controller = new AbortController();
+    evidenceAbortRef.current = controller;
+    setEvidenceLoading(true);
+    setEvidenceError(null);
+
     try {
-      await action();
-      notify(`${label}已完成并已留存审计记录。`, "success");
-    } catch (error) {
-      notify(formatSafeHomeError(error, `${label}失败，请核对账号权限。`), "error");
+      const res = await methodologyWorkbenchApi.getEvidence(versionId, {
+        signal: controller.signal,
+      });
+      if (reqSeq !== evidenceSeqRef.current) return false;
+      setEvidence({
+        version_id: res.version_id || versionId,
+        checks: Array.isArray(res.checks) ? res.checks : [],
+        simulations: Array.isArray(res.simulations) ? res.simulations : [],
+        packages: Array.isArray(res.packages) ? res.packages : [],
+      });
+      setEvidenceError(null);
+      return true;
+    } catch (caught) {
+      if (isAbortError(caught)) return false;
+      if (reqSeq !== evidenceSeqRef.current) return false;
+      // P1: Never retain stale evidence or allow stale downloads on read/integrity failure!
+      setEvidence(EMPTY_EVIDENCE);
+      setLatestCheck(null);
+      setLatestSimulation(null);
+      setEvidenceError(classifyApiError(caught, "研究方法检查证据读取失败。"));
+      return false;
     } finally {
-      setBusy(false);
+      if (reqSeq === evidenceSeqRef.current) {
+        setEvidenceLoading(false);
+      }
     }
-  }
+  }, []);
 
-  async function handleCopyText(value: string, label: string) {
-    const ok = await copyToClipboard(value);
-    notify(ok ? `已复制${label}。` : "复制失败，请手动选中复制。", ok ? "success" : "error");
-  }
+  const loadVersions = useCallback(
+    async (
+      pageOverride?: number,
+      preferredVersionId?: string,
+    ): Promise<{ ok: boolean; versionId: string }> => {
+      const targetPage = pageOverride ?? versionPage;
+      const reqSeq = ++versionsSeqRef.current;
+      versionsAbortRef.current?.abort();
+      const controller = new AbortController();
+      versionsAbortRef.current = controller;
 
-  const latestVersion = versions[0] || null;
-  const blockers = registry?.unresolved_blockers || [];
-  const totalMeasures = registry?.measures.length || 0;
+      setVersionsLoading(true);
+      setVersionsError(null);
+      try {
+        const res = await methodologyWorkbenchApi.listVersions(
+          {
+            offset: (targetPage - 1) * VERSION_PAGE_SIZE,
+            limit: VERSION_PAGE_SIZE,
+            summary: true,
+          },
+          { signal: controller.signal },
+        );
+        if (reqSeq !== versionsSeqRef.current) return { ok: false, versionId: "" };
 
-  const measures = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
-    return (registry?.measures || []).filter((item) => {
-      const pop = String(item.target_population || "");
-      if (populationFilter !== "all" && pop !== populationFilter) return false;
-      if (freezeFilter !== "all" && item.freeze_status !== freezeFilter) return false;
-      if (!normalized) return true;
-      const hay = `${item.display_name} ${item.measure_id} ${String(item.construct || "")}`.toLowerCase();
-      return hay.includes(normalized);
-    });
-  }, [freezeFilter, populationFilter, query, registry]);
+        const nextItems = Array.isArray(res.items) ? res.items : [];
+        setVersions(nextItems);
+        setVersionsTotal(Number(res.total ?? nextItems.length));
 
-  const ninePoint = registry?.measures.find(
-    (item) => item.measure_id === "regulatory_focus_relationship_18",
+        const desiredId = preferredVersionId ?? selectedVersionIdRef.current;
+        const matched = nextItems.find((item) => item.id === desiredId) || null;
+        if (matched) {
+          setSelectedVersionId(matched.id);
+          setSelectedVersionRecord(matched);
+          return { ok: true, versionId: matched.id };
+        }
+        if (desiredId && !preferredVersionId && selectedVersionRecordRef.current?.id === desiredId) {
+          return { ok: true, versionId: desiredId };
+        }
+        const fallback = nextItems[0] || null;
+        setSelectedVersionId(fallback?.id || "");
+        setSelectedVersionRecord(fallback);
+        return { ok: true, versionId: fallback?.id || "" };
+      } catch (caught) {
+        if (isAbortError(caught)) return { ok: false, versionId: "" };
+        if (reqSeq !== versionsSeqRef.current) return { ok: false, versionId: "" };
+        setVersions([]);
+        setVersionsTotal(0);
+        setSelectedVersionId("");
+        setSelectedVersionRecord(null);
+        setEvidence(EMPTY_EVIDENCE);
+        setLatestCheck(null);
+        setLatestSimulation(null);
+        setVersionsError(classifyApiError(caught, "研究方法历史版本读取失败。"));
+        return { ok: false, versionId: "" };
+      } finally {
+        if (reqSeq === versionsSeqRef.current) {
+          setVersionsLoading(false);
+        }
+      }
+    },
+    [versionPage],
   );
 
-  // Resolve latest check details either from fresh run or saved evidence list.
+  // Initial load for config & registry
+  useEffect(() => {
+    void loadCore();
+    return () => {
+      coreAbortRef.current?.abort();
+      versionsAbortRef.current?.abort();
+      evidenceAbortRef.current?.abort();
+    };
+  }, [loadCore]);
+
+  // Load versions whenever versionPage changes
+  useEffect(() => {
+    void loadVersions(versionPage);
+  }, [loadVersions, versionPage]);
+
+  // Load strictly version-scoped evidence whenever selectedVersionId changes
+  useEffect(() => {
+    setPackagePage(1);
+    setEvidence(EMPTY_EVIDENCE);
+    setEvidenceError(null);
+    void loadEvidenceForVersion(selectedVersionId);
+  }, [loadEvidenceForVersion, selectedVersionId]);
+
+  const refreshAll = useCallback(
+    async (showFeedback = true) => {
+      setBusy(true);
+      try {
+        const [coreOk, versionsRes] = await Promise.all([
+          loadCore(),
+          loadVersions(versionPage, selectedVersionIdRef.current || undefined),
+        ]);
+        const evidenceOk = versionsRes.ok
+          ? await loadEvidenceForVersion(versionsRes.versionId)
+          : false;
+        if (showFeedback) {
+          if (coreOk && versionsRes.ok && evidenceOk) {
+            notify("研究方法与测量登记已刷新。", "success");
+          } else {
+            notify("刷新未完全成功，请查看页面上方错误提示。", "error");
+          }
+        }
+      } finally {
+        setBusy(false);
+      }
+    },
+    [loadCore, loadEvidenceForVersion, loadVersions, notify, versionPage],
+  );
+
+  useEffect(() => {
+    const onGlobalRefresh = () => {
+      void refreshAll(false);
+    };
+    window.addEventListener(ADMIN_REFRESH_EVENT, onGlobalRefresh);
+    return () => window.removeEventListener(ADMIN_REFRESH_EVENT, onGlobalRefresh);
+  }, [refreshAll]);
+
+  const handleSelectVersion = useCallback((version: MethodologyVersionSummary) => {
+    if (version.id === selectedVersionIdRef.current) return;
+    setSelectedVersionId(version.id);
+    setSelectedVersionRecord(version);
+    setLatestCheck(null);
+    setLatestSimulation(null);
+    setPackagePage(1);
+  }, []);
+
+  const stepVersion = useCallback(
+    (step: -1 | 1) => {
+      if (activeTab !== "overview" || !versions.length) return;
+      const idx = versions.findIndex((item) => item.id === selectedVersionIdRef.current);
+      const nextIdx = idx < 0 ? 0 : Math.max(0, Math.min(versions.length - 1, idx + step));
+      const target = versions[nextIdx];
+      if (target) handleSelectVersion(target);
+    },
+    [activeTab, handleSelectVersion, versions],
+  );
+
+  useWorkbenchShortcuts({
+    enabled: true,
+    onFocusSearch: () => {
+      if (activeTab === "measures") {
+        measureSearchRef.current?.focus();
+      }
+    },
+    onNext: () => stepVersion(1),
+    onPrev: () => stepVersion(-1),
+    onEscape: () => setToast(null),
+  });
+
+  const selectedVersion = useMemo(() => {
+    if (!selectedVersionId) return null;
+    return (
+      versions.find((item) => item.id === selectedVersionId) ||
+      (selectedVersionRecord?.id === selectedVersionId ? selectedVersionRecord : null)
+    );
+  }, [selectedVersionId, selectedVersionRecord, versions]);
+
+  // Strict client-side version_id association guard (defense in depth against cross-version mismatch)
+  const versionChecks = useMemo(
+    () =>
+      selectedVersionId
+        ? evidence.checks.filter((item) => item.version_id === selectedVersionId)
+        : [],
+    [evidence.checks, selectedVersionId],
+  );
+
+  const versionSimulations = useMemo(
+    () =>
+      selectedVersionId
+        ? evidence.simulations.filter((item) => item.version_id === selectedVersionId)
+        : [],
+    [evidence.simulations, selectedVersionId],
+  );
+
+  const versionPackages = useMemo(
+    () =>
+      selectedVersionId
+        ? evidence.packages.filter((item) => item.version_id === selectedVersionId)
+        : [],
+    [evidence.packages, selectedVersionId],
+  );
+
+  const pagedPackages = useMemo(() => {
+    const start = (packagePage - 1) * PACKAGE_PAGE_SIZE;
+    return versionPackages.slice(start, start + PACKAGE_PAGE_SIZE);
+  }, [packagePage, versionPackages]);
+
   const activeCheckDetail = useMemo(() => {
-    if (latestCheck) {
+    if (!selectedVersionId || evidenceError) return null;
+    if (latestCheck && latestCheck.version_id === selectedVersionId) {
       return {
         id: latestCheck.id,
+        versionId: latestCheck.version_id,
         passed: latestCheck.hard_check_passed,
         artifactHash: latestCheck.artifact_hash,
         hardChecks: latestCheck.hard_checks,
         createdAt: null as string | null,
       };
     }
-    const saved = evidence.checks[0];
+    const saved = versionChecks[0];
     if (!saved) return null;
     const results = asRecord(saved.results) || {};
     const hardChecks = asRecord(results.hard_checks) as Record<string, boolean> | null;
     return {
       id: String(saved.id || ""),
+      versionId: String(saved.version_id || ""),
       passed: Boolean(results.hard_check_passed),
       artifactHash: String(saved.artifact_hash || ""),
       hardChecks: hardChecks || {},
       createdAt: saved.created_at ? String(saved.created_at) : null,
     };
-  }, [evidence.checks, latestCheck]);
+  }, [evidenceError, latestCheck, selectedVersionId, versionChecks]);
 
-  // Resolve latest simulation details either from fresh run or saved evidence list.
   const activeSimDetail = useMemo(() => {
-    const source = latestSimulation || evidence.simulations[0];
+    if (!selectedVersionId || evidenceError) return null;
+    const source =
+      latestSimulation && latestSimulation.version_id === selectedVersionId
+        ? latestSimulation
+        : versionSimulations[0];
     if (!source) return null;
     const metrics = asRecord(source.metrics) || {};
     const params = asRecord(source.parameters) || {};
     return {
       id: String(source.id || ""),
+      versionId: String(source.version_id || ""),
       artifactHash: String(source.artifact_hash || ""),
       seed: params.seed,
       createdAt: "created_at" in source && source.created_at ? String(source.created_at) : null,
@@ -396,25 +722,199 @@ export function ResearchMethodologyWorkbench() {
       longitudinal: asRecord(metrics.longitudinal_identifiability),
       cluster: asRecord(metrics.cluster_stability),
     };
-  }, [evidence.simulations, latestSimulation]);
+  }, [evidenceError, latestSimulation, selectedVersionId, versionSimulations]);
 
-  const latestPackage = evidence.packages[0] || null;
+  const latestPackage = !evidenceError ? versionPackages[0] || null : null;
+
+  const workbenchEnabled =
+    Boolean(config?.workbench_enabled) && Number(config?.runtime_control?.disabled ?? 0) === 0;
+  const hasIntegrityBlock = evidenceError?.status === 409 || versionsError?.status === 409;
+  const authBlockingError = useMemo(() => {
+    const candidates = [coreError, versionsError, evidenceError];
+    return candidates.find((err) => err && (err.status === 401 || err.status === 403)) || null;
+  }, [coreError, evidenceError, versionsError]);
+
+  const canRunSelectedVersionCheck =
+    !busy && workbenchEnabled && Boolean(selectedVersion) && !versionsError;
+  const canRunSelectedVersionSim =
+    !busy && workbenchEnabled && Boolean(selectedVersion) && !versionsError;
+  const canCreatePackage =
+    canPackage &&
+    !busy &&
+    workbenchEnabled &&
+    Boolean(selectedVersion) &&
+    !versionsError &&
+    !evidenceError &&
+    Boolean(activeCheckDetail?.passed) &&
+    Boolean(activeSimDetail);
+
+  const packageBlockHint = useMemo(() => {
+    if (!workbenchEnabled) return "工作台已停用或关闭，暂不可生成待签字证据包。";
+    if (!selectedVersion) return "请先由管理员同步研究方法版本。";
+    if (evidenceError) return "当前版本证据读取或完整性校验异常，请先核对后重试。";
+    if (!activeCheckDetail) return "请先为当前选中版本运行结构完整性检查。";
+    if (!activeCheckDetail.passed) return "当前选中版本的结构检查存在未通过项，暂不可打包。";
+    if (!activeSimDetail) return "请先为当前选中版本运行合成可行性仿真。";
+    return "";
+  }, [activeCheckDetail, activeSimDetail, evidenceError, selectedVersion, workbenchEnabled]);
+
+  const canDownloadEvidence =
+    !evidenceLoading && !evidenceError && !versionsError && Boolean(selectedVersion);
+
+  async function handleSyncRegistry() {
+    if (!workbenchEnabled || busy) return;
+    setBusy(true);
+    notify("正在同步研究方法版本...", "info");
+    try {
+      const synced = await methodologyWorkbenchApi.syncRegistry();
+      const targetId = synced.id;
+      setVersionPage(1);
+      setSelectedVersionId(targetId);
+      setSelectedVersionRecord({
+        id: synced.id,
+        version_id: synced.id,
+        version: synced.version,
+        status: synced.status,
+        registry_hash: synced.registry_hash,
+        formal_freeze_allowed: synced.formal_freeze_allowed,
+        real_outcome_data_accessed: synced.real_outcome_data_accessed,
+        created_by: synced.created_by,
+        created_at: synced.created_at,
+      });
+      await Promise.all([loadCore(), loadVersions(1, targetId)]);
+      await loadEvidenceForVersion(targetId);
+      if (synced.reused) {
+        notify(`当前方法学版本（${synced.version}）已登记，未重复写入。`, "info");
+      } else {
+        notify(`已同步并登记研究方法新版本（${synced.version}），审计记录已留存。`, "success");
+      }
+    } catch (caught) {
+      const classified = classifyApiError(caught, "同步研究方法版本失败，请核对账号权限。");
+      if (classified.status === 401 || classified.status === 403) {
+        setCoreError(classified);
+      } else if (classified.status === 409) {
+        setVersionsError(classified);
+      }
+      notify(classified.message, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRunChecks() {
+    if (!selectedVersion || !workbenchEnabled || busy) return;
+    const targetVersionId = selectedVersion.id;
+    setBusy(true);
+    notify("正在运行结构完整性检查...", "info");
+    try {
+      const result = await methodologyWorkbenchApi.runChecks(targetVersionId);
+      setLatestCheck(result);
+      await loadEvidenceForVersion(targetVersionId);
+      notify(
+        result.hard_check_passed
+          ? `版本 ${selectedVersion.version} 结构检查已全部通过，并留存审计记录。`
+          : `版本 ${selectedVersion.version} 结构检查已完成，但存在未通过项，请逐项核查。`,
+        result.hard_check_passed ? "success" : "info",
+      );
+    } catch (caught) {
+      const classified = classifyApiError(caught, "结构完整性检查执行失败。");
+      if (classified.status === 401 || classified.status === 403) {
+        setCoreError(classified);
+      } else if (classified.status === 409) {
+        setEvidenceError(classified);
+      }
+      notify(classified.message, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRunSimulation() {
+    if (!selectedVersion || !workbenchEnabled || busy) return;
+    const targetVersionId = selectedVersion.id;
+    setBusy(true);
+    notify("正在运行合成可行性仿真...", "info");
+    try {
+      const result = await methodologyWorkbenchApi.runSimulation(targetVersionId);
+      setLatestSimulation(result);
+      await loadEvidenceForVersion(targetVersionId);
+      notify(`版本 ${selectedVersion.version} 合成可行性仿真已完成，并留存审计记录。`, "success");
+    } catch (caught) {
+      const classified = classifyApiError(caught, "合成可行性仿真执行失败。");
+      if (classified.status === 401 || classified.status === 403) {
+        setCoreError(classified);
+      } else if (classified.status === 409) {
+        setEvidenceError(classified);
+      }
+      notify(classified.message, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCreateEvidencePackage() {
+    if (!canCreatePackage || !selectedVersion) return;
+    const targetVersionId = selectedVersion.id;
+    setBusy(true);
+    notify("正在生成待签字证据包...", "info");
+    try {
+      await methodologyWorkbenchApi.createEvidencePackage(targetVersionId);
+      setPackagePage(1);
+      await loadEvidenceForVersion(targetVersionId);
+      notify(`版本 ${selectedVersion.version} 待签字证据包已生成并留存审计记录。`, "success");
+    } catch (caught) {
+      const classified = classifyApiError(caught, "生成待签字证据包失败。");
+      if (classified.status === 401 || classified.status === 403) {
+        setCoreError(classified);
+      } else if (classified.status === 409) {
+        setEvidenceError(classified);
+      }
+      notify(classified.message, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCopyText(value: string, label: string) {
+    const ok = await copyToClipboard(value);
+    notify(ok ? `已复制${label}。` : "复制失败，请手动选中复制。", ok ? "success" : "error");
+  }
+
+  const blockers = registry?.unresolved_blockers || [];
+  const totalMeasures = registry?.measures.length || 0;
+
+  const measures = useMemo(() => {
+    const normalized = query.trim().toLowerCase();
+    return (registry?.measures || []).filter((item) => {
+      const pop = String(item.target_population || "");
+      if (populationFilter !== "all" && pop !== populationFilter) return false;
+      if (freezeFilter !== "all" && item.freeze_status !== freezeFilter) return false;
+      if (!normalized) return true;
+      const hay = `${item.display_name} ${item.measure_id} ${String(item.construct || "")}`.toLowerCase();
+      return hay.includes(normalized);
+    });
+  }, [freezeFilter, populationFilter, query, registry]);
+
+  const ninePoint = registry?.measures.find(
+    (item) => item.measure_id === "regulatory_focus_relationship_18",
+  );
 
   function buildFreezeChecklistMarkdown() {
-    const versionText = latestVersion?.version || config?.registry_version || "尚未同步";
-    const hashText = latestVersion?.registry_hash || "尚未生成";
+    const versionText = selectedVersion?.version || config?.registry_version || "尚未同步";
+    const versionIdText = selectedVersion?.id || "尚未同步";
+    const hashText = selectedVersion?.registry_hash || "尚未生成";
     const lines: string[] = [
       "# 心安处研究方法冻结前待签字核对清单",
       "",
-      `- 注册表版本：${versionText}`,
+      `- 注册表版本：${versionText}（版本 ID：${versionIdText}）`,
       `- 注册表哈希：${hashText}`,
       `- 登记测量工具：${totalMeasures} 项`,
-      `- 结构检查留存：${evidence.checks.length} 次 | 合成仿真留存：${evidence.simulations.length} 次 | 证据包：${evidence.packages.length} 份`,
+      `- 本版本结构检查留存：${versionChecks.length} 次 | 合成仿真留存：${versionSimulations.length} 次 | 证据包：${versionPackages.length} 份`,
       `- 导出时间：${new Date().toLocaleString("zh-CN")}`,
       "",
       "> 边界声明：本清单仅供研究负责人、伦理治理、数据与工程责任人线下核对签字，系统不自动冻结，且冻结前不读取任何真实结局数据。",
       "",
-      "## 一、冻结前待确认事项（9 项）",
+      `## 一、冻结前待确认事项（${blockers.length} 项）`,
       "",
     ];
     blockers.forEach((code, idx) => {
@@ -437,9 +937,10 @@ export function ResearchMethodologyWorkbench() {
   }
 
   function handleExportChecklistMd() {
+    const fileToken = sanitizeFileSegment(selectedVersion?.id || "draft", "draft");
     downloadTextFile(
       buildFreezeChecklistMarkdown(),
-      "safehome_methodology_freeze_checklist.md",
+      `safehome_methodology_freeze_checklist_${fileToken}.md`,
       "text/markdown; charset=utf-8",
     );
     notify("已导出待签字方法学核对清单（Markdown）。", "success");
@@ -463,30 +964,67 @@ export function ResearchMethodologyWorkbench() {
     const escape = (cell: string) =>
       /[",\r\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
     const csv = `\uFEFF${rows.map((line) => line.map(escape).join(",")).join("\n")}`;
-    downloadTextFile(csv, "safehome_methodology_freeze_checklist.csv", "text/csv; charset=utf-8");
+    const fileToken = sanitizeFileSegment(selectedVersion?.id || "draft", "draft");
+    downloadTextFile(
+      csv,
+      `safehome_methodology_freeze_checklist_${fileToken}.csv`,
+      "text/csv; charset=utf-8",
+    );
     notify("已导出待签字方法学核对清单（CSV）。", "success");
   }
 
-  function handleDownloadEvidencePackageJson(pkgRecord?: Record<string, unknown> | null) {
+  function handleDownloadEvidencePackageJson(pkgRecord?: MethodologyEvidencePackageRecord | null) {
+    if (evidenceError || versionsError) {
+      notify("当前存在完整性或加载异常，已阻止下载过时或未核验材料。", "error");
+      return;
+    }
     const target = pkgRecord || latestPackage;
-    const payload = target
-      ? target
-      : {
-          status: "draft_snapshot_before_package",
-          registry_version: latestVersion?.version || config?.registry_version,
-          registry_hash: latestVersion?.registry_hash || null,
-          latest_check: activeCheckDetail,
-          latest_simulation: activeSimDetail,
-          unresolved_blockers: blockers,
-          exported_at: new Date().toISOString(),
-        };
+    if (target) {
+      // P1: Strictly name exported file using THIS package's own version_id (never page-top version).
+      const ownVersionId = sanitizeFileSegment(String(target.version_id || ""), "unknown-version");
+      const ownPkgId = sanitizeFileSegment(String(target.id || ""), "package");
+      const filename = `safehome_methodology_evidence_${ownVersionId}_${ownPkgId}.json`;
+      downloadTextFile(
+        JSON.stringify(target, null, 2),
+        filename,
+        "application/json; charset=utf-8",
+      );
+      notify(`已下载证据包（版本 ID：${target.version_id}，文件名：${filename}）。`, "success");
+      return;
+    }
+
+    if (!selectedVersion) {
+      notify("尚未选中有效的研究方法版本，暂不可导出草案快照。", "error");
+      return;
+    }
+    const ownVersionId = sanitizeFileSegment(selectedVersion.id, "draft");
+    const filename = `safehome_methodology_draft_${ownVersionId}.json`;
+    const draftPayload = {
+      status: "draft_snapshot_before_package",
+      version_id: selectedVersion.id,
+      registry_version: selectedVersion.version,
+      registry_hash: selectedVersion.registry_hash,
+      latest_check: activeCheckDetail,
+      latest_simulation: activeSimDetail,
+      unresolved_blockers: blockers,
+      exported_at: new Date().toISOString(),
+    };
     downloadTextFile(
-      JSON.stringify(payload, null, 2),
-      `safehome_methodology_evidence_${latestVersion?.version || "draft"}.json`,
+      JSON.stringify(draftPayload, null, 2),
+      filename,
       "application/json; charset=utf-8",
     );
-    notify("已下载待签字研究方法证据包 JSON。", "success");
+    notify(`已下载当前版本草案快照（${filename}）。`, "success");
   }
+
+  const tabOptions = useMemo<ReadonlyArray<WbSegmentedOption<MethodologyTabKey>>>(
+    () => [
+      { value: "overview", label: "版本与仿真检查" },
+      { value: "measures", label: "测量与量尺登记", count: totalMeasures },
+      { value: "blockers", label: "缺失值与待决项", count: blockers.length, tone: "warn" },
+    ],
+    [blockers.length, totalMeasures],
+  );
 
   const missingnessPlan = asRecord(registry?.missingness_plan) || {};
   const distinctStates = Array.isArray(missingnessPlan.distinct_states)
@@ -502,6 +1040,8 @@ export function ResearchMethodologyWorkbench() {
     ? (missingnessPlan.required_sensitivity as string[])
     : [];
 
+  const isLoading = coreLoading || versionsLoading || evidenceLoading;
+
   return (
     <section
       className="dashboardShell methodologyWorkbench researchNotebook"
@@ -515,22 +1055,48 @@ export function ResearchMethodologyWorkbench() {
           </p>
         </div>
         <div className="dashboardActions">
-          <a className="secondaryButton" href="/dashboard">
+          <AppLink className="secondaryButton" to="/dashboard">
             返回总览
-          </a>
+          </AppLink>
           <button
             type="button"
             className="secondaryButton"
-            disabled={busy}
-            onClick={() => void load(true)}
+            disabled={busy || isLoading}
+            onClick={() => void refreshAll(true)}
           >
-            刷新
+            {isLoading ? "刷新中..." : "刷新"}
           </button>
-          <span className="wbPill wbPill--warn">
-            {config?.status === "draft_before_freeze" ? "待人工签字冻结" : "核对中"}
+          <span className={`wbPill ${config && !workbenchEnabled ? "wbPill--danger" : "wbPill--warn"}`}>
+            {config && !workbenchEnabled
+              ? "工作台已停用"
+              : config?.status === "draft_before_freeze"
+                ? "待人工签字冻结"
+                : "核对中"}
           </span>
         </div>
       </PageHeader>
+
+      {authBlockingError ? (
+        <div className="wbToast wbToast--error" role="alert">
+          <div className="wbDetailBlock">
+            <strong>
+              {authBlockingError.status === 401 ? "登录状态已失效" : "权限边界提示"}
+            </strong>
+            <p className="wbMutedNote">{authBlockingError.message}</p>
+            <div className="wbPillGroup">
+              {authBlockingError.status === 401 ? (
+                <AppLink className="primaryButton" to="/login">
+                  前往重新登录
+                </AppLink>
+              ) : (
+                <AppLink className="secondaryButton" to="/dashboard">
+                  返回工作台总览
+                </AppLink>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {toast ? (
         <div
@@ -550,92 +1116,134 @@ export function ResearchMethodologyWorkbench() {
         </div>
       ) : null}
 
-      {partialError ? (
-        <div className="wbInlineConfirm" role="status">
-          <span>{partialError}</span>
-          <button
-            type="button"
-            className="wbGhostBtn wbCompactBtn"
-            onClick={() => setPartialError("")}
-          >
-            知道了
-          </button>
+      {config && !workbenchEnabled ? (
+        <div className="wbToast wbToast--error" role="alert">
+          <div className="wbDetailBlock">
+            <strong>研究方法工作台当前处于停用或关闭状态</strong>
+            <p className="wbMutedNote">
+              版本同步、结构完整性检查、合成可行性仿真与待签字材料打包按钮均已禁用，仅保留已核验内容的只读查阅。
+            </p>
+          </div>
         </div>
       ) : null}
 
-      <div className="metricGrid wbBenchMetrics" aria-label="方法准备概况">
-        <button
-          type="button"
-          className="metricCard wbKpiClickable"
+      {!authBlockingError && hasIntegrityBlock ? (
+        <div className="wbToast wbToast--error" role="alert">
+          <div className="wbDetailBlock">
+            <strong>研究方法证据完整性校验异常（409 阻断）</strong>
+            <p className="wbMutedNote">
+              {evidenceError?.status === 409 ? evidenceError.message : versionsError?.message}
+              {" "}系统已自动清空当前证据展示并禁用证据包与草案快照下载，避免误将受损或未通过完整性复算的材料用于签字归档。
+            </p>
+            <div className="wbActionRow">
+              <button
+                type="button"
+                className="secondaryButton wbCompactBtn"
+                disabled={busy}
+                onClick={() => void refreshAll(true)}
+              >
+                重新核验并刷新
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {!authBlockingError && !hasIntegrityBlock && (coreError || versionsError || evidenceError) ? (
+        <div className="wbToast wbToast--error" role="alert">
+          <div className="wbDetailBlock">
+            <strong>部分研究方法数据读取失败</strong>
+            <p className="wbMutedNote">
+              {[coreError?.message, versionsError?.message, evidenceError?.message]
+                .filter(Boolean)
+                .join("；")}
+            </p>
+            <div className="wbActionRow">
+              <button
+                type="button"
+                className="secondaryButton wbCompactBtn"
+                disabled={busy}
+                onClick={() => void refreshAll(true)}
+              >
+                重新读取
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      <div className="wbKpiStrip wbKpiStrip--4" aria-label="方法准备概况">
+        <WbKpiCard
+          label="登记测量工具"
+          value={totalMeasures}
+          meta="点击查看量尺口径表"
+          tone="default"
+          active={activeTab === "measures"}
           onClick={() => setActiveTab("measures")}
-        >
-          <span>登记测量工具</span>
-          <strong className="wbTabular">{totalMeasures}</strong>
-          <small className="wbMetricSub">点击查看量尺口径表</small>
-        </button>
-        <button
-          type="button"
-          className="metricCard wbKpiClickable"
+        />
+        <WbKpiCard
+          label="本版本结构检查"
+          value={evidenceError ? "异常" : versionChecks.length}
+          badge={
+            evidenceError?.status === 409
+              ? "409 阻断"
+              : activeCheckDetail
+                ? activeCheckDetail.passed
+                  ? "已通过"
+                  : "未通过"
+                : "待运行"
+          }
+          tone={
+            evidenceError?.status === 409
+              ? "danger"
+              : activeCheckDetail?.passed
+                ? "teal"
+                : "warn"
+          }
+          meta={
+            selectedVersion
+              ? `关联版本 ${selectedVersion.version}`
+              : "请先同步版本"
+          }
+          active={activeTab === "overview"}
           onClick={() => setActiveTab("overview")}
-        >
-          <span>结构检查记录</span>
-          <strong className="wbTabular">{evidence.checks.length}</strong>
-          <small className="wbMetricSub">不读取真实结局数据</small>
-        </button>
-        <button
-          type="button"
-          className="metricCard wbKpiClickable"
+        />
+        <WbKpiCard
+          label="本版本合成仿真"
+          value={evidenceError ? "异常" : versionSimulations.length}
+          badge={
+            evidenceError?.status === 409
+              ? "409 阻断"
+              : activeSimDetail
+                ? "纯合成"
+                : "待运行"
+          }
+          tone={evidenceError?.status === 409 ? "danger" : activeSimDetail ? "teal" : "default"}
+          meta={`待签字证据包 ${evidenceError ? 0 : versionPackages.length} 份`}
           onClick={() => setActiveTab("overview")}
-        >
-          <span>合成仿真记录</span>
-          <strong className="wbTabular">{evidence.simulations.length}</strong>
-          <small className="wbMetricSub">可行性与可识别性核验</small>
-        </button>
-        <button
-          type="button"
-          className="metricCard wbKpiClickable"
+        />
+        <WbKpiCard
+          label="待签字阻断项"
+          value={config?.unresolved_blocker_count ?? blockers.length}
+          tone="warn"
+          meta="点击查看人工签字补齐指引"
+          active={activeTab === "blockers"}
           onClick={() => setActiveTab("blockers")}
-        >
-          <span>待签字阻断项</span>
-          <strong className="wbTabular">{config?.unresolved_blocker_count ?? blockers.length}</strong>
-          <small className="wbMetricSub">点击查看 9 项补齐指引</small>
-        </button>
+        />
       </div>
 
       <div className="wbToolbar wbToolbar--split">
-        <div className="wbSegmented" role="tablist" aria-label="研究方法工作区页签">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "overview"}
-            className="wbSegmentedBtn"
-            onClick={() => setActiveTab("overview")}
-          >
-            版本与仿真检查
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "measures"}
-            className="wbSegmentedBtn"
-            onClick={() => setActiveTab("measures")}
-          >
-            测量与量尺登记
-            <span className="wbSegmentedCount wbTabular">{totalMeasures}</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "blockers"}
-            className="wbSegmentedBtn"
-            onClick={() => setActiveTab("blockers")}
-          >
-            缺失值与待决项
-            <span className="wbSegmentedCount wbTabular">{blockers.length}</span>
-          </button>
-        </div>
-        {latestVersion ? (
-          <span className="wbMuted wbMono">当前版本：{latestVersion.version}</span>
+        <WbSegmentedTabs
+          options={tabOptions}
+          value={activeTab}
+          onChange={setActiveTab}
+          ariaLabel="研究方法工作区页签"
+          layoutId="methodology-main-tabs"
+        />
+        {selectedVersion ? (
+          <span className="wbMuted wbMono">
+            当前选中版本：{selectedVersion.version}（ID：{selectedVersion.id}）
+          </span>
         ) : null}
       </div>
 
@@ -646,41 +1254,40 @@ export function ResearchMethodologyWorkbench() {
               <div>
                 <h2>版本同步与可行性检查</h2>
                 <p className="rdScopeFootnote">
-                  依次完成版本同步、结构完整性检查、合成数据仿真，并打包下载待签字证据材料。
+                  依次完成版本同步、结构完整性检查、合成数据仿真，并严格按所选版本打包下载待签字证据材料。
                 </p>
               </div>
               {isAdmin ? (
                 <button
                   className="secondaryButton wbAutoBtn"
                   type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    void runAction("同步研究方法版本", async () => {
-                      await safeHomeApi.syncResearchMethodologyRegistry();
-                      await load(false);
-                    })
-                  }
+                  disabled={busy || !workbenchEnabled}
+                  title={workbenchEnabled ? undefined : "工作台当前已停用"}
+                  onClick={() => void handleSyncRegistry()}
                 >
                   同步版本
                 </button>
               ) : null}
             </div>
 
-            {latestVersion ? (
+            {selectedVersion ? (
               <div className="wbCodeCopyRow">
                 <div>
-                  <strong>当前版本：{latestVersion.version}</strong>
+                  <strong>
+                    选中版本：{selectedVersion.version}（<code className="wbMono">{selectedVersion.id}</code>）
+                  </strong>
                   <div className="wbMuted wbMono">
-                    注册表哈希：{latestVersion.registry_hash.slice(0, 18)}...
+                    注册表哈希：{selectedVersion.registry_hash.slice(0, 18)}... / 登记于{" "}
+                    {formatDateTime(selectedVersion.created_at)}
                   </div>
                 </div>
                 <div className="wbActionRow">
-                  <span className="wbPill wbPill--warn">{freezeLabel(latestVersion.status)}</span>
+                  <span className="wbPill wbPill--warn">{freezeLabel(selectedVersion.status)}</span>
                   <button
                     type="button"
                     className="wbGhostBtn wbCompactBtn"
                     onClick={() =>
-                      void handleCopyText(latestVersion.registry_hash, "研究方法注册表哈希")
+                      void handleCopyText(selectedVersion.registry_hash, "研究方法注册表哈希")
                     }
                   >
                     复制哈希
@@ -693,34 +1300,66 @@ export function ResearchMethodologyWorkbench() {
               </div>
             )}
 
+            {versions.length > 0 ? (
+              <div className="wbDetailBlock" aria-label="历史登记版本切换">
+                <div className="wbPaneSubHeader">
+                  <h3 className="wbDetailBlockTitle">已登记版本列表（严格按版本隔离证据）</h3>
+                  <span className="wbPill wbPill--neutral wbTabular">共 {versionsTotal} 个版本</span>
+                </div>
+                <div className="wbDetailStack" role="listbox" aria-label="选择研究方法版本">
+                  {versions.map((ver) => {
+                    const isSelected = ver.id === selectedVersionId;
+                    return (
+                      <button
+                        key={ver.id}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        className={`wbListRow ${isSelected ? "isActive" : ""}`}
+                        onClick={() => handleSelectVersion(ver)}
+                      >
+                        <div className="wbListRowTop">
+                          <span className="wbListRowTitle">
+                            <strong>{ver.version}</strong>
+                            <code className="wbMono">{ver.id}</code>
+                          </span>
+                          <span className={`wbPill ${isSelected ? "wbPill--teal" : "wbPill--neutral"}`}>
+                            {isSelected ? "当前核对版本" : freezeLabel(ver.status)}
+                          </span>
+                        </div>
+                        <div className="wbListRowMeta">
+                          <span className="wbMono">哈希 {ver.registry_hash.slice(0, 14)}...</span>
+                          <span className="wbTabular">登记时间 {formatDateTime(ver.created_at)}</span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+                <WbPaginationBar
+                  page={versionPage}
+                  pageSize={VERSION_PAGE_SIZE}
+                  total={versionsTotal}
+                  busy={versionsLoading || busy}
+                  onPageChange={setVersionPage}
+                  summaryLabel="历史版本"
+                />
+              </div>
+            ) : null}
+
             <div className="wbActionRow">
               <button
                 className="primaryButton wbAutoBtn"
                 type="button"
-                disabled={busy || !latestVersion || !config?.workbench_enabled}
-                onClick={() =>
-                  void runAction("结构完整性检查", async () => {
-                    const result = await safeHomeApi.runResearchMethodologyChecks(latestVersion?.id);
-                    setLatestCheck(result);
-                    await load(false);
-                  })
-                }
+                disabled={!canRunSelectedVersionCheck}
+                onClick={() => void handleRunChecks()}
               >
                 运行结构检查
               </button>
               <button
                 className="secondaryButton wbAutoBtn"
                 type="button"
-                disabled={busy || !latestVersion || !config?.workbench_enabled}
-                onClick={() =>
-                  void runAction("合成可行性仿真", async () => {
-                    const result = await safeHomeApi.runResearchMethodologySimulation(
-                      latestVersion?.id,
-                    );
-                    setLatestSimulation(result);
-                    await load(false);
-                  })
-                }
+                disabled={!canRunSelectedVersionSim}
+                onClick={() => void handleRunSimulation()}
               >
                 运行合成仿真
               </button>
@@ -728,37 +1367,43 @@ export function ResearchMethodologyWorkbench() {
                 <button
                   className="secondaryButton wbAutoBtn"
                   type="button"
-                  disabled={busy || evidence.checks.length === 0 || evidence.simulations.length === 0}
-                  onClick={() =>
-                    void runAction("生成待签字证据包", async () => {
-                      await safeHomeApi.createResearchMethodologyEvidencePackage(latestVersion?.id);
-                      await load(false);
-                    })
-                  }
+                  disabled={!canCreatePackage}
+                  title={packageBlockHint || undefined}
+                  onClick={() => void handleCreateEvidencePackage()}
                 >
                   打包待签字材料
                 </button>
               ) : null}
             </div>
 
+            {canPackage && packageBlockHint ? (
+              <p className="wbMutedNote">{packageBlockHint}</p>
+            ) : null}
+
             <div className="wbMethodEvidenceRow">
               <div className="wbBenchKpiCell">
-                <span>结构检查</span>
+                <span>本版本结构检查</span>
                 <strong>
-                  {activeCheckDetail
-                    ? activeCheckDetail.passed
-                      ? "10 / 10 项通过"
-                      : "存在待修项"
-                    : "待运行"}
+                  {evidenceError
+                    ? "校验异常"
+                    : activeCheckDetail
+                      ? activeCheckDetail.passed
+                        ? "10 / 10 项通过"
+                        : "存在待修项"
+                      : "待运行"}
                 </strong>
               </div>
               <div className="wbBenchKpiCell">
-                <span>仿真口径</span>
-                <strong>{activeSimDetail ? "纯合成样本" : "待运行"}</strong>
+                <span>本版本仿真口径</span>
+                <strong>
+                  {evidenceError ? "校验异常" : activeSimDetail ? "纯合成样本" : "待运行"}
+                </strong>
               </div>
               <div className="wbBenchKpiCell">
-                <span>待签字材料包</span>
-                <strong className="wbTabular">{evidence.packages.length} 份</strong>
+                <span>本版本待签字材料包</span>
+                <strong className="wbTabular">
+                  {evidenceError ? "已清空" : `${versionPackages.length} 份`}
+                </strong>
               </div>
             </div>
 
@@ -766,13 +1411,19 @@ export function ResearchMethodologyWorkbench() {
               <button
                 type="button"
                 className="wbTonalBtn wbAutoBtn"
+                disabled={!canDownloadEvidence}
                 onClick={() => handleDownloadEvidencePackageJson(latestPackage)}
               >
-                {latestPackage ? "下载待签字证据包 JSON" : "下载当前草案快照 JSON"}
+                {evidenceError
+                  ? "完整性异常，已禁用下载"
+                  : latestPackage
+                    ? "下载本版本最新证据包 JSON"
+                    : "下载本版本草案快照 JSON"}
               </button>
               <button
                 type="button"
                 className="secondaryButton wbAutoBtn"
+                disabled={Boolean(coreError) || !registry}
                 onClick={handleExportChecklistMd}
               >
                 下载待签字摘要 (MD)
@@ -781,19 +1432,21 @@ export function ResearchMethodologyWorkbench() {
 
             <details className="wbSourceDetails" open={Boolean(activeCheckDetail)}>
               <summary>
-                结构检查明细（
-                {activeCheckDetail
-                  ? `${Object.values(activeCheckDetail.hardChecks).filter(Boolean).length} / ${
-                      Object.keys(activeCheckDetail.hardChecks).length
-                    } 项通过`
-                  : "尚未运行"}
+                本版本结构检查明细（
+                {evidenceError
+                  ? "读取或完整性校验异常"
+                  : activeCheckDetail
+                    ? `${Object.values(activeCheckDetail.hardChecks).filter(Boolean).length} / ${
+                        Object.keys(activeCheckDetail.hardChecks).length
+                      } 项通过`
+                    : "尚未运行"}
                 ）
               </summary>
               {activeCheckDetail ? (
                 <div className="wbDetailStack">
                   <div className="wbCodeCopyRow">
                     <span className="wbMono">
-                      检查校验码：{activeCheckDetail.artifactHash.slice(0, 18)}...
+                      版本 {activeCheckDetail.versionId} / 校验码 {activeCheckDetail.artifactHash.slice(0, 18)}...
                     </span>
                     <button
                       type="button"
@@ -818,20 +1471,28 @@ export function ResearchMethodologyWorkbench() {
                 </div>
               ) : (
                 <p className="wbMuted" style={{ marginTop: "8px" }}>
-                  点击上方「运行结构检查」后，可在此逐项查看 10 条结构与安全边界核验结果。
+                  {evidenceError
+                    ? "由于证据读取或完整性校验未通过，系统未展示陈旧检查结果。"
+                    : "点击上方「运行结构检查」后，可在此逐项查看当前选中版本的 10 条结构与安全边界核验结果。"}
                 </p>
               )}
             </details>
 
             <details className="wbSourceDetails" open={Boolean(activeSimDetail)}>
               <summary>
-                合成可行性仿真明细（{activeSimDetail ? "纯合成样本，不构成功效依据" : "尚未运行"}）
+                本版本合成可行性仿真明细（
+                {evidenceError
+                  ? "读取或完整性校验异常"
+                  : activeSimDetail
+                    ? "纯合成样本，不构成功效依据"
+                    : "尚未运行"}
+                ）
               </summary>
               {activeSimDetail ? (
                 <div className="wbDetailStack">
                   <div className="wbCodeCopyRow">
                     <span className="wbMono">
-                      仿真校验码：{activeSimDetail.artifactHash.slice(0, 18)}...
+                      版本 {activeSimDetail.versionId} / 校验码 {activeSimDetail.artifactHash.slice(0, 18)}...
                     </span>
                     <button
                       type="button"
@@ -895,26 +1556,32 @@ export function ResearchMethodologyWorkbench() {
                 </div>
               ) : (
                 <p className="wbMuted" style={{ marginTop: "8px" }}>
-                  点击上方「运行合成仿真」后，可查看不同样本量精度、脱落率敏感性与三波斜率恢复指标。
+                  {evidenceError
+                    ? "由于证据读取或完整性校验未通过，系统未展示陈旧仿真结果。"
+                    : "点击上方「运行合成仿真」后，可查看当前选中版本的样本量精度、脱落率敏感性与三波斜率恢复指标。"}
                 </p>
               )}
             </details>
 
-            {evidence.packages.length ? (
-              <details className="wbSourceDetails">
-                <summary>已生成待签字证据包（{evidence.packages.length} 份）</summary>
-                <div className="wbDetailStack">
-                  {evidence.packages.slice(0, 5).map((pkg) => {
+            {!evidenceError && versionPackages.length > 0 ? (
+              <details className="wbSourceDetails" open>
+                <summary>
+                  本版本已生成待签字证据包（共 {versionPackages.length} 份，完整分页浏览）
+                </summary>
+                <div className="wbDetailStack" style={{ marginTop: "10px" }}>
+                  {pagedPackages.map((pkg) => {
                     const pkgId = String(pkg.id || "");
                     const pkgHash = String(pkg.artifact_hash || "");
+                    const pkgVersionId = String(pkg.version_id || "");
+                    const pkgRegVersion = String(pkg.package?.registry_version || selectedVersion?.version || "");
                     return (
                       <div key={pkgId} className="wbCodeCopyRow">
                         <div>
                           <strong className="wbMono">{pkgId}</strong>
                           <div className="wbMuted wbTabular">
-                            {pkg.created_at
-                              ? new Date(String(pkg.created_at)).toLocaleString("zh-CN")
-                              : "已留存"}
+                            版本 {pkgRegVersion}（<span className="wbMono">{pkgVersionId}</span>）
+                            {" | "}
+                            {formatDateTime(pkg.created_at)}
                             {" | "}
                             <span className="wbMono">{pkgHash.slice(0, 12)}</span>
                           </div>
@@ -930,6 +1597,7 @@ export function ResearchMethodologyWorkbench() {
                           <button
                             type="button"
                             className="secondaryButton wbCompactBtn"
+                            disabled={!canDownloadEvidence}
                             onClick={() => handleDownloadEvidencePackageJson(pkg)}
                           >
                             下载 JSON
@@ -939,6 +1607,14 @@ export function ResearchMethodologyWorkbench() {
                     );
                   })}
                 </div>
+                <WbPaginationBar
+                  page={packagePage}
+                  pageSize={PACKAGE_PAGE_SIZE}
+                  total={versionPackages.length}
+                  busy={evidenceLoading}
+                  onPageChange={setPackagePage}
+                  summaryLabel="待签字证据包"
+                />
               </details>
             ) : null}
           </section>
@@ -1043,9 +1719,10 @@ export function ResearchMethodologyWorkbench() {
             <div className="wbToolbarGroup">
               <div className="wbSearchBox">
                 <input
+                  ref={measureSearchRef}
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  placeholder="检索量表名称、国际简称或构念..."
+                  placeholder="检索量表名称、国际简称或构念（按 / 聚焦）..."
                   aria-label="检索测量工具"
                 />
                 {query ? (
@@ -1083,7 +1760,7 @@ export function ResearchMethodologyWorkbench() {
                 <option value="frozen">已签字冻结</option>
               </select>
             </div>
-            {(query || populationFilter !== "all" || freezeFilter !== "all") ? (
+            {query || populationFilter !== "all" || freezeFilter !== "all" ? (
               <button
                 type="button"
                 className="wbGhostBtn wbCompactBtn"
@@ -1173,13 +1850,14 @@ export function ResearchMethodologyWorkbench() {
               <div>
                 <h2>冻结前待确认事项（{blockers.length} 项）</h2>
                 <p className="rdScopeFootnote">
-                  以下 9 项方法学关键参数须由研究团队在线下逐项核定并签字留档，方可进入正式冻结与主分析。
+                  以下 {blockers.length} 项方法学关键参数须由研究团队在线下逐项核定并签字留档，方可进入正式冻结与主分析。
                 </p>
               </div>
               <div className="wbActionRow">
                 <button
                   type="button"
                   className="primaryButton wbAutoBtn"
+                  disabled={!registry}
                   onClick={handleExportChecklistMd}
                 >
                   导出核对清单 (Markdown)
@@ -1187,6 +1865,7 @@ export function ResearchMethodologyWorkbench() {
                 <button
                   type="button"
                   className="secondaryButton wbAutoBtn"
+                  disabled={!registry}
                   onClick={handleExportChecklistCsv}
                 >
                   导出清单 (CSV)

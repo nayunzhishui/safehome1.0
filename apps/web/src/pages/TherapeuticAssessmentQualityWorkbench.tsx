@@ -1,32 +1,70 @@
+// Author: Antigravity | Date: 2026-12-14 | Tool created by Antigravity
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type {
   TherapeuticAssessmentProductionGate,
   TherapeuticAssessmentQualityDimension,
-  TherapeuticAssessmentQualityIncident,
   TherapeuticAssessmentQualityReview,
   TherapeuticAssessmentQualityRuntime,
   TherapeuticAssessmentReleaseGateName,
 } from "../../../../shared/types/api";
+import {
+  WbKpiCard,
+  WbPaginationBar,
+  WbSegmentedTabs,
+  useWorkbenchShortcuts,
+  type WbSegmentedOption,
+} from "../components/admin/WorkbenchPrimitives";
 import { PageHeader } from "../components/WebUi";
-import { formatSafeHomeError, safeHomeApi } from "../services/safehomeApi";
+import { AppLink } from "../router";
+import {
+  TA_QUALITY_LIMITS,
+  createIdempotencyKey,
+  DomainApiError,
+  taQualityWorkbenchApi,
+  type TaQualityDimensionEntry,
+  type TaQualityDimensionStatus,
+  type TaQualityImpactScope,
+  type TaQualityImpactSeverity,
+  type TaQualityIncidentItem,
+  type TaQualityResolutionAction,
+} from "../services/domains/taQualityWorkbenchApi";
 
-type DimensionStatus = "pass" | "concern" | "not_applicable";
-type DimensionDraft = Record<
-  TherapeuticAssessmentQualityDimension,
-  { status: DimensionStatus; note: string; evidence_ref: string }
->;
-type ImpactSeverity = "low" | "medium" | "high" | "critical";
-type ImpactScope = "single_case" | "same_batch_queue" | "system_rule";
+type DimensionDraft = Record<TherapeuticAssessmentQualityDimension, TaQualityDimensionEntry>;
+type ReviewStatusFilter = "" | "pending" | "in_review" | "passed" | "remediation_required";
+type IncidentStatusFilter = "" | "reported" | "independent_review" | "resolved";
+
+interface StructuredErrorState {
+  status: number;
+  code: string;
+  message: string;
+}
 
 interface ConfirmDialogState {
-  kind: "withdraw_incident" | "discard_review_switch" | "discard_incident_switch";
+  kind:
+    | "withdraw_incident"
+    | "discard_review_switch"
+    | "discard_review_filter"
+    | "discard_review_page"
+    | "discard_incident_switch"
+    | "discard_incident_filter"
+    | "discard_incident_page";
   title: string;
   body: string;
   confirmLabel: string;
   danger?: boolean;
   targetId?: string;
+  targetFilter?: string;
+  targetPage?: number;
 }
+
+interface StableKeySlot {
+  signature: string;
+  key: string;
+}
+
+const PAGE_SIZE = 20;
+const ADMIN_REFRESH_EVENT = "safehome:admin-refresh";
 
 const DIMENSION_LABELS: Record<TherapeuticAssessmentQualityDimension, string> = {
   question_quality: "问题是否清楚且可探索",
@@ -37,7 +75,7 @@ const DIMENSION_LABELS: Record<TherapeuticAssessmentQualityDimension, string> = 
   action_fit: "下一步行动是否具体且可退出",
 };
 
-const DIMENSION_STATUS_LABELS: Record<DimensionStatus, string> = {
+const DIMENSION_STATUS_LABELS: Record<TaQualityDimensionStatus, string> = {
   pass: "符合标准",
   concern: "需要修复",
   not_applicable: "不适用",
@@ -101,7 +139,7 @@ const RESOLUTION_ACTION_LABELS: Record<string, string> = {
 const SEVERITY_LABELS: Record<string, string> = {
   low: "低",
   medium: "中",
-  high: "高",
+  high: "高危",
   critical: "紧急高危",
 };
 
@@ -204,6 +242,35 @@ function mapLabel(dict: Record<string, string>, raw: string | null | undefined, 
   return dict[key] || fallback;
 }
 
+function classifyApiError(error: unknown, fallback: string): StructuredErrorState {
+  if (error instanceof DomainApiError) {
+    if (error.status === 401) {
+      return {
+        status: 401,
+        code: error.code,
+        message: "当前登录会话已失效或尚未认证，请重新登录后继续操作。",
+      };
+    }
+    if (error.status === 403) {
+      return {
+        status: 403,
+        code: error.code,
+        message: error.message || "当前账号暂无评估质量监督权限，请联系督导或管理员核对授权范围。",
+      };
+    }
+    return {
+      status: error.status,
+      code: error.code,
+      message: error.message || fallback,
+    };
+  }
+  return {
+    status: 0,
+    code: "unknown_error",
+    message: error instanceof Error && error.message ? error.message : fallback,
+  };
+}
+
 function describeMissingItem(key: string): { title: string; guide: string } {
   if (RELEASE_EVIDENCE_CATALOG[key]) return RELEASE_EVIDENCE_CATALOG[key];
   return {
@@ -258,44 +325,104 @@ function serializeReviewDraft(dimensions: DimensionDraft, remediation: string): 
   return JSON.stringify({ dimensions, remediation: remediation.trim() });
 }
 
+function incidentHasFeedback(incident: TaQualityIncidentItem | null): boolean {
+  if (!incident) return false;
+  if (incident.has_feedback === false) return false;
+  return Boolean(incident.feedback_id);
+}
+
+function getIncidentSeverity(incident: TaQualityIncidentItem | null): string {
+  const raw = incident?.impact_analysis?.severity;
+  return typeof raw === "string" ? raw.trim().toLowerCase() : "";
+}
+
+function severityPillClass(severity: string): string {
+  if (severity === "critical" || severity === "high") return "wbPill--danger";
+  if (severity === "medium") return "wbPill--warn";
+  return "wbPill--neutral";
+}
+
+function getOrCreateStableKey(
+  slotRef: { current: StableKeySlot | null },
+  prefix: string,
+  signature: string,
+): string {
+  if (slotRef.current && slotRef.current.signature === signature) {
+    return slotRef.current.key;
+  }
+  const key = createIdempotencyKey(prefix);
+  slotRef.current = { signature, key };
+  return key;
+}
+
 export function TherapeuticAssessmentQualityWorkbench() {
   const [reviews, setReviews] = useState<TherapeuticAssessmentQualityReview[]>([]);
-  const [incidents, setIncidents] = useState<TherapeuticAssessmentQualityIncident[]>([]);
+  const [reviewsTotal, setReviewsTotal] = useState(0);
+  const [incidents, setIncidents] = useState<TaQualityIncidentItem[]>([]);
+  const [incidentsTotal, setIncidentsTotal] = useState(0);
   const [runtime, setRuntime] = useState<TherapeuticAssessmentQualityRuntime | null>(null);
   const [productionGate, setProductionGate] = useState<TherapeuticAssessmentProductionGate | null>(null);
 
-  // Release gate expandable drawer state
   const [expandedGate, setExpandedGate] = useState<TherapeuticAssessmentReleaseGateName | null>(null);
 
-  // Queue filter & selection state
-  const [reviewStatusFilter, setReviewStatusFilter] = useState("");
-  const [incidentStatusFilter, setIncidentStatusFilter] = useState("");
+  // Server-side filters & pagination
+  const [reviewStatusFilter, setReviewStatusFilter] = useState<ReviewStatusFilter>("");
+  const [reviewPage, setReviewPage] = useState(1);
+  const [incidentStatusFilter, setIncidentStatusFilter] = useState<IncidentStatusFilter>("");
+  const [incidentPage, setIncidentPage] = useState(1);
+
   const [selectedReviewId, setSelectedReviewId] = useState("");
   const [selectedIncidentId, setSelectedIncidentId] = useState("");
+  const [activeShortcutPane, setActiveShortcutPane] = useState<"reviews" | "incidents">("reviews");
 
-  // Quality review draft state (with baseline tracking to prevent cross-item draft leakage)
+  // Six-dimension review draft state (protected across refreshes and cross-pane operations)
   const [dimensionDraft, setDimensionDraft] = useState<DimensionDraft>(newDimensionDraft);
   const [remediationSummary, setRemediationSummary] = useState("");
   const [reviewBaseline, setReviewBaseline] = useState(() => serializeReviewDraft(newDimensionDraft(), ""));
+  const [reviewVersionSyncNotice, setReviewVersionSyncNotice] = useState("");
+  const [reviewConflict, setReviewConflict] = useState<StructuredErrorState | null>(null);
 
-  // Incident impact analysis & resolution form state (no hardcoded severity/scope/count!)
-  const [impactSeverity, setImpactSeverity] = useState<ImpactSeverity>("medium");
-  const [impactScope, setImpactScope] = useState<ImpactScope>("single_case");
-  const [impactParticipantCount, setImpactParticipantCount] = useState<string>("1");
+  // Incident analysis & resolution form state
+  const [impactSeverity, setImpactSeverity] = useState<TaQualityImpactSeverity>("medium");
+  const [impactScope, setImpactScope] = useState<TaQualityImpactScope>("single_case");
+  const [impactParticipantCount, setImpactParticipantCount] = useState("1");
   const [impactSummary, setImpactSummary] = useState("");
+  const [resolutionAction, setResolutionAction] = useState<TaQualityResolutionAction>("no_change");
   const [resolutionSummary, setResolutionSummary] = useState("");
-  const [resolutionAction, setResolutionAction] = useState<"no_change" | "withdraw">("no_change");
+  const [replacementFeedbackId, setReplacementFeedbackId] = useState("");
+  const [incidentConflict, setIncidentConflict] = useState<StructuredErrorState | null>(null);
 
-  // Async & feedback states
-  const [loading, setLoading] = useState(true);
+  // Loading & error states
+  const [reviewsLoading, setReviewsLoading] = useState(true);
+  const [incidentsLoading, setIncidentsLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState("");
-  const [error, setError] = useState("");
+  const [reviewsError, setReviewsError] = useState<StructuredErrorState | null>(null);
+  const [incidentsError, setIncidentsError] = useState<StructuredErrorState | null>(null);
+  const [gateError, setGateError] = useState<StructuredErrorState | null>(null);
+  const [actionError, setActionError] = useState<StructuredErrorState | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
 
+  // Refs for stale-response guards, aborts, draft preservation, and stable idempotency keys
   const confirmDialogRef = useRef<HTMLDialogElement>(null);
+  const reviewReqSeqRef = useRef(0);
+  const reviewAbortRef = useRef<AbortController | null>(null);
+  const incidentReqSeqRef = useRef(0);
+  const incidentAbortRef = useRef<AbortController | null>(null);
+  const gateReqSeqRef = useRef(0);
+  const gateAbortRef = useRef<AbortController | null>(null);
+
   const selectedReviewIdRef = useRef(selectedReviewId);
   const selectedIncidentIdRef = useRef(selectedIncidentId);
+  const isReviewDirtyRef = useRef(false);
+  const isIncidentDirtyRef = useRef(false);
+  const draftBaseVersionRef = useRef<number | null>(null);
+
+  const claimKeyRef = useRef<StableKeySlot | null>(null);
+  const completeKeyRef = useRef<StableKeySlot | null>(null);
+  const analyzeKeyRef = useRef<StableKeySlot | null>(null);
+  const resolveKeyRef = useRef<StableKeySlot | null>(null);
+
   selectedReviewIdRef.current = selectedReviewId;
   selectedIncidentIdRef.current = selectedIncidentId;
 
@@ -304,6 +431,9 @@ export function TherapeuticAssessmentQualityWorkbench() {
     setDimensionDraft(hydrated.dimensions);
     setRemediationSummary(hydrated.remediation);
     setReviewBaseline(serializeReviewDraft(hydrated.dimensions, hydrated.remediation));
+    draftBaseVersionRef.current = review?.version ?? null;
+    setReviewVersionSyncNotice("");
+    setReviewConflict(null);
   }, []);
 
   const resetIncidentForm = useCallback(() => {
@@ -311,74 +441,198 @@ export function TherapeuticAssessmentQualityWorkbench() {
     setImpactScope("single_case");
     setImpactParticipantCount("1");
     setImpactSummary("");
-    setResolutionSummary("");
     setResolutionAction("no_change");
+    setResolutionSummary("");
+    setReplacementFeedbackId("");
+    setIncidentConflict(null);
   }, []);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const [reviewRes, incidentRes, gateRes] = await Promise.allSettled([
-        safeHomeApi.listTherapeuticAssessmentQualityReviews({ page_size: 100 }),
-        safeHomeApi.listTherapeuticAssessmentQualityIncidents(),
-        safeHomeApi.getTherapeuticAssessmentProductionGate(),
-      ]);
+  const loadReviews = useCallback(
+    async (options: { preserveDirtyDraft?: boolean; forceHydrate?: boolean } = {}) => {
+      const { preserveDirtyDraft = true, forceHydrate = false } = options;
+      const reqSeq = ++reviewReqSeqRef.current;
+      reviewAbortRef.current?.abort();
+      const controller = new AbortController();
+      reviewAbortRef.current = controller;
 
-      const errors: string[] = [];
-      let nextReviews: TherapeuticAssessmentQualityReview[] = [];
-      if (reviewRes.status === "fulfilled") {
-        nextReviews = reviewRes.value.items;
+      setReviewsLoading(true);
+      setReviewsError(null);
+
+      try {
+        const res = await taQualityWorkbenchApi.listReviews(
+          {
+            status: reviewStatusFilter || undefined,
+            page: reviewPage,
+            page_size: PAGE_SIZE,
+          },
+          { signal: controller.signal },
+        );
+        if (reqSeq !== reviewReqSeqRef.current) return false;
+
+        const nextReviews = Array.isArray(res.items) ? res.items : [];
         setReviews(nextReviews);
-        setRuntime(reviewRes.value.runtime);
-      } else {
-        errors.push(formatSafeHomeError(reviewRes.reason, "抽检队列读取失败。"));
-      }
+        setReviewsTotal(Number(res.total ?? nextReviews.length));
+        setRuntime(res.runtime || null);
 
-      let nextIncidents: TherapeuticAssessmentQualityIncident[] = [];
-      if (incidentRes.status === "fulfilled") {
-        nextIncidents = incidentRes.value.items;
+        const currentId = selectedReviewIdRef.current;
+        const matchedCurrent = nextReviews.find((item) => item.id === currentId) || null;
+        const nextObj = matchedCurrent || nextReviews[0] || null;
+        const nextId = nextObj?.id || "";
+
+        if (
+          preserveDirtyDraft &&
+          !forceHydrate &&
+          matchedCurrent &&
+          isReviewDirtyRef.current
+        ) {
+          // Keep current unsaved 6-dimension draft intact across refresh / cross-pane reload.
+          if (matchedCurrent.status !== "in_review") {
+            setReviewVersionSyncNotice(
+              `远端抽检任务状态已变更为「${mapLabel(REVIEW_STATUS_LABELS, matchedCurrent.status, matchedCurrent.status)}」（版本 v${matchedCurrent.version}）。当前未提交的六维草稿暂为保留，请核对后决定是否同步远端结果。`,
+            );
+          } else if (
+            draftBaseVersionRef.current !== null &&
+            matchedCurrent.version !== draftBaseVersionRef.current
+          ) {
+            setReviewVersionSyncNotice(
+              `远端抽检任务已更新至版本 v${matchedCurrent.version}。当前未提交的六维草稿已为您保留，请核对后再提交或同步远端版本。`,
+            );
+          }
+          setSelectedReviewId(matchedCurrent.id);
+        } else {
+          setSelectedReviewId(nextId);
+          hydrateReviewDraft(nextObj);
+        }
+        return true;
+      } catch (caught) {
+        if (caught instanceof DomainApiError && caught.code === "aborted") return false;
+        if (reqSeq !== reviewReqSeqRef.current) return false;
+        setReviewsError(classifyApiError(caught, "质量抽检队列读取失败。"));
+        return false;
+      } finally {
+        if (reqSeq === reviewReqSeqRef.current) {
+          setReviewsLoading(false);
+        }
+      }
+    },
+    [hydrateReviewDraft, reviewPage, reviewStatusFilter],
+  );
+
+  const loadIncidents = useCallback(
+    async (options: { preserveDirtyForm?: boolean } = {}) => {
+      const { preserveDirtyForm = true } = options;
+      const reqSeq = ++incidentReqSeqRef.current;
+      incidentAbortRef.current?.abort();
+      const controller = new AbortController();
+      incidentAbortRef.current = controller;
+
+      setIncidentsLoading(true);
+      setIncidentsError(null);
+
+      try {
+        const res = await taQualityWorkbenchApi.listIncidents(
+          {
+            status: incidentStatusFilter || undefined,
+            limit: PAGE_SIZE,
+            offset: (incidentPage - 1) * PAGE_SIZE,
+          },
+          { signal: controller.signal },
+        );
+        if (reqSeq !== incidentReqSeqRef.current) return false;
+
+        const nextIncidents = Array.isArray(res.items) ? res.items : [];
         setIncidents(nextIncidents);
-      } else {
-        errors.push(formatSafeHomeError(incidentRes.reason, "质量事件列表读取失败。"));
-      }
+        setIncidentsTotal(Number(res.total ?? res.count ?? nextIncidents.length));
 
-      if (gateRes.status === "fulfilled") {
-        setProductionGate(gateRes.value);
-      } else {
-        errors.push(formatSafeHomeError(gateRes.reason, "上线准备检查读取失败。"));
-      }
+        const currentId = selectedIncidentIdRef.current;
+        const matched = nextIncidents.find((item) => item.id === currentId) || null;
+        const nextObj = matched || nextIncidents[0] || null;
+        const nextId = nextObj?.id || "";
 
-      if (errors.length) {
-        setError(errors.join(" "));
-      }
-
-      if (reviewRes.status === "fulfilled") {
-        const currentReviewId = selectedReviewIdRef.current;
-        const nextId = nextReviews.some((item) => item.id === currentReviewId)
-          ? currentReviewId
-          : nextReviews[0]?.id || "";
-        const nextObj = nextReviews.find((item) => item.id === nextId) || null;
-        setSelectedReviewId(nextId);
-        hydrateReviewDraft(nextObj);
-      }
-
-      if (incidentRes.status === "fulfilled") {
-        const currentIncidentId = selectedIncidentIdRef.current;
-        const nextId = nextIncidents.some((item) => item.id === currentIncidentId)
-          ? currentIncidentId
-          : nextIncidents[0]?.id || "";
         setSelectedIncidentId(nextId);
-        if (nextId !== currentIncidentId) resetIncidentForm();
+        if (!matched || !preserveDirtyForm || !isIncidentDirtyRef.current) {
+          if (nextId !== currentId) {
+            resetIncidentForm();
+          }
+        }
+        return true;
+      } catch (caught) {
+        if (caught instanceof DomainApiError && caught.code === "aborted") return false;
+        if (reqSeq !== incidentReqSeqRef.current) return false;
+        setIncidentsError(classifyApiError(caught, "质量事件列表读取失败。"));
+        return false;
+      } finally {
+        if (reqSeq === incidentReqSeqRef.current) {
+          setIncidentsLoading(false);
+        }
       }
-    } finally {
-      setLoading(false);
+    },
+    [incidentPage, incidentStatusFilter, resetIncidentForm],
+  );
+
+  const loadProductionGate = useCallback(async () => {
+    const reqSeq = ++gateReqSeqRef.current;
+    gateAbortRef.current?.abort();
+    const controller = new AbortController();
+    gateAbortRef.current = controller;
+
+    setGateError(null);
+    try {
+      const gate = await taQualityWorkbenchApi.getProductionGate({ signal: controller.signal });
+      if (reqSeq !== gateReqSeqRef.current) return false;
+      setProductionGate(gate);
+      return true;
+    } catch (caught) {
+      if (caught instanceof DomainApiError && caught.code === "aborted") return false;
+      if (reqSeq !== gateReqSeqRef.current) return false;
+      setGateError(classifyApiError(caught, "上线准备门禁检查读取失败。"));
+      return false;
     }
-  }, [hydrateReviewDraft, resetIncidentForm]);
+  }, []);
+
+  const refreshAll = useCallback(
+    async (showFeedback = false) => {
+      setActionError(null);
+      const [reviewsOk, incidentsOk, gateOk] = await Promise.all([
+        loadReviews({ preserveDirtyDraft: true }),
+        loadIncidents({ preserveDirtyForm: true }),
+        loadProductionGate(),
+      ]);
+      if (showFeedback && reviewsOk && incidentsOk && gateOk) {
+        setToast("抽检队列、质量事件与上线门禁已同步最新状态。");
+      }
+    },
+    [loadIncidents, loadProductionGate, loadReviews],
+  );
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void loadReviews({ preserveDirtyDraft: true });
+    return () => {
+      reviewAbortRef.current?.abort();
+    };
+  }, [loadReviews]);
+
+  useEffect(() => {
+    void loadIncidents({ preserveDirtyForm: true });
+    return () => {
+      incidentAbortRef.current?.abort();
+    };
+  }, [loadIncidents]);
+
+  useEffect(() => {
+    void loadProductionGate();
+    return () => {
+      gateAbortRef.current?.abort();
+    };
+  }, [loadProductionGate]);
+
+  useEffect(() => {
+    const onGlobalRefresh = () => {
+      void refreshAll(false);
+    };
+    window.addEventListener(ADMIN_REFRESH_EVENT, onGlobalRefresh);
+    return () => window.removeEventListener(ADMIN_REFRESH_EVENT, onGlobalRefresh);
+  }, [refreshAll]);
 
   useEffect(() => {
     if (!toast) return;
@@ -396,26 +650,40 @@ export function TherapeuticAssessmentQualityWorkbench() {
     }
   }, [confirmDialog]);
 
-  const filteredReviews = useMemo(
-    () => (reviewStatusFilter ? reviews.filter((item) => item.status === reviewStatusFilter) : reviews),
-    [reviews, reviewStatusFilter],
-  );
-  const filteredIncidents = useMemo(
-    () => (incidentStatusFilter ? incidents.filter((item) => item.status === incidentStatusFilter) : incidents),
-    [incidents, incidentStatusFilter],
-  );
-
   const selectedReview = useMemo(
-    () => filteredReviews.find((item) => item.id === selectedReviewId) || null,
-    [filteredReviews, selectedReviewId],
+    () => reviews.find((item) => item.id === selectedReviewId) || null,
+    [reviews, selectedReviewId],
   );
   const selectedIncident = useMemo(
-    () => filteredIncidents.find((item) => item.id === selectedIncidentId) || null,
-    [filteredIncidents, selectedIncidentId],
+    () => incidents.find((item) => item.id === selectedIncidentId) || null,
+    [incidents, selectedIncidentId],
   );
+
+  const selectedIncidentCanModifyFeedback = useMemo(
+    () => incidentHasFeedback(selectedIncident),
+    [selectedIncident],
+  );
+
+  // W20b closure: automatically reset resolution action when selected incident lacks feedback_id.
+  useEffect(() => {
+    if (!selectedIncidentCanModifyFeedback && resolutionAction !== "no_change") {
+      setResolutionAction("no_change");
+      setReplacementFeedbackId("");
+    }
+  }, [selectedIncident?.id, selectedIncidentCanModifyFeedback, resolutionAction]);
 
   const hasConcern = useMemo(
     () => DIMENSIONS.some((name) => dimensionDraft[name].status === "concern"),
+    [dimensionDraft],
+  );
+
+  const missingConcernDetails = useMemo(
+    () =>
+      DIMENSIONS.some(
+        (name) =>
+          dimensionDraft[name].status === "concern" &&
+          (!dimensionDraft[name].note.trim() || !dimensionDraft[name].evidence_ref.trim()),
+      ),
     [dimensionDraft],
   );
 
@@ -435,74 +703,194 @@ export function TherapeuticAssessmentQualityWorkbench() {
       );
     }
     if (selectedIncident.status === "independent_review") {
-      return resolutionSummary.trim().length > 0 || resolutionAction !== "no_change";
+      return (
+        resolutionSummary.trim().length > 0 ||
+        resolutionAction !== "no_change" ||
+        replacementFeedbackId.trim().length > 0
+      );
     }
     return false;
-  }, [selectedIncident, impactSummary, impactSeverity, impactScope, impactParticipantCount, resolutionSummary, resolutionAction]);
+  }, [
+    selectedIncident,
+    impactSummary,
+    impactSeverity,
+    impactScope,
+    impactParticipantCount,
+    resolutionSummary,
+    resolutionAction,
+    replacementFeedbackId,
+  ]);
 
-  const commitReviewSwitch = (nextId: string) => {
-    const nextReview = reviews.find((item) => item.id === nextId) || null;
-    setSelectedReviewId(nextId);
-    hydrateReviewDraft(nextReview);
-  };
+  isReviewDirtyRef.current = isReviewDirty;
+  isIncidentDirtyRef.current = isIncidentDirty;
 
-  const requestReviewSwitch = (nextId: string) => {
-    if (nextId === selectedReviewId) return;
-    if (isReviewDirty) {
-      setConfirmDialog({
-        kind: "discard_review_switch",
-        title: "当前抽检条目有未保存修改",
-        body: "切换到其他抽检条目将丢弃当前尚未提交的六维评分与修复意见。是否放弃修改并切换？",
-        confirmLabel: "放弃修改并切换",
-        danger: true,
-        targetId: nextId,
-      });
-      return;
-    }
-    commitReviewSwitch(nextId);
-  };
+  const commitReviewSwitch = useCallback(
+    (nextId: string) => {
+      const nextReview = reviews.find((item) => item.id === nextId) || null;
+      setSelectedReviewId(nextId);
+      setActiveShortcutPane("reviews");
+      hydrateReviewDraft(nextReview);
+    },
+    [hydrateReviewDraft, reviews],
+  );
 
-  const commitIncidentSwitch = (nextId: string) => {
-    setSelectedIncidentId(nextId);
-    resetIncidentForm();
-  };
+  const requestReviewSwitch = useCallback(
+    (nextId: string) => {
+      if (nextId === selectedReviewId) {
+        setActiveShortcutPane("reviews");
+        return;
+      }
+      if (isReviewDirty) {
+        setConfirmDialog({
+          kind: "discard_review_switch",
+          title: "当前抽检条目有未保存修改",
+          body: "切换到其他抽检条目将丢弃当前尚未提交的六维评分与修复意见。是否放弃修改并切换？",
+          confirmLabel: "放弃修改并切换",
+          danger: true,
+          targetId: nextId,
+        });
+        return;
+      }
+      commitReviewSwitch(nextId);
+    },
+    [commitReviewSwitch, isReviewDirty, selectedReviewId],
+  );
 
-  const requestIncidentSwitch = (nextId: string) => {
-    if (nextId === selectedIncidentId) return;
-    if (isIncidentDirty) {
-      setConfirmDialog({
-        kind: "discard_incident_switch",
-        title: "当前质量事件有未保存填写",
-        body: "切换到其他质量事件将清空当前尚未提交的影响分析或结案说明。是否放弃填写并切换？",
-        confirmLabel: "放弃填写并切换",
-        danger: true,
-        targetId: nextId,
-      });
-      return;
-    }
-    commitIncidentSwitch(nextId);
-  };
-
-  const handleReviewFilterChange = (nextStatus: string) => {
-    setReviewStatusFilter(nextStatus);
-    const matching = nextStatus ? reviews.filter((item) => item.status === nextStatus) : reviews;
-    if (!matching.some((item) => item.id === selectedReviewId)) {
-      const first = matching[0] || null;
-      setSelectedReviewId(first?.id || "");
-      hydrateReviewDraft(first);
-    }
-  };
-
-  const handleIncidentFilterChange = (nextStatus: string) => {
-    setIncidentStatusFilter(nextStatus);
-    const matching = nextStatus ? incidents.filter((item) => item.status === nextStatus) : incidents;
-    if (!matching.some((item) => item.id === selectedIncidentId)) {
-      setSelectedIncidentId(matching[0]?.id || "");
+  const commitIncidentSwitch = useCallback(
+    (nextId: string) => {
+      setSelectedIncidentId(nextId);
+      setActiveShortcutPane("incidents");
       resetIncidentForm();
-    }
-  };
+    },
+    [resetIncidentForm],
+  );
 
-  // Readiness progress summary across all 5 gates
+  const requestIncidentSwitch = useCallback(
+    (nextId: string) => {
+      if (nextId === selectedIncidentId) {
+        setActiveShortcutPane("incidents");
+        return;
+      }
+      if (isIncidentDirty) {
+        setConfirmDialog({
+          kind: "discard_incident_switch",
+          title: "当前质量事件有未保存填写",
+          body: "切换到其他质量事件将清空当前尚未提交的影响分析或结案说明。是否放弃填写并切换？",
+          confirmLabel: "放弃填写并切换",
+          danger: true,
+          targetId: nextId,
+        });
+        return;
+      }
+      commitIncidentSwitch(nextId);
+    },
+    [commitIncidentSwitch, isIncidentDirty, selectedIncidentId],
+  );
+
+  const handleReviewFilterChange = useCallback(
+    (nextStatus: ReviewStatusFilter) => {
+      if (nextStatus === reviewStatusFilter) return;
+      if (isReviewDirty) {
+        setConfirmDialog({
+          kind: "discard_review_filter",
+          title: "切换筛选将放弃未保存的六维草稿",
+          body: "当前抽检条目有未提交的六维复核草稿，切换状态筛选后将重新加载队列并放弃该草稿。是否继续？",
+          confirmLabel: "放弃草稿并筛选",
+          danger: true,
+          targetFilter: nextStatus,
+        });
+        return;
+      }
+      setReviewStatusFilter(nextStatus);
+      setReviewPage(1);
+    },
+    [isReviewDirty, reviewStatusFilter],
+  );
+
+  const handleReviewPageChange = useCallback(
+    (nextPage: number) => {
+      if (nextPage === reviewPage) return;
+      if (isReviewDirty) {
+        setConfirmDialog({
+          kind: "discard_review_page",
+          title: "翻页将放弃未保存的六维草稿",
+          body: "当前抽检条目有未提交的六维复核草稿，翻页后将加载其他抽检任务并放弃该草稿。是否继续？",
+          confirmLabel: "放弃草稿并翻页",
+          danger: true,
+          targetPage: nextPage,
+        });
+        return;
+      }
+      setReviewPage(nextPage);
+    },
+    [isReviewDirty, reviewPage],
+  );
+
+  const handleIncidentFilterChange = useCallback(
+    (nextStatus: IncidentStatusFilter) => {
+      if (nextStatus === incidentStatusFilter) return;
+      if (isIncidentDirty) {
+        setConfirmDialog({
+          kind: "discard_incident_filter",
+          title: "切换筛选将清空未保存的事件填写",
+          body: "当前质量事件有未提交的分析或结案填写，切换状态筛选后将清空当前输入。是否继续？",
+          confirmLabel: "清空填写并筛选",
+          danger: true,
+          targetFilter: nextStatus,
+        });
+        return;
+      }
+      setIncidentStatusFilter(nextStatus);
+      setIncidentPage(1);
+    },
+    [incidentStatusFilter, isIncidentDirty],
+  );
+
+  const handleIncidentPageChange = useCallback(
+    (nextPage: number) => {
+      if (nextPage === incidentPage) return;
+      if (isIncidentDirty) {
+        setConfirmDialog({
+          kind: "discard_incident_page",
+          title: "翻页将清空未保存的事件填写",
+          body: "当前质量事件有未提交的分析或结案填写，翻页后将清空当前输入。是否继续？",
+          confirmLabel: "清空填写并翻页",
+          danger: true,
+          targetPage: nextPage,
+        });
+        return;
+      }
+      setIncidentPage(nextPage);
+    },
+    [incidentPage, isIncidentDirty],
+  );
+
+  const stepActiveList = useCallback(
+    (step: -1 | 1) => {
+      if (activeShortcutPane === "incidents") {
+        if (!incidents.length) return;
+        const idx = incidents.findIndex((item) => item.id === selectedIncidentIdRef.current);
+        const nextIdx = idx < 0 ? 0 : Math.max(0, Math.min(incidents.length - 1, idx + step));
+        const target = incidents[nextIdx];
+        if (target) requestIncidentSwitch(target.id);
+        return;
+      }
+      if (!reviews.length) return;
+      const idx = reviews.findIndex((item) => item.id === selectedReviewIdRef.current);
+      const nextIdx = idx < 0 ? 0 : Math.max(0, Math.min(reviews.length - 1, idx + step));
+      const target = reviews[nextIdx];
+      if (target) requestReviewSwitch(target.id);
+    },
+    [activeShortcutPane, incidents, requestIncidentSwitch, requestReviewSwitch, reviews],
+  );
+
+  useWorkbenchShortcuts({
+    enabled: !confirmDialog,
+    onNext: () => stepActiveList(1),
+    onPrev: () => stepActiveList(-1),
+    onEscape: () => setExpandedGate(null),
+  });
+
   const readinessStats = useMemo(() => {
     if (!productionGate) return null;
     const passedGates = GATE_ITEMS.filter(([name]) => productionGate.checks[name]?.passed).length;
@@ -524,20 +912,39 @@ export function TherapeuticAssessmentQualityWorkbench() {
     };
   }, [productionGate]);
 
+  const highSeverityCount = useMemo(
+    () =>
+      incidents.filter((item) => {
+        const sev = getIncidentSeverity(item);
+        return sev === "critical" || sev === "high";
+      }).length,
+    [incidents],
+  );
+
+  const authBlockingError = useMemo(() => {
+    const candidates = [actionError, reviewsError, incidentsError, gateError];
+    return candidates.find((err) => err && (err.status === 401 || err.status === 403)) || null;
+  }, [actionError, gateError, incidentsError, reviewsError]);
+
   const claim = async () => {
     if (!selectedReview) return;
     setSaving(true);
-    setError("");
+    setActionError(null);
+    setReviewConflict(null);
+    const sig = `claim:${selectedReview.id}:v${selectedReview.version}`;
+    const key = getOrCreateStableKey(claimKeyRef, "ta-quality-claim", sig);
     try {
-      await safeHomeApi.claimTherapeuticAssessmentQualityReview(
-        selectedReview.id,
-        selectedReview.version,
-        `quality-claim-${selectedReview.id}-${Date.now()}`,
-      );
+      await taQualityWorkbenchApi.claimReview(selectedReview.id, selectedReview.version, key);
+      claimKeyRef.current = null;
       setToast("已认领抽检任务，请逐项核对六维指标后提交。");
-      await load();
-    } catch (requestError) {
-      setError(formatSafeHomeError(requestError, "认领失败，请稍后重试。"));
+      await loadReviews({ preserveDirtyDraft: false, forceHydrate: true });
+    } catch (caught) {
+      const classified = classifyApiError(caught, "认领失败，请稍后重试。");
+      if (classified.status === 409) {
+        setReviewConflict(classified);
+      } else {
+        setActionError(classified);
+      }
     } finally {
       setSaving(false);
     }
@@ -545,23 +952,40 @@ export function TherapeuticAssessmentQualityWorkbench() {
 
   const complete = async () => {
     if (!selectedReview) return;
+    if (missingConcernDetails) {
+      setActionError({
+        status: 400,
+        code: "validation_error",
+        message: "凡标记为「需要修复」的质量维度，均须同时填写问题说明和依据引用。",
+      });
+      return;
+    }
     setSaving(true);
-    setError("");
+    setActionError(null);
+    setReviewConflict(null);
+    const payload = {
+      expected_version: selectedReview.version,
+      dimensions: dimensionDraft,
+      decision: (hasConcern ? "remediation_required" : "pass") as "pass" | "remediation_required",
+      remediation_summary: hasConcern ? remediationSummary.trim() : undefined,
+    };
+    const sig = `complete:${selectedReview.id}:v${selectedReview.version}:${JSON.stringify(payload)}`;
+    const key = getOrCreateStableKey(completeKeyRef, "ta-quality-complete", sig);
     try {
-      await safeHomeApi.completeTherapeuticAssessmentQualityReview(
-        selectedReview.id,
-        {
-          expected_version: selectedReview.version,
-          dimensions: dimensionDraft,
-          decision: hasConcern ? "remediation_required" : "pass",
-          remediation_summary: hasConcern ? remediationSummary.trim() : undefined,
-        },
-        `quality-complete-${selectedReview.id}-${Date.now()}`,
-      );
+      await taQualityWorkbenchApi.completeReview(selectedReview.id, payload, key);
+      completeKeyRef.current = null;
       setToast(hasConcern ? "已转入修复流程，原始记录完整保留。" : "质量抽检已确认通过。");
-      await load();
-    } catch (requestError) {
-      setError(formatSafeHomeError(requestError, "提交复核结论失败。"));
+      await Promise.all([
+        loadReviews({ preserveDirtyDraft: false, forceHydrate: true }),
+        hasConcern ? loadIncidents({ preserveDirtyForm: true }) : Promise.resolve(true),
+      ]);
+    } catch (caught) {
+      const classified = classifyApiError(caught, "提交复核结论失败。");
+      if (classified.status === 409) {
+        setReviewConflict(classified);
+      } else {
+        setActionError(classified);
+      }
     } finally {
       setSaving(false);
     }
@@ -569,40 +993,53 @@ export function TherapeuticAssessmentQualityWorkbench() {
 
   const parsedParticipantCount = Number(impactParticipantCount);
   const participantCountValid =
-    Number.isInteger(parsedParticipantCount) && parsedParticipantCount >= 1 && parsedParticipantCount <= 100000;
+    Number.isInteger(parsedParticipantCount) &&
+    parsedParticipantCount >= TA_QUALITY_LIMITS.participantCountMin &&
+    parsedParticipantCount <= TA_QUALITY_LIMITS.participantCountMax;
 
   const analyzeIncident = async () => {
     if (!selectedIncident || !impactSummary.trim()) return;
     if (!participantCountValid) {
-      setError("预计影响人数须为大于等于 1 的整数。");
+      setActionError({
+        status: 400,
+        code: "validation_error",
+        message: "预计影响人数须为 1 至 100000 的整数。",
+      });
       return;
     }
     setSaving(true);
-    setError("");
+    setActionError(null);
+    setIncidentConflict(null);
+    const payload = {
+      expected_version: selectedIncident.version,
+      impact_analysis: {
+        severity: impactSeverity,
+        affected_scope: impactScope,
+        affected_participant_count: parsedParticipantCount,
+        immediate_action: impactSummary.trim(),
+        evidence_refs: [
+          selectedIncident.feedback_id
+            ? `feedback:${selectedIncident.feedback_id}`
+            : `case:${selectedIncident.case_id}`,
+        ],
+      },
+    };
+    const sig = `analyze:${selectedIncident.id}:v${selectedIncident.version}:${JSON.stringify(payload)}`;
+    const key = getOrCreateStableKey(analyzeKeyRef, "ta-quality-analysis", sig);
     try {
-      await safeHomeApi.analyzeTherapeuticAssessmentQualityIncident(
-        selectedIncident.id,
-        {
-          expected_version: selectedIncident.version,
-          impact_analysis: {
-            severity: impactSeverity,
-            affected_scope: impactScope,
-            affected_participant_count: parsedParticipantCount,
-            immediate_action: impactSummary.trim(),
-            evidence_refs: [
-              selectedIncident.feedback_id
-                ? `feedback:${selectedIncident.feedback_id}`
-                : `case:${selectedIncident.case_id}`,
-            ],
-          },
-        },
-        `quality-analysis-${selectedIncident.id}-${Date.now()}`,
-      );
+      await taQualityWorkbenchApi.analyzeIncident(selectedIncident.id, payload, key);
+      analyzeKeyRef.current = null;
       setToast("影响分析已保存，等待另一位监督人员独立结案。");
       resetIncidentForm();
-      await load();
-    } catch (requestError) {
-      setError(formatSafeHomeError(requestError, "影响分析保存失败。"));
+      // Only reload incidents so left-side unsaved 6-dimension draft stays intact.
+      await loadIncidents({ preserveDirtyForm: false });
+    } catch (caught) {
+      const classified = classifyApiError(caught, "影响分析保存失败。");
+      if (classified.status === 409) {
+        setIncidentConflict(classified);
+      } else {
+        setActionError(classified);
+      }
     } finally {
       setSaving(false);
     }
@@ -610,27 +1047,49 @@ export function TherapeuticAssessmentQualityWorkbench() {
 
   const executeResolveIncident = async () => {
     if (!selectedIncident || !resolutionSummary.trim()) return;
+    const effectiveAction: TaQualityResolutionAction = selectedIncidentCanModifyFeedback
+      ? resolutionAction
+      : "no_change";
+    if (effectiveAction === "correct" && !replacementFeedbackId.trim()) {
+      setActionError({
+        status: 400,
+        code: "validation_error",
+        message: "选择「更正并替换原反馈」时，必须填写已发送的修订反馈编号。",
+      });
+      return;
+    }
     setSaving(true);
-    setError("");
+    setActionError(null);
+    setIncidentConflict(null);
+    const payload = {
+      expected_version: selectedIncident.version,
+      resolution_action: effectiveAction,
+      resolution_summary: resolutionSummary.trim(),
+      replacement_feedback_id:
+        effectiveAction === "correct" ? replacementFeedbackId.trim() : undefined,
+    };
+    const sig = `resolve:${selectedIncident.id}:v${selectedIncident.version}:${JSON.stringify(payload)}`;
+    const key = getOrCreateStableKey(resolveKeyRef, "ta-quality-resolution", sig);
     try {
-      await safeHomeApi.resolveTherapeuticAssessmentQualityIncident(
-        selectedIncident.id,
-        {
-          expected_version: selectedIncident.version,
-          resolution_action: resolutionAction,
-          resolution_summary: resolutionSummary.trim(),
-        },
-        `quality-resolution-${selectedIncident.id}-${Date.now()}`,
-      );
+      await taQualityWorkbenchApi.resolveIncident(selectedIncident.id, payload, key);
+      resolveKeyRef.current = null;
       setToast(
-        resolutionAction === "withdraw"
+        effectiveAction === "withdraw"
           ? "已撤回原反馈并向参与者发送站内说明。"
-          : "结案结果已存档，并已向参与者发送站内说明。",
+          : effectiveAction === "correct"
+            ? "已关联修订反馈完成更正结案，并向参与者发送站内说明。"
+            : "结案结果已存档，并已向参与者发送站内说明。",
       );
       resetIncidentForm();
-      await load();
-    } catch (requestError) {
-      setError(formatSafeHomeError(requestError, "独立结案保存失败。"));
+      // Reload incidents only; never overwrite an active 6-dimension review draft.
+      await loadIncidents({ preserveDirtyForm: false });
+    } catch (caught) {
+      const classified = classifyApiError(caught, "独立结案保存失败。");
+      if (classified.status === 409) {
+        setIncidentConflict(classified);
+      } else {
+        setActionError(classified);
+      }
     } finally {
       setSaving(false);
     }
@@ -638,7 +1097,7 @@ export function TherapeuticAssessmentQualityWorkbench() {
 
   const requestResolveIncident = () => {
     if (!selectedIncident || !resolutionSummary.trim()) return;
-    if (resolutionAction === "withdraw") {
+    if (selectedIncidentCanModifyFeedback && resolutionAction === "withdraw") {
       setConfirmDialog({
         kind: "withdraw_incident",
         title: "确认撤回原反馈并通知参与者？",
@@ -659,10 +1118,73 @@ export function TherapeuticAssessmentQualityWorkbench() {
       await executeResolveIncident();
     } else if (current.kind === "discard_review_switch" && current.targetId) {
       commitReviewSwitch(current.targetId);
+    } else if (current.kind === "discard_review_filter" && current.targetFilter !== undefined) {
+      setReviewStatusFilter(current.targetFilter as ReviewStatusFilter);
+      setReviewPage(1);
+    } else if (current.kind === "discard_review_page" && current.targetPage) {
+      setReviewPage(current.targetPage);
     } else if (current.kind === "discard_incident_switch" && current.targetId) {
       commitIncidentSwitch(current.targetId);
+    } else if (current.kind === "discard_incident_filter" && current.targetFilter !== undefined) {
+      setIncidentStatusFilter(current.targetFilter as IncidentStatusFilter);
+      setIncidentPage(1);
+    } else if (current.kind === "discard_incident_page" && current.targetPage) {
+      setIncidentPage(current.targetPage);
     }
   };
+
+  const reviewFilterOptions = useMemo<ReadonlyArray<WbSegmentedOption<ReviewStatusFilter>>>(
+    () => [
+      { value: "", label: "全部", count: reviewStatusFilter === "" ? reviewsTotal : undefined },
+      {
+        value: "pending",
+        label: "待认领",
+        count: reviewStatusFilter === "pending" ? reviewsTotal : undefined,
+      },
+      {
+        value: "in_review",
+        label: "复核中",
+        count: reviewStatusFilter === "in_review" ? reviewsTotal : undefined,
+      },
+      {
+        value: "passed",
+        label: "已通过",
+        count: reviewStatusFilter === "passed" ? reviewsTotal : undefined,
+      },
+      {
+        value: "remediation_required",
+        label: "需修复",
+        tone: "warn",
+        count: reviewStatusFilter === "remediation_required" ? reviewsTotal : undefined,
+      },
+    ],
+    [reviewStatusFilter, reviewsTotal],
+  );
+
+  const incidentFilterOptions = useMemo<ReadonlyArray<WbSegmentedOption<IncidentStatusFilter>>>(
+    () => [
+      { value: "", label: "全部", count: incidentStatusFilter === "" ? incidentsTotal : undefined },
+      {
+        value: "reported",
+        label: "已上报",
+        tone: "danger",
+        count: incidentStatusFilter === "reported" ? incidentsTotal : undefined,
+      },
+      {
+        value: "independent_review",
+        label: "待独立结案",
+        tone: "warn",
+        count: incidentStatusFilter === "independent_review" ? incidentsTotal : undefined,
+      },
+      {
+        value: "resolved",
+        label: "已处理",
+        tone: "ok",
+        count: incidentStatusFilter === "resolved" ? incidentsTotal : undefined,
+      },
+    ],
+    [incidentStatusFilter, incidentsTotal],
+  );
 
   const expandedGateMeta = expandedGate
     ? GATE_ITEMS.find(([name]) => name === expandedGate) || null
@@ -670,49 +1192,147 @@ export function TherapeuticAssessmentQualityWorkbench() {
   const expandedGateCheck =
     expandedGate && productionGate ? productionGate.checks[expandedGate] : null;
 
-  const reviewStatusCounts = useMemo(() => {
-    const counts: Record<string, number> = { "": reviews.length };
-    for (const item of reviews) {
-      counts[item.status] = (counts[item.status] || 0) + 1;
-    }
-    return counts;
-  }, [reviews]);
-
-  const incidentStatusCounts = useMemo(() => {
-    const counts: Record<string, number> = { "": incidents.length };
-    for (const item of incidents) {
-      counts[item.status] = (counts[item.status] || 0) + 1;
-    }
-    return counts;
-  }, [incidents]);
+  const isAnyLoading = reviewsLoading || incidentsLoading;
 
   return (
     <section className="dashboardShell qualityWorkbench governanceDesk" aria-labelledby="quality-title">
       <PageHeader className="dashboardHeader">
         <div>
           <h1 id="quality-title">评估质量监督</h1>
-          <p className="summary">开展协作评估的六维质量抽检、问题修复跟进、投诉影响分析与独立结案，并查看上线门禁就绪状态。</p>
+          <p className="summary">
+            开展协作评估的六维质量抽检、问题修复跟进、投诉影响分析与独立结案，并查看上线门禁就绪状态。
+          </p>
         </div>
         <div className="dashboardActions">
-          <a className="secondaryButton" href="/research/therapeutic-assessment">
+          <AppLink className="secondaryButton" to="/research/therapeutic-assessment">
             返回协作工作台
-          </a>
-          <button className="primaryButton" type="button" onClick={() => void load()} disabled={loading}>
-            {loading ? "同步中..." : "刷新队列"}
+          </AppLink>
+          <button
+            className="primaryButton"
+            type="button"
+            onClick={() => void refreshAll(true)}
+            disabled={isAnyLoading || saving}
+          >
+            {isAnyLoading ? "同步中..." : "刷新队列"}
           </button>
         </div>
       </PageHeader>
 
-      {runtime ? (
-        <div className={`qualityRuntime ${runtime.paused ? "qualityRuntime--paused" : ""}`} role="status">
+      {authBlockingError ? (
+        <div className="wbToast wbToast--error" role="alert">
+          <div className="wbDetailBlock">
+            <strong>
+              {authBlockingError.status === 401 ? "登录状态已失效" : "权限边界提示"}
+            </strong>
+            <p className="wbMutedNote">{authBlockingError.message}</p>
+            <div className="wbPillGroup">
+              {authBlockingError.status === 401 ? (
+                <AppLink className="primaryButton" to="/login">
+                  前往重新登录
+                </AppLink>
+              ) : (
+                <AppLink className="secondaryButton" to="/dashboard">
+                  返回工作台总览
+                </AppLink>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {!authBlockingError && actionError ? (
+        <div className="wbToast wbToast--error" role="alert">
+          <span>{actionError.message}</span>
+          <button
+            type="button"
+            className="wbToastDismiss"
+            onClick={() => setActionError(null)}
+            aria-label="关闭错误提示"
+          >
+            ×
+          </button>
+        </div>
+      ) : null}
+
+      {toast ? (
+        <div className="wbToast wbToast--success wbFloatingToast" role="status" aria-live="polite">
+          <span>{toast}</span>
+          <button
+            type="button"
+            className="wbToastDismiss"
+            onClick={() => setToast("")}
+            aria-label="关闭通知"
+          >
+            ×
+          </button>
+        </div>
+      ) : null}
+
+      <div className="wbKpiStrip wbKpiStrip--4" aria-label="评估质量监督核心指标">
+        <WbKpiCard
+          label="质量队列待办 / 超时"
+          value={runtime ? `${runtime.pending_count} / ${runtime.overdue_count}` : "—"}
+          badge={runtime?.paused ? "新受理已暂停" : runtime ? "运行正常" : undefined}
+          tone={runtime?.paused || (runtime?.overdue_count ?? 0) > 0 ? "danger" : "teal"}
+          meta={
+            runtime?.reason
+              ? mapLabel(RUNTIME_REASON_LABELS, runtime.reason, "队列暂停保护生效中")
+              : runtime
+                ? `规则版本 ${runtime.policy_version}`
+                : "正在核对运行态"
+          }
+        />
+        <WbKpiCard
+          label="当前筛选抽检任务"
+          value={reviewsTotal}
+          tone="default"
+          meta={`本页 ${reviews.length} 项（第 ${reviewPage} 页）`}
+          onClick={() => setActiveShortcutPane("reviews")}
+          active={activeShortcutPane === "reviews"}
+        />
+        <WbKpiCard
+          label="质量事件与异议"
+          value={incidentsTotal}
+          badge={highSeverityCount > 0 ? `本页高危 ${highSeverityCount}` : undefined}
+          tone={highSeverityCount > 0 ? "danger" : "warn"}
+          meta={`本页 ${incidents.length} 项（第 ${incidentPage} 页）`}
+          onClick={() => setActiveShortcutPane("incidents")}
+          active={activeShortcutPane === "incidents"}
+        />
+        <WbKpiCard
+          label="上线门禁就绪度"
+          value={readinessStats ? `${readinessStats.passedGates} / ${readinessStats.totalGates}` : "—"}
+          badge={
+            productionGate
+              ? productionGate.status === "blocked"
+                ? "待补材料"
+                : "待签批"
+              : undefined
+          }
+          tone={
+            readinessStats && readinessStats.passedGates === readinessStats.totalGates
+              ? "teal"
+              : "warn"
+          }
+          progressPercent={readinessStats?.percent}
+          meta={
+            readinessStats
+              ? `待补 ${readinessStats.totalMissing} 项 / 已核验 ${readinessStats.totalVerifiedEvidence} 项`
+              : gateError
+                ? "门禁状态读取异常"
+                : "正在核查上线门禁"
+          }
+        />
+      </div>
+
+      {runtime?.paused ? (
+        <div className="qualityRuntime qualityRuntime--paused" role="alert">
           <div className="qualityRuntimeLeft">
-            <span className={`wbDot ${runtime.paused ? "wbDot--danger" : "wbDot--ok"}`} aria-hidden="true" />
-            <strong>{runtime.paused ? "新协作记录已暂停受理" : "质量抽检队列运行正常"}</strong>
-            {runtime.reason ? (
-              <span className="wbMuted">
-                {mapLabel(RUNTIME_REASON_LABELS, runtime.reason, "队列暂停保护生效中")}
-              </span>
-            ) : null}
+            <span className="wbDot wbDot--danger" aria-hidden="true" />
+            <strong>新协作记录已暂停受理</strong>
+            <span className="wbMuted">
+              {mapLabel(RUNTIME_REASON_LABELS, runtime.reason, "队列暂停保护生效中")}
+            </span>
           </div>
           <div className="qualityRuntimeRight wbTabular">
             <span>待处理 {runtime.pending_count} 项</span>
@@ -723,17 +1343,15 @@ export function TherapeuticAssessmentQualityWorkbench() {
         </div>
       ) : null}
 
-      {error ? (
-        <div className="status error" role="alert">
-          {error}
-        </div>
-      ) : null}
-
-      {toast ? (
-        <div className="wbToast wbToast--success wbFloatingToast" role="status">
-          <span>{toast}</span>
-          <button type="button" className="wbToastDismiss" onClick={() => setToast("")} aria-label="关闭通知">
-            ×
+      {gateError && gateError.status !== 401 && gateError.status !== 403 ? (
+        <div className="wbInlineConfirm" role="alert">
+          <span>上线门禁检查加载失败：{gateError.message}</span>
+          <button
+            type="button"
+            className="wbGhostBtn wbCompactBtn"
+            onClick={() => void loadProductionGate()}
+          >
+            重新加载门禁
           </button>
         </div>
       ) : null}
@@ -751,15 +1369,22 @@ export function TherapeuticAssessmentQualityWorkbench() {
 
           <div className="qualityReadinessRow wbTabular">
             <span>
-              总就绪度：已通过 <strong>{readinessStats.passedGates}</strong> / {readinessStats.totalGates} 项门禁（
-              {readinessStats.percent}%）
+              总就绪度：已通过 <strong>{readinessStats.passedGates}</strong> /{" "}
+              {readinessStats.totalGates} 项门禁（{readinessStats.percent}%）
             </span>
             <span>
               待补充材料共 <strong>{readinessStats.totalMissing}</strong> 项 / 已核验生产证据{" "}
               <strong>{readinessStats.totalVerifiedEvidence}</strong> 项（点击下方任一门禁卡片展开清单）
             </span>
           </div>
-          <div className="qualityProgressTrack" role="progressbar" aria-valuenow={readinessStats.percent} aria-valuemin={0} aria-valuemax={100} aria-label="上线准备总就绪度">
+          <div
+            className="qualityProgressTrack"
+            role="progressbar"
+            aria-valuenow={readinessStats.percent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="上线准备总就绪度"
+          >
             <span className="qualityProgressFill" style={{ width: `${readinessStats.percent}%` }} />
           </div>
 
@@ -778,12 +1403,17 @@ export function TherapeuticAssessmentQualityWorkbench() {
                 >
                   <div className="productionGateCardTop">
                     <strong>{label}</strong>
-                    <span className={`wbDot ${check.passed ? "wbDot--ok" : "wbDot--warn"}`} aria-hidden="true" />
+                    <span
+                      className={`wbDot ${check.passed ? "wbDot--ok" : "wbDot--warn"}`}
+                      aria-hidden="true"
+                    />
                   </div>
                   <span className="wbTabular">
                     {check.passed ? "已就绪" : `待补充 ${check.missing.length} 项`}
                   </span>
-                  <span className="productionGateCardCue">{isExpanded ? "收起明细" : "查看明细"}</span>
+                  <span className="productionGateCardCue">
+                    {isExpanded ? "收起明细" : "查看明细"}
+                  </span>
                 </button>
               );
             })}
@@ -843,40 +1473,42 @@ export function TherapeuticAssessmentQualityWorkbench() {
             <div>
               <h2 id="review-queue-title">六维质量抽检队列</h2>
             </div>
-            <span className="wbTabular">{filteredReviews.length} 项</span>
+            <span className="wbTabular">共 {reviewsTotal} 项</span>
           </div>
 
-          <div className="wbFilterChipRow" style={{ marginBottom: "12px" }} role="group" aria-label="抽检任务状态筛选">
-            {(
-              [
-                ["", "全部"],
-                ["pending", "待认领"],
-                ["in_review", "复核中"],
-                ["passed", "已通过"],
-                ["remediation_required", "需修复"],
-              ] as const
-            ).map(([statusKey, label]) => (
+          <div style={{ marginBottom: "12px" }}>
+            <WbSegmentedTabs
+              options={reviewFilterOptions}
+              value={reviewStatusFilter}
+              onChange={handleReviewFilterChange}
+              ariaLabel="抽检任务状态筛选"
+              layoutId="ta-quality-review-filter"
+              compact
+            />
+          </div>
+
+          {reviewsError && reviewsError.status !== 401 && reviewsError.status !== 403 ? (
+            <div className="wbToast wbToast--error" role="alert">
+              <span>{reviewsError.message}</span>
               <button
-                key={statusKey || "all"}
                 type="button"
-                className={`wbFilterChip ${reviewStatusFilter === statusKey ? "isActive" : ""}`}
-                onClick={() => handleReviewFilterChange(statusKey)}
+                className="wbGhostBtn wbCompactBtn"
+                onClick={() => void loadReviews({ preserveDirtyDraft: true })}
               >
-                <span>{label}</span>
-                <span className="wbTabular">{reviewStatusCounts[statusKey] || 0}</span>
+                重试
               </button>
-            ))}
-          </div>
+            </div>
+          ) : null}
 
-          {loading ? <p className="wbMuted">正在读取抽检队列...</p> : null}
-          {!loading && !filteredReviews.length ? (
+          {reviewsLoading ? <p className="wbMuted">正在读取抽检队列...</p> : null}
+          {!reviewsLoading && !reviewsError && !reviews.length ? (
             <p className="emptyCopy">
-              {reviews.length ? "当前筛选状态下没有抽检任务。" : "当前权限范围内没有待抽检任务。"}
+              {reviewStatusFilter ? "当前筛选状态下没有抽检任务。" : "当前权限范围内没有待抽检任务。"}
             </p>
           ) : null}
 
           <div className="qualityList" role="list">
-            {filteredReviews.map((item) => {
+            {reviews.map((item) => {
               const isSelected = selectedReviewId === item.id;
               return (
                 <button
@@ -902,14 +1534,19 @@ export function TherapeuticAssessmentQualityWorkbench() {
                       />
                       <span>{item.assessment_question || "协作评估记录"}</span>
                     </span>
-                    <span className={`wbPill ${item.overdue ? "wbPill--danger" : "wbPill--neutral"}`}>
-                      {item.overdue ? "已超时" : "时限内"}
-                    </span>
+                    <div className="wbPillGroup">
+                      {isSelected && isReviewDirty ? (
+                        <span className="wbPill wbPill--warn">草稿未提交</span>
+                      ) : null}
+                      <span className={`wbPill ${item.overdue ? "wbPill--danger" : "wbPill--neutral"}`}>
+                        {item.overdue ? "已超时" : "时限内"}
+                      </span>
+                    </div>
                   </div>
                   <div className="wbListRowMeta">
                     <span>
                       {mapLabel(SERVICE_LEVEL_LABELS, item.service_level, item.service_level)} /{" "}
-                      {mapLabel(REVIEW_STATUS_LABELS, item.status, "处理中")}
+                      {mapLabel(REVIEW_STATUS_LABELS, item.status, "处理中")} / 版本 v{item.version}
                     </span>
                     <span>截止 {formatDateTime(item.due_at)}</span>
                   </div>
@@ -917,6 +1554,15 @@ export function TherapeuticAssessmentQualityWorkbench() {
               );
             })}
           </div>
+
+          <WbPaginationBar
+            page={reviewPage}
+            pageSize={PAGE_SIZE}
+            total={reviewsTotal}
+            busy={reviewsLoading}
+            onPageChange={handleReviewPageChange}
+            summaryLabel="抽检队列"
+          />
 
           {selectedReview ? (
             <div className="qualityDetail">
@@ -928,18 +1574,88 @@ export function TherapeuticAssessmentQualityWorkbench() {
                   <span className="wbPill wbPill--neutral">
                     {mapLabel(SAMPLE_REASON_LABELS, selectedReview.sample_reason, "常规质量抽检")}
                   </span>
+                  <span className="wbPill wbPill--neutral wbTabular">版本 v{selectedReview.version}</span>
                   <span className="wbMuted wbTabular">截止时间：{formatDateTime(selectedReview.due_at)}</span>
                 </div>
-                <a
+                <AppLink
                   className="wbTonalBtn"
-                  href={`/research/therapeutic-assessment?case_id=${encodeURIComponent(selectedReview.case_id)}`}
+                  to={`/research/therapeutic-assessment?case_id=${encodeURIComponent(selectedReview.case_id)}`}
                 >
                   去协作工作台查看个案
-                </a>
+                </AppLink>
               </div>
 
+              {reviewVersionSyncNotice ? (
+                <div className="wbInlineConfirm" role="status">
+                  <span>{reviewVersionSyncNotice}</span>
+                  <div className="wbActionRow">
+                    <button
+                      type="button"
+                      className="wbGhostBtn wbCompactBtn"
+                      onClick={() => {
+                        draftBaseVersionRef.current = selectedReview.version;
+                        setReviewVersionSyncNotice("");
+                      }}
+                    >
+                      继续保留草稿
+                    </button>
+                    <button
+                      type="button"
+                      className="secondaryButton wbCompactBtn"
+                      onClick={() => hydrateReviewDraft(selectedReview)}
+                    >
+                      放弃草稿并加载远端
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+
+              {reviewConflict ? (
+                <div className="wbToast wbToast--error" role="alert">
+                  <div className="wbDetailBlock">
+                    <strong>版本或状态冲突（409）</strong>
+                    <p className="wbMutedNote">
+                      {reviewConflict.message} 当前六维草稿已为您保留，未发生丢失。
+                    </p>
+                    <div className="wbActionRow">
+                      <button
+                        type="button"
+                        className="secondaryButton wbCompactBtn"
+                        disabled={reviewsLoading}
+                        onClick={async () => {
+                          claimKeyRef.current = null;
+                          completeKeyRef.current = null;
+                          setReviewConflict(null);
+                          await loadReviews({ preserveDirtyDraft: true });
+                        }}
+                      >
+                        保留草稿并同步最新版本
+                      </button>
+                      <button
+                        type="button"
+                        className="wbGhostBtn wbCompactBtn"
+                        disabled={reviewsLoading}
+                        onClick={async () => {
+                          claimKeyRef.current = null;
+                          completeKeyRef.current = null;
+                          setReviewConflict(null);
+                          await loadReviews({ preserveDirtyDraft: false, forceHydrate: true });
+                        }}
+                      >
+                        放弃草稿并重置为远端版本
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+
               {selectedReview.status === "pending" ? (
-                <button className="primaryButton" type="button" onClick={() => void claim()} disabled={saving}>
+                <button
+                  className="primaryButton"
+                  type="button"
+                  onClick={() => void claim()}
+                  disabled={saving}
+                >
                   认领抽检任务
                 </button>
               ) : null}
@@ -961,7 +1677,7 @@ export function TherapeuticAssessmentQualityWorkbench() {
                                   ...current,
                                   [name]: {
                                     ...current[name],
-                                    status: event.target.value as DimensionStatus,
+                                    status: event.target.value as TaQualityDimensionStatus,
                                   },
                                 }))
                               }
@@ -974,9 +1690,10 @@ export function TherapeuticAssessmentQualityWorkbench() {
                           {entry.status === "concern" ? (
                             <div className="qualityDimensionInputs">
                               <label>
-                                问题说明
+                                问题说明（必填，最多 {TA_QUALITY_LIMITS.dimensionNoteMax} 字）
                                 <input
                                   value={entry.note}
+                                  maxLength={TA_QUALITY_LIMITS.dimensionNoteMax}
                                   onChange={(event) =>
                                     setDimensionDraft((current) => ({
                                       ...current,
@@ -986,9 +1703,10 @@ export function TherapeuticAssessmentQualityWorkbench() {
                                 />
                               </label>
                               <label>
-                                依据引用
+                                依据引用（必填，最多 {TA_QUALITY_LIMITS.dimensionEvidenceRefMax} 字）
                                 <input
                                   value={entry.evidence_ref}
+                                  maxLength={TA_QUALITY_LIMITS.dimensionEvidenceRefMax}
                                   onChange={(event) =>
                                     setDimensionDraft((current) => ({
                                       ...current,
@@ -1005,19 +1723,25 @@ export function TherapeuticAssessmentQualityWorkbench() {
                   </div>
                   {hasConcern ? (
                     <label className="qualityTextField">
-                      修复意见
+                      修复意见（最多 {TA_QUALITY_LIMITS.remediationSummaryMax} 字）
                       <textarea
                         value={remediationSummary}
+                        maxLength={TA_QUALITY_LIMITS.remediationSummaryMax}
                         onChange={(event) => setRemediationSummary(event.target.value)}
                         placeholder="写明具体问题及建议修复方向"
                       />
                     </label>
                   ) : null}
+                  {missingConcernDetails ? (
+                    <p className="wbMutedNote">
+                      请为所有标记「需要修复」的维度补齐问题说明与依据引用后再提交。
+                    </p>
+                  ) : null}
                   <button
                     className="primaryButton"
                     type="button"
                     onClick={() => void complete()}
-                    disabled={saving || (hasConcern && !remediationSummary.trim())}
+                    disabled={saving || missingConcernDetails || (hasConcern && !remediationSummary.trim())}
                   >
                     {hasConcern ? "提交并转入修复流程" : "确认抽检通过"}
                   </button>
@@ -1028,14 +1752,18 @@ export function TherapeuticAssessmentQualityWorkbench() {
                 <div className="qualityReadonlyDims" aria-label="已完成六维抽检结论">
                   {DIMENSIONS.map((name) => {
                     const entry = selectedReview.dimensions?.[name];
-                    const st: DimensionStatus = entry?.status || "pass";
+                    const st: TaQualityDimensionStatus = entry?.status || "pass";
                     return (
                       <div key={name} className="qualityReadonlyDimRow">
                         <span>{DIMENSION_LABELS[name]}</span>
                         <div className="wbPillGroup">
                           <span
                             className={`wbPill ${
-                              st === "concern" ? "wbPill--warn" : st === "pass" ? "wbPill--teal" : "wbPill--neutral"
+                              st === "concern"
+                                ? "wbPill--warn"
+                                : st === "pass"
+                                  ? "wbPill--teal"
+                                  : "wbPill--neutral"
                             }`}
                           >
                             {DIMENSION_STATUS_LABELS[st]}
@@ -1062,39 +1790,45 @@ export function TherapeuticAssessmentQualityWorkbench() {
             <div>
               <h2 id="incident-title">异议与质量事件处理</h2>
             </div>
-            <span className="wbTabular">{filteredIncidents.length} 项</span>
+            <span className="wbTabular">共 {incidentsTotal} 项</span>
           </div>
 
-          <div className="wbFilterChipRow" style={{ marginBottom: "12px" }} role="group" aria-label="质量事件状态筛选">
-            {(
-              [
-                ["", "全部"],
-                ["reported", "已上报"],
-                ["independent_review", "待独立结案"],
-                ["resolved", "已处理"],
-              ] as const
-            ).map(([statusKey, label]) => (
+          <div style={{ marginBottom: "12px" }}>
+            <WbSegmentedTabs
+              options={incidentFilterOptions}
+              value={incidentStatusFilter}
+              onChange={handleIncidentFilterChange}
+              ariaLabel="质量事件状态筛选"
+              layoutId="ta-quality-incident-filter"
+              compact
+            />
+          </div>
+
+          {incidentsError && incidentsError.status !== 401 && incidentsError.status !== 403 ? (
+            <div className="wbToast wbToast--error" role="alert">
+              <span>{incidentsError.message}</span>
               <button
-                key={statusKey || "all"}
                 type="button"
-                className={`wbFilterChip ${incidentStatusFilter === statusKey ? "isActive" : ""}`}
-                onClick={() => handleIncidentFilterChange(statusKey)}
+                className="wbGhostBtn wbCompactBtn"
+                onClick={() => void loadIncidents({ preserveDirtyForm: true })}
               >
-                <span>{label}</span>
-                <span className="wbTabular">{incidentStatusCounts[statusKey] || 0}</span>
+                重试
               </button>
-            ))}
-          </div>
+            </div>
+          ) : null}
 
-          {!loading && !filteredIncidents.length ? (
+          {incidentsLoading ? <p className="wbMuted">正在读取质量事件...</p> : null}
+          {!incidentsLoading && !incidentsError && !incidents.length ? (
             <p className="emptyCopy">
-              {incidents.length ? "当前筛选状态下没有质量事件。" : "当前权限范围内没有待处理的质量事件。"}
+              {incidentStatusFilter ? "当前筛选状态下没有质量事件。" : "当前权限范围内没有待处理的质量事件。"}
             </p>
           ) : null}
 
           <div className="qualityList" role="list">
-            {filteredIncidents.map((item) => {
+            {incidents.map((item) => {
               const isSelected = selectedIncidentId === item.id;
+              const severity = getIncidentSeverity(item);
+              const isUrgentSeverity = severity === "critical" || severity === "high";
               return (
                 <button
                   key={item.id}
@@ -1107,7 +1841,7 @@ export function TherapeuticAssessmentQualityWorkbench() {
                     <span className="wbListRowTitle">
                       <span
                         className={`wbDot ${
-                          item.status === "reported"
+                          isUrgentSeverity || item.status === "reported"
                             ? "wbDot--danger"
                             : item.status === "independent_review"
                               ? "wbDot--warn"
@@ -1117,19 +1851,38 @@ export function TherapeuticAssessmentQualityWorkbench() {
                       />
                       <span>{mapLabel(INCIDENT_CATEGORY_LABELS, item.category, "质量事件")}</span>
                     </span>
-                    <span className="wbPill wbPill--neutral">
-                      {mapLabel(INCIDENT_STATUS_LABELS, item.status, "处理中")}
-                    </span>
+                    <div className="wbPillGroup">
+                      {severity ? (
+                        <span className={`wbPill ${severityPillClass(severity)}`}>
+                          {mapLabel(SEVERITY_LABELS, severity, severity)}
+                        </span>
+                      ) : null}
+                      <span className="wbPill wbPill--neutral">
+                        {mapLabel(INCIDENT_STATUS_LABELS, item.status, "处理中")}
+                      </span>
+                    </div>
                   </div>
                   <p className="wbListRowExcerpt">{item.description}</p>
                   <div className="wbListRowMeta">
-                    <span>{mapLabel(INCIDENT_SOURCE_LABELS, item.source_type, "事件上报")}</span>
+                    <span>
+                      {mapLabel(INCIDENT_SOURCE_LABELS, item.source_type, "事件上报")} /{" "}
+                      {incidentHasFeedback(item) ? "含关联反馈" : "无关联反馈"} / 版本 v{item.version}
+                    </span>
                     <span>{formatDateTime(item.created_at)}</span>
                   </div>
                 </button>
               );
             })}
           </div>
+
+          <WbPaginationBar
+            page={incidentPage}
+            pageSize={PAGE_SIZE}
+            total={incidentsTotal}
+            busy={incidentsLoading}
+            onPageChange={handleIncidentPageChange}
+            summaryLabel="质量事件"
+          />
 
           {selectedIncident ? (
             <div className="qualityDetail">
@@ -1138,17 +1891,64 @@ export function TherapeuticAssessmentQualityWorkbench() {
                   <span className="wbPill wbPill--warn">
                     {mapLabel(INCIDENT_CATEGORY_LABELS, selectedIncident.category, "质量事件")}
                   </span>
+                  {getIncidentSeverity(selectedIncident) ? (
+                    <span className={`wbPill ${severityPillClass(getIncidentSeverity(selectedIncident))}`}>
+                      严重度：{mapLabel(SEVERITY_LABELS, getIncidentSeverity(selectedIncident), "中")}
+                    </span>
+                  ) : null}
                   <span className="wbPill wbPill--neutral">
                     {mapLabel(INCIDENT_STATUS_LABELS, selectedIncident.status, "处理中")}
                   </span>
+                  <span className="wbPill wbPill--neutral wbTabular">
+                    版本 v{selectedIncident.version}
+                  </span>
                 </div>
-                <a
+                <AppLink
                   className="wbTonalBtn"
-                  href={`/research/therapeutic-assessment?case_id=${encodeURIComponent(selectedIncident.case_id)}`}
+                  to={`/research/therapeutic-assessment?case_id=${encodeURIComponent(selectedIncident.case_id)}`}
                 >
                   去协作工作台查看个案
-                </a>
+                </AppLink>
               </div>
+
+              {incidentConflict ? (
+                <div className="wbToast wbToast--error" role="alert">
+                  <div className="wbDetailBlock">
+                    <strong>事件处理冲突（409）</strong>
+                    <p className="wbMutedNote">
+                      {incidentConflict.message} 当前输入内容已为您保留，请同步最新事件状态后重试。
+                    </p>
+                    <div className="wbActionRow">
+                      <button
+                        type="button"
+                        className="secondaryButton wbCompactBtn"
+                        disabled={incidentsLoading}
+                        onClick={async () => {
+                          analyzeKeyRef.current = null;
+                          resolveKeyRef.current = null;
+                          setIncidentConflict(null);
+                          await loadIncidents({ preserveDirtyForm: true });
+                        }}
+                      >
+                        保留填写并同步最新事件版本
+                      </button>
+                      <button
+                        type="button"
+                        className="wbGhostBtn wbCompactBtn"
+                        disabled={incidentsLoading}
+                        onClick={async () => {
+                          analyzeKeyRef.current = null;
+                          resolveKeyRef.current = null;
+                          resetIncidentForm();
+                          await loadIncidents({ preserveDirtyForm: false });
+                        }}
+                      >
+                        清空表单并重载
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
 
               <div className="wbSoftBand">
                 <strong>诉求与期望处理方式</strong>
@@ -1161,7 +1961,9 @@ export function TherapeuticAssessmentQualityWorkbench() {
                 <div className="qualityImpactSummary" aria-label="已记录影响分析">
                   <strong>已登记影响分析</strong>
                   <div className="wbPillGroup wbTabular">
-                    <span className="wbPill wbPill--neutral">
+                    <span
+                      className={`wbPill ${severityPillClass(String(selectedIncident.impact_analysis.severity || ""))}`}
+                    >
                       严重度：
                       {mapLabel(SEVERITY_LABELS, String(selectedIncident.impact_analysis.severity || ""), "中")}
                     </span>
@@ -1192,11 +1994,13 @@ export function TherapeuticAssessmentQualityWorkbench() {
                       <span>严重度</span>
                       <select
                         value={impactSeverity}
-                        onChange={(event) => setImpactSeverity(event.target.value as ImpactSeverity)}
+                        onChange={(event) =>
+                          setImpactSeverity(event.target.value as TaQualityImpactSeverity)
+                        }
                       >
                         <option value="low">低（局部措辞或一般体验偏差）</option>
                         <option value="medium">中（单案内容需修订或补说明）</option>
-                        <option value="high">高（涉及误导、隐私或群体风险）</option>
+                        <option value="high">高危（涉及误导、隐私或群体风险）</option>
                         <option value="critical">紧急高危（需立即熔断止损）</option>
                       </select>
                     </label>
@@ -1204,7 +2008,9 @@ export function TherapeuticAssessmentQualityWorkbench() {
                       <span>影响范围</span>
                       <select
                         value={impactScope}
-                        onChange={(event) => setImpactScope(event.target.value as ImpactScope)}
+                        onChange={(event) =>
+                          setImpactScope(event.target.value as TaQualityImpactScope)
+                        }
                       >
                         <option value="single_case">单个个案</option>
                         <option value="same_batch_queue">同批队列</option>
@@ -1215,7 +2021,8 @@ export function TherapeuticAssessmentQualityWorkbench() {
                       <span>预计影响人数</span>
                       <input
                         type="number"
-                        min={1}
+                        min={TA_QUALITY_LIMITS.participantCountMin}
+                        max={TA_QUALITY_LIMITS.participantCountMax}
                         step={1}
                         value={impactParticipantCount}
                         onChange={(event) => setImpactParticipantCount(event.target.value)}
@@ -1227,6 +2034,7 @@ export function TherapeuticAssessmentQualityWorkbench() {
                     应急措施与影响分析
                     <textarea
                       value={impactSummary}
+                      maxLength={TA_QUALITY_LIMITS.remediationSummaryMax}
                       onChange={(event) => setImpactSummary(event.target.value)}
                       placeholder="写明核查结论、已采取的即时止损措施与后续建议"
                     />
@@ -1247,28 +2055,77 @@ export function TherapeuticAssessmentQualityWorkbench() {
                   <label className="wbFormField">
                     <span>处理方式</span>
                     <select
-                      value={resolutionAction}
-                      onChange={(event) => setResolutionAction(event.target.value as "no_change" | "withdraw")}
+                      value={selectedIncidentCanModifyFeedback ? resolutionAction : "no_change"}
+                      onChange={(event) =>
+                        setResolutionAction(event.target.value as TaQualityResolutionAction)
+                      }
                     >
                       <option value="no_change">保留原记录并附注双方理解</option>
-                      <option value="withdraw">撤回原反馈</option>
+                      {selectedIncidentCanModifyFeedback ? (
+                        <>
+                          <option value="correct">更正并替换原反馈</option>
+                          <option value="withdraw">撤回原反馈</option>
+                        </>
+                      ) : null}
                     </select>
                   </label>
+
+                  {!selectedIncidentCanModifyFeedback ? (
+                    <div className="wbReadonlyNotice" role="note">
+                      该事件未关联具体反馈版本，不支持撤回或替换原反馈；仅可保留原记录并向参与者发送站内说明。
+                    </div>
+                  ) : null}
+
+                  {selectedIncidentCanModifyFeedback && resolutionAction === "correct" ? (
+                    <div className="wbDetailBlock">
+                      <label className="wbFormField">
+                        <span>承接原版本的修订反馈编号（必填）</span>
+                        <input
+                          className="wbMono"
+                          value={replacementFeedbackId}
+                          maxLength={120}
+                          onChange={(event) => setReplacementFeedbackId(event.target.value)}
+                          placeholder="填写在协作工作台已发送的修订反馈编号"
+                        />
+                      </label>
+                      <p className="wbMutedNote">
+                        更正结案前，须先在协作工作台发送一份承接原反馈（
+                        <code className="wbMono">{selectedIncident.feedback_id}</code>
+                        ）的修订反馈，再将新反馈编号填入此处。
+                      </p>
+                    </div>
+                  ) : null}
+
                   <label className="qualityTextField">
-                    向参与者说明处理结果
+                    向参与者说明处理结果（最多 {TA_QUALITY_LIMITS.resolutionSummaryMax} 字）
                     <textarea
                       value={resolutionSummary}
+                      maxLength={TA_QUALITY_LIMITS.resolutionSummaryMax}
                       onChange={(event) => setResolutionSummary(event.target.value)}
                       placeholder="请使用尊重、非评判的语言向参与者说明核查结果与后续安排"
                     />
                   </label>
                   <button
-                    className={resolutionAction === "withdraw" ? "wbDangerBtn" : "primaryButton"}
+                    className={
+                      selectedIncidentCanModifyFeedback && resolutionAction === "withdraw"
+                        ? "wbDangerBtn"
+                        : "primaryButton"
+                    }
                     type="button"
                     onClick={requestResolveIncident}
-                    disabled={saving || !resolutionSummary.trim()}
+                    disabled={
+                      saving ||
+                      !resolutionSummary.trim() ||
+                      (selectedIncidentCanModifyFeedback &&
+                        resolutionAction === "correct" &&
+                        !replacementFeedbackId.trim())
+                    }
                   >
-                    {resolutionAction === "withdraw" ? "撤回原反馈并通知参与者" : "独立结案并发送通知"}
+                    {selectedIncidentCanModifyFeedback && resolutionAction === "withdraw"
+                      ? "撤回原反馈并通知参与者"
+                      : selectedIncidentCanModifyFeedback && resolutionAction === "correct"
+                        ? "确认更正替换并通知参与者"
+                        : "独立结案并发送通知"}
                   </button>
                 </>
               ) : null}
@@ -1280,6 +2137,11 @@ export function TherapeuticAssessmentQualityWorkbench() {
                     {mapLabel(RESOLUTION_ACTION_LABELS, selectedIncident.resolution_action, "已归档处理")}）
                   </strong>
                   <p>{selectedIncident.resolution_summary}</p>
+                  {selectedIncident.replacement_feedback_id ? (
+                    <p className="wbMutedNote">
+                      关联替代修订反馈：<code className="wbMono">{selectedIncident.replacement_feedback_id}</code>
+                    </p>
+                  ) : null}
                   <small>
                     站内通知状态：
                     {mapLabel(NOTIFICATION_STATUS_LABELS, selectedIncident.notification_status, "已处理")}
