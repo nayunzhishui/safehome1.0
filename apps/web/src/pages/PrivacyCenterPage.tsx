@@ -1,7 +1,7 @@
 // Author: Antigravity | Date: 2026-12-10 | Tool created by Antigravity
 // Web 隐私中心（Stage 13 · W13-11）：公网 2C 与统一构建均采用青瓷米纸编辑部外壳（CompanionShell），
 // 聚焦数据最小化前置、账号安全与主动改密、个人数据摘要导出、已连接登录方式轻列表、底部默认折叠危险操作区（7 天冷静期自助注销）与非医疗热线条；
-// 仅在 internal-admin 模式下以默认折叠卡保留研究授权撤回、受控删除申请记录与家庭绑定直达入口（零原生弹窗，隐藏原始 UUID）。
+// 全量统一构建均向已登录用户保留默认折叠的研究授权撤回、受控删除申请记录与家庭绑定直达入口（零原生弹窗，隐藏原始 UUID）。
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { CompanionShell } from "../components/CompanionShell";
 import { PasswordInput } from "../components/WebUi";
@@ -22,8 +22,6 @@ import {
   type SelfDeleteStatus,
 } from "../services/domains/publicAccountApi";
 import type { IdentityStatus, PrivacyRequest } from "../../../../shared/types/api";
-
-const IS_INTERNAL_ADMIN = import.meta.env.MODE === "internal-admin";
 
 type LoadStatus = "idle" | "loading" | "success" | "error";
 
@@ -679,7 +677,7 @@ function PublicPrivacyCenter2C() {
             ) : null}
           </div>
 
-          {IS_INTERNAL_ADMIN && isLoggedIn && (authUser?.role === "parent" || authUser?.role === "student") ? (
+          {isLoggedIn && (authUser?.role === "parent" || authUser?.role === "student") ? (
             <div className="cp-privacy-subblock">
               <div className="cp-row-between">
                 <div className="cp-stack-xs">
@@ -803,8 +801,8 @@ function PublicPrivacyCenter2C() {
           </section>
         ) : null}
 
-        {/* ==================== 仅 internal-admin 可见：默认折叠「研究授权与受控删除申请记录」 ==================== */}
-        {IS_INTERNAL_ADMIN && isLoggedIn && authUserId ? (
+        {/* ==================== 已登录可见：默认折叠「研究授权与受控删除申请记录」 ==================== */}
+        {isLoggedIn && authUserId ? (
           <InternalResearchPrivacyPanel userId={authUserId} authToken={authToken} />
         ) : null}
 

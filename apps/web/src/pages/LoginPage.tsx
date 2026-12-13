@@ -18,7 +18,6 @@ import { formatAccountError as formatSafeHomeError, publicAccountApi as safeHome
 import type { DataClaimPreview } from "../../../../shared/types/api";
 import { DataClaimPrompt } from "../components/DataClaimPrompt";
 
-const IS_INTERNAL_ADMIN = import.meta.env.MODE === "internal-admin";
 const STAFF_ROLES = new Set(["admin", "researcher", "supervisor"]);
 
 function resolveSafeNextParam(search?: string): string | null {
@@ -34,7 +33,7 @@ function destinationForRole(role: string, search?: string): string {
   const explicitNext = resolveSafeNextParam(search);
   if (explicitNext) return explicitNext;
   if (STAFF_ROLES.has(role)) return "/dashboard";
-  if (IS_INTERNAL_ADMIN && role === "student") return "/student";
+  if (role === "student") return "/student";
   return "/companion";
 }
 
@@ -116,13 +115,13 @@ export function LoginPage() {
         setMustChangePassword(true);
         setStatus("idle");
         setMessage(
-          IS_INTERNAL_ADMIN
+          STAFF_ROLES.has(data.user.role)
             ? "首次登录，请先设置新密码。完成后才可进入研究工作台。"
             : "首次登录，请先设置新密码。完成后即可继续使用。",
         );
         return;
       }
-      const allowedClaimRoles = IS_INTERNAL_ADMIN ? ["parent", "student", "user"] : ["parent", "user"];
+      const allowedClaimRoles = ["parent", "student", "user"];
       const preview = allowedClaimRoles.includes(data.user.role)
         ? await safeHomeApi.getDataClaimPreview().catch(() => null)
         : null;
@@ -197,15 +196,9 @@ export function LoginPage() {
             <InkBrushUnderline tone="celadon" className="cp-thermo-underline" />
           </div>
         <p className="subtitle">
-          {IS_INTERNAL_ADMIN
-            ? "家长、学生使用已注册账号；研究者、督导和管理员使用项目负责人开通的账号。"
-            : (
-              <>
-                登录后可实现网页与小程序互通，持续保存工坊与练习记录；暂不登录也可先{" "}
-                <AppLink className="authInlineLink" to="/h5/triage">免登录体验 5 秒分诊</AppLink>
-                。
-              </>
-            )}
+          家长与学生使用已注册账号登录，网页与小程序记录互通；研究者、督导和管理员使用已开通账号进入工作台；暂不登录也可先{" "}
+          <AppLink className="authInlineLink" to="/h5/triage">免登录体验 5 秒分诊</AppLink>
+          。
         </p>
       </div>
 
@@ -321,29 +314,16 @@ export function LoginPage() {
         </form>
       )}
 
-      {IS_INTERNAL_ADMIN ? (
-        <details className="authHelp">
-          <summary>
-            <span>忘记密码，或需要后台账号？</span>
-            <svg className="authHelpChevron" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
-              <path d="M6 9l6 6 6-6" />
-            </svg>
-          </summary>
-          <p>请联系项目负责人核对研究者或管理员账号并安排密码重置。普通注册账号默认无研究工作台访问权限。</p>
-          <p>如收到临时密码，请在首次登录时按提示设置新密码；微信一键登录与手机号快捷登录仅在小程序端发起，网页端不会申请或读取手机号。</p>
-        </details>
-      ) : (
-        <details className="authHelp">
-          <summary>
-            <span>登录遇到问题？</span>
-            <svg className="authHelpChevron" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
-              <path d="M6 9l6 6 6-6" />
-            </svg>
-          </summary>
-          <p>微信一键登录和手机号快捷登录仅在小程序端发起，网页端不会申请或读取手机号。</p>
-          <p>日常 5 秒分诊与记录也可通过小程序「心安处」快捷使用；如忘记网页端账号密码，可通过「心安处」官方公众号留言协助处理。请勿在任何练习或记录文本框中填写你的登录密码。</p>
-        </details>
-      )}
+      <details className="authHelp">
+        <summary>
+          <span>登录遇到问题，或需要研究者账号？</span>
+          <svg className="authHelpChevron" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </summary>
+        <p>微信一键登录和手机号快捷登录仅在小程序端发起，网页端不会申请或读取手机号。</p>
+        <p>研究者、督导或管理员账号由项目负责人核对开通；普通注册账号默认无研究工作台访问权限。请勿在任何练习或记录文本框中填写登录密码。</p>
+      </details>
 
       <p className="authLinks">
         还没有账号？<AppLink to={registerHref}>注册新账号</AppLink>

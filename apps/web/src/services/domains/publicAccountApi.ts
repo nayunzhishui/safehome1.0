@@ -14,6 +14,7 @@ export const PUBLIC_ACCOUNT_ENDPOINTS = {
   authLogout: "/api/auth/logout",
   authMe: "/api/auth/me",
   authChangePassword: "/api/auth/change-password",
+  authCapabilities: "/api/auth/capabilities",
   authDataClaimPreview: "/api/auth/data-claim-preview",
   authDataClaim: "/api/auth/data-claim",
   authIdentityStatus: "/api/auth/identity-status",
@@ -90,6 +91,17 @@ export async function register(creds: {
 
 export function logout(): Promise<{ message: string; tokens_revoked: boolean; already_inactive: boolean }> {
   return requestDomainJson(PUBLIC_ACCOUNT_ENDPOINTS.authLogout, { method: "POST" });
+}
+
+export interface AuthCapabilities {
+  student_entry_enabled: boolean;
+  commerce_enabled: boolean;
+}
+
+export function getAuthCapabilities(): Promise<AuthCapabilities> {
+  return requestDomainJson<AuthCapabilities>(PUBLIC_ACCOUNT_ENDPOINTS.authCapabilities, {
+    fallbackMessage: "暂时未能读取登录注册能力。",
+  });
 }
 
 export async function getCurrentUser(): Promise<AuthUser> {
@@ -178,6 +190,7 @@ export const publicAccountApi = {
   login,
   register,
   logout,
+  getAuthCapabilities,
   getCurrentUser,
   changePassword,
   getDataClaimPreview,

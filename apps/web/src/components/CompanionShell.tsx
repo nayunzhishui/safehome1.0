@@ -64,7 +64,7 @@ export const COMPANION_NAV_ITEMS: readonly CompanionNavItem[] = [
     label: "支持性测评",
     shortLabel: "测评",
     icon: "assessment",
-    matchPaths: ["/assessment", "/student/assessment", "/relationship-assessment"],
+    matchPaths: ["/assessment", "/student/assessment"],
   },
   {
     path: "/companion/training",
@@ -83,6 +83,7 @@ export const COMPANION_NAV_ITEMS: readonly CompanionNavItem[] = [
       "/companion/thermometer",
       "/companion/diary",
       "/companion/supervision",
+      "/relationship-assessment",
     ],
   },
 ];
@@ -97,6 +98,7 @@ const GROWTH_SUBNAV = [
   { path: "/companion/thermometer", label: "情绪温度计" },
   { path: "/companion/diary", label: "记一件事" },
   { path: "/companion/supervision", label: "督导补充" },
+  { path: "/relationship-assessment", label: "关系成长" },
 ] as const;
 
 export const OPEN_QUICK_CARD_EVENT = "safehome:open-quick-card";

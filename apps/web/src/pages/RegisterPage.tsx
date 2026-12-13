@@ -1,4 +1,4 @@
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { AmbientCeladonCanvas, resolveCircadianLight } from "../components/AmbientCeladonCanvas";
 import { InkBrushUnderline } from "../components/CompanionMotionFx";
 import { AuthIntro, PasswordInput } from "../components/WebUi";
@@ -18,7 +18,6 @@ import { formatAccountError as formatSafeHomeError, publicAccountApi as safeHome
 import { DataClaimPrompt } from "../components/DataClaimPrompt";
 import type { DataClaimPreview } from "../../../../shared/types/api";
 
-const IS_INTERNAL_ADMIN = import.meta.env.MODE === "internal-admin";
 const STAFF_ROLES = new Set(["admin", "researcher", "supervisor"]);
 
 function resolveSafeNextParam(search?: string): string | null {
@@ -34,7 +33,7 @@ function destinationForRole(role: string, search?: string): string {
   const explicitNext = resolveSafeNextParam(search);
   if (explicitNext) return explicitNext;
   if (STAFF_ROLES.has(role)) return "/dashboard";
-  return role === "student" && IS_INTERNAL_ADMIN ? "/student" : "/companion";
+  return role === "student" ? "/student" : "/companion";
 }
 
 const INTERNAL_ROLES = [
@@ -54,6 +53,7 @@ export function RegisterPage() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [role, setRole] = useState("parent");
+  const [studentEntryEnabled, setStudentEntryEnabled] = useState(true);
   const [nickname, setNickname] = useState("");
   const [fieldErrors, setFieldErrors] = useState<{ username?: string; password?: string; confirmPassword?: string }>({});
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
@@ -62,6 +62,23 @@ export function RegisterPage() {
   const [claimPreview, setClaimPreview] = useState<DataClaimPreview | null>(null);
   const [destination, setDestination] = useState("/companion");
   const circadian = useMemo(() => resolveCircadianLight(), []);
+
+  useEffect(() => {
+    let active = true;
+    safeHomeApi
+      .getAuthCapabilities()
+      .then((caps) => {
+        if (!active) return;
+        if (caps && caps.student_entry_enabled === false) {
+          setStudentEntryEnabled(false);
+          setRole("parent");
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const showAlreadyLoggedIn = Boolean(currentUser && !claimPreview);
   const currentDisplayName = currentUser?.nickname || currentUser?.username || "当前账号";
@@ -118,7 +135,7 @@ export function RegisterPage() {
       const data = await safeHomeApi.register({
         username: username.trim(),
         password,
-        role: IS_INTERNAL_ADMIN ? role : "parent",
+        role: studentEntryEnabled ? role : "parent",
         nickname: nickname.trim() || undefined,
       });
       saveAuthSession(data.token, data.user);
@@ -266,7 +283,7 @@ export function RegisterPage() {
               </li>
             </ul>
           </div>
-          {IS_INTERNAL_ADMIN ? (
+          {studentEntryEnabled ? (
             <div className="tokenField">
               <span className="authRoleLabel">使用身份</span>
               <div className="authRolePills" role="radiogroup" aria-label="选择注册身份">
@@ -287,7 +304,7 @@ export function RegisterPage() {
                 })}
               </div>
               <p className="subtitle authHint">
-                日常 5 秒分诊与练习主要面向家长，学生入口用于阶段性画像试点；研究者、督导和管理员账号由项目负责人单独开通。
+                家长与学生均可自助使用支持性测评与关系探索成长仪表盘；研究者、督导和管理员账号由项目负责人单独开通。
               </p>
             </div>
           ) : null}
