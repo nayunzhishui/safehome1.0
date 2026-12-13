@@ -17,7 +17,10 @@ from services.therapeutic_assessment_service import (
     FORMAL_ROLES,
     REVIEW_ROLES,
     TherapeuticAssessmentError,
+    _authorization_scope,
     _authorization_scope_matches,
+    _formal_actor,
+    _lock_actor,
     _idempotency,
 )
 
@@ -33,20 +36,23 @@ def _parse_time(value: object, field: str) -> str:
     text = str(value or "").strip()
     try:
         parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
-    except ValueError as exc:
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(timezone.utc).isoformat()
+    except (ValueError, OverflowError) as exc:
         raise TherapeuticAssessmentError("validation_error", f"{field}必须是ISO时间。") from exc
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc).isoformat()
 
 
-def _present(row: dict) -> dict:
+def _present(row: dict, *, at: str | None = None) -> dict:
     item = dict(row)
-    item["scope"] = json_loads(item.pop("scope_json", None), {})
+    item["scope"] = _authorization_scope(item.pop("scope_json", None))
+    timestamp = at or now_iso()
+    active_chain = bool(item.pop("current_staff_chain", True))
     item["effective"] = (
-        item.get("status") == "active"
-        and str(item.get("starts_at") or "") <= now_iso()
-        and str(item.get("expires_at") or "") > now_iso()
+        bool(item["scope"]) and item.get("status") == "active"
+        and bool(item.get("evidence_ref"))
+        and active_chain
+        and str(item.get("starts_at") or "") <= timestamp < str(item.get("expires_at") or "")
     )
     return item
 
@@ -61,7 +67,9 @@ def _normalize_scope(conn, scope: object) -> dict:
             continue
         if not isinstance(value, list) or not value:
             raise TherapeuticAssessmentError("validation_error", f"{field}必须是非空数组。")
-        items = [str(item or "").strip() for item in value]
+        if not all(isinstance(item, str) for item in value):
+            raise TherapeuticAssessmentError("validation_error", f"{field}只能包含字符串。")
+        items = [item.strip() for item in value]
         if any(not item for item in items):
             raise TherapeuticAssessmentError("validation_error", f"{field}不能包含空值。")
         normalized[field] = list(dict.fromkeys(items))
@@ -95,8 +103,11 @@ def create_authorization(
     idempotency_key: str,
 ) -> tuple[dict, int]:
     key = _idempotency(idempotency_key)
+    actor = _formal_actor(actor)
     if str(actor.get("role") or "") not in REVIEW_ROLES:
         raise TherapeuticAssessmentError("forbidden", "只有督导或管理员可以授予任务授权。", 403)
+    if not isinstance(payload, dict):
+        raise TherapeuticAssessmentError("validation_error", "授权参数须为对象。")
     user_id = str(payload.get("user_id") or "").strip()
     level = str(payload.get("competency_level") or "").upper()
     task_code = str(payload.get("task_code") or "").strip()
@@ -113,15 +124,28 @@ def create_authorization(
     if not user_id or not supervisor_id or not evidence_ref or expires_at <= starts_at:
         raise TherapeuticAssessmentError("validation_error", "授权对象、督导、证据和有效期必须完整。")
     with get_connection() as conn:
+        _lock_actor(conn, actor)
         replay = conn.execute(
             """
-            SELECT a.* FROM therapeutic_assessment_authorization_events e
+            SELECT a.*, e.action AS prior_action FROM therapeutic_assessment_authorization_events e
             JOIN therapeutic_assessment_authorizations a ON a.id = e.authorization_id
             WHERE e.actor_id = ? AND e.idempotency_key = ?
             """,
             (str(actor["id"]), key),
         ).fetchone()
+        normalized_scope = _normalize_scope(conn, scope)
         if replay is not None:
+            replay = row_to_dict(replay)
+            prior = _authorization_scope(replay["scope_json"])
+            if (
+                replay.pop("prior_action") != "granted" or replay["user_id"] != user_id
+                or replay["task_code"] != task_code or replay["competency_level"] != level
+                or replay["supervisor_user_id"] != supervisor_id or replay["evidence_ref"] != evidence_ref
+                or replay["expires_at"] != expires_at or (payload.get("starts_at") and replay["starts_at"] != starts_at)
+                or any(set(prior.get(name, [])) != set(normalized_scope.get(name, []))
+                       for name in ("complexity_scopes", "readiness_levels", "case_ids"))
+            ):
+                raise TherapeuticAssessmentError("idempotency_conflict", "该提交标识已用于其他授权。", 409)
             return _present(row_to_dict(replay)), 200
         target = conn.execute("SELECT role, status FROM users WHERE id = ?", (user_id,)).fetchone()
         supervisor = conn.execute("SELECT role, status FROM users WHERE id = ?", (supervisor_id,)).fetchone()
@@ -129,7 +153,6 @@ def create_authorization(
             raise TherapeuticAssessmentError("validation_error", "授权对象必须是有效研究角色。", 422)
         if supervisor is None or str(supervisor["role"]) not in REVIEW_ROLES or str(supervisor["status"]) != "active":
             raise TherapeuticAssessmentError("validation_error", "督导者必须是有效督导或管理员。", 422)
-        normalized_scope = _normalize_scope(conn, scope)
         authorization_id = new_id("ta_authz")
         timestamp = now_iso()
         conn.execute(
@@ -187,25 +210,35 @@ def revoke_authorization(
     idempotency_key: str,
 ) -> dict:
     key = _idempotency(idempotency_key)
+    actor = _formal_actor(actor)
     if str(actor.get("role") or "") not in REVIEW_ROLES:
         raise TherapeuticAssessmentError("forbidden", "只有督导或管理员可以撤销任务授权。", 403)
-    reason = str(payload.get("reason") or "").strip()
+    if not isinstance(payload, dict) or not isinstance(payload.get("reason"), str):
+        raise TherapeuticAssessmentError("validation_error", "撤销原因必须是文字。")
+    reason = payload["reason"].strip()
     expected = payload.get("expected_version")
-    if not reason or not isinstance(expected, int):
+    if not reason or type(expected) is not int or expected < 1:
         raise TherapeuticAssessmentError("validation_error", "撤销原因和expected_version不能为空。")
     with get_connection() as conn:
+        lock = _lock_actor(conn, actor)
         row = conn.execute(
-            "SELECT * FROM therapeutic_assessment_authorizations WHERE id = ?",
+            "SELECT * FROM therapeutic_assessment_authorizations WHERE id = ?" + lock,
             (authorization_id,),
         ).fetchone()
         if row is None:
             raise TherapeuticAssessmentError("not_found", "没有找到该任务授权。", 404)
         item = row_to_dict(row)
         replay = conn.execute(
-            "SELECT 1 FROM therapeutic_assessment_authorization_events WHERE actor_id = ? AND idempotency_key = ?",
+            """SELECT authorization_id, action, before_version, reason FROM therapeutic_assessment_authorization_events
+               WHERE actor_id = ? AND idempotency_key = ?""",
             (str(actor["id"]), key),
         ).fetchone()
         if replay:
+            if (
+                replay["authorization_id"] != authorization_id or replay["action"] != "revoked"
+                or replay["before_version"] != expected or replay["reason"] != reason
+            ):
+                raise TherapeuticAssessmentError("idempotency_conflict", "该提交标识已用于其他授权操作。", 409)
             return _present(item)
         if item["status"] != "active":
             raise TherapeuticAssessmentError("invalid_state", "该授权已不处于有效状态。", 409)
@@ -252,6 +285,7 @@ def revoke_authorization(
 
 
 def list_authorizations(actor: dict, params: dict) -> dict:
+    actor = _formal_actor(actor)
     requested_user = str(params.get("user_id") or "").strip()
     role = str(actor.get("role") or "")
     if requested_user and requested_user != str(actor["id"]) and role not in REVIEW_ROLES:
@@ -260,7 +294,13 @@ def list_authorizations(actor: dict, params: dict) -> dict:
     with get_connection() as conn:
         rows = rows_to_dicts(
             conn.execute(
-                "SELECT * FROM therapeutic_assessment_authorizations WHERE user_id = ? ORDER BY created_at DESC",
+                    """SELECT a.*, CASE WHEN u.status = 'active' AND u.role IN ('researcher','supervisor','admin')
+                               AND s.status = 'active' AND s.role IN ('supervisor','admin')
+                               THEN 1 ELSE 0 END AS current_staff_chain
+                       FROM therapeutic_assessment_authorizations a
+                       LEFT JOIN users u ON u.id = a.user_id
+                       LEFT JOIN users s ON s.id = a.supervisor_user_id
+                       WHERE a.user_id = ? ORDER BY a.created_at DESC""",
                 (user_id,),
             ).fetchall()
         )
@@ -282,6 +322,11 @@ def list_authorizations(actor: dict, params: dict) -> dict:
 
 
 def assert_task_authorized(conn, actor: dict, case: dict, task_code: str) -> dict:
+    return _task_authorization_at(conn, actor, case, task_code, now_iso())
+
+
+def _task_authorization_at(conn, actor: dict, case: dict, task_code: str, timestamp: str) -> dict:
+    """Use the scheduler's own clock for monitoring; request handlers always use now."""
     policy = _policy()
     required_level = policy["minimum_level"].get(task_code)
     if not required_level:
@@ -296,14 +341,14 @@ def assert_task_authorized(conn, actor: dict, case: dict, task_code: str) -> dic
             "当前账号已离岗、停用或不再属于正式研究角色，需要重新核验。",
             403,
         )
-    timestamp = now_iso()
     rows = rows_to_dicts(
         conn.execute(
             """
-            SELECT * FROM therapeutic_assessment_authorizations
-            WHERE user_id = ? AND task_code = ? AND status = 'active'
-              AND starts_at <= ? AND expires_at > ?
-            ORDER BY competency_level DESC, expires_at DESC
+            SELECT a.* FROM therapeutic_assessment_authorizations a
+            JOIN users s ON s.id = a.supervisor_user_id AND s.role IN ('supervisor','admin') AND s.status = 'active'
+            WHERE a.user_id = ? AND a.task_code = ? AND a.status = 'active' AND a.evidence_ref <> ''
+              AND a.starts_at <= ? AND a.expires_at > ?
+            ORDER BY a.competency_level DESC, a.expires_at DESC
             """,
             (str(actor["id"]), task_code, timestamp, timestamp),
         ).fetchall()
@@ -316,9 +361,9 @@ def assert_task_authorized(conn, actor: dict, case: dict, task_code: str) -> dic
             or str(case["readiness_level"]) not in set(policy["low_risk_scope"]["readiness_levels"])
         ):
             continue
-        scope = json_loads(row.get("scope_json"), {})
+        scope = _authorization_scope(row.get("scope_json"))
         if _authorization_scope_matches(scope, case):
-            return _present(row)
+            return _present(row, at=timestamp)
     raise TherapeuticAssessmentError(
         "competency_authorization_required",
         "当前账号没有这项任务的有效授权，或授权范围/有效期不匹配。",
@@ -344,11 +389,12 @@ def require_reauthorization_after_major_event(
     )
     affected = [
         row for row in rows
-        if _authorization_scope_matches(json_loads(row.get("scope_json"), {}), case)
+        if _authorization_scope_matches(_authorization_scope(row.get("scope_json")), case)
     ]
+    changed = 0
     for row in affected:
         before = int(row["version"])
-        conn.execute(
+        cursor = conn.execute(
             """
             UPDATE therapeutic_assessment_authorizations
             SET status = 'review_required', version = version + 1,
@@ -358,6 +404,9 @@ def require_reauthorization_after_major_event(
             """,
             (timestamp, row["id"], before),
         )
+        if cursor.rowcount != 1:
+            continue
+        changed += 1
         conn.execute(
             """
             INSERT INTO therapeutic_assessment_authorization_events (
@@ -376,7 +425,7 @@ def require_reauthorization_after_major_event(
                 timestamp,
             ),
         )
-    return len(affected)
+    return changed
 
 
 def effective_authorization(actor: dict, params: dict) -> dict:

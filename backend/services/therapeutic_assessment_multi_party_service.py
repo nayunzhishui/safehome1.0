@@ -15,6 +15,14 @@ from database import (
     row_to_dict,
     write_audit_log,
 )
+from services.therapeutic_assessment_safeguard_inputs import (
+    EVIDENCE_FIELDS,
+    case_consent_current,
+    case_for_update,
+    evidence_refs,
+    expected_version,
+    has_evidence_refs,
+)
 from services.therapeutic_assessment_service import (
     FORMAL_ROLES,
     REVIEW_ROLES,
@@ -24,6 +32,8 @@ from services.therapeutic_assessment_service import (
     _case_row,
     _event,
     _idempotency,
+    _formal_actor,
+    _operation_receipt,
 )
 
 
@@ -95,30 +105,39 @@ def _assert_visible(conn, actor: dict, case: dict, item: dict) -> None:
         ) from exc
 
 
+def _complete_screen(values: dict | None) -> bool:
+    return isinstance(values, dict) and all(isinstance(values.get(name), bool) for name in policy()["precheck_signals"])
+
+
 def _has_signal(screenings: dict) -> bool:
-    return any(any(bool(value) for value in values.values()) for values in screenings.values())
+    return any(any(bool(value) for value in values.values()) for values in screenings.values() if isinstance(values, dict))
 
 
-def _status(item: dict, consents: dict, screenings: dict) -> str:
+def _status(item: dict, consents: dict, screenings: dict, case: dict) -> str:
     if _has_signal(screenings):
         return "separate_support_required"
-    if any(value in {"refused", "withdrawn"} for value in consents.values()):
+    if case.get("consent_status") == "withdrawn" or any(value in ("refused", "withdrawn") for value in consents.values()):
         return "blocked_party_refusal"
-    if not consents or any(value != "active" for value in consents.values()):
-        return "blocked_pending_multi_party"
-    if set(screenings) != set(consents):
-        return "blocked_pending_multi_party"
-    if not all(
-        str(item.get(name) or "").strip()
-        for name in ("t3_evidence_ref", "ethics_evidence_ref", "pilot_evidence_ref")
+    parties, _, _ = _decode(item)
+    if (
+        not case_consent_current(case)
+        or len(parties) < 2 or len(set(parties)) != len(parties) or case["participant_user_id"] not in parties
+        or set(parties) != set(consents) or any(value != "active" for value in consents.values())
+        or set(screenings) != set(parties) or not all(_complete_screen(values) for values in screenings.values())
     ):
+        return "blocked_pending_multi_party"
+    if not has_evidence_refs(item):
         return "blocked_external_gates"
     return "specialist_review_ready"
 
 
-def _present(item: dict, actor: dict) -> dict:
+def _present(item: dict, actor: dict, case: dict) -> dict:
     result = dict(item)
     parties, consents, screenings = _decode(result)
+    # Missing evidence cannot be repaired by a stale cached status. Never
+    # promote an older blocked row on read, or infer any party's consent.
+    if result["status"] == "specialist_review_ready":
+        result["status"] = _status(result, consents, screenings, case)
     result.pop("party_user_ids_json", None)
     result.pop("party_consents_json", None)
     result.pop("screening_by_party_json", None)
@@ -137,8 +156,8 @@ def _present(item: dict, actor: dict) -> dict:
     if str(actor.get("role") or "") in FORMAL_ROLES:
         result["screening_by_party"] = screenings
     else:
-        result["your_screening_completed"] = str(actor["id"]) in screenings
-        for name in ("t3_evidence_ref", "ethics_evidence_ref", "pilot_evidence_ref"):
+        result["your_screening_completed"] = _complete_screen(screenings.get(str(actor["id"])))
+        for name in (*EVIDENCE_FIELDS, "last_actor_id", "created_by", "idempotency_key"):
             result.pop(name, None)
     return result
 
@@ -149,6 +168,7 @@ def initialize(
     payload: dict,
     idempotency_key: str,
 ) -> tuple[dict, int]:
+    actor = _formal_actor(actor)
     if str(actor.get("role") or "") not in REVIEW_ROLES:
         raise TherapeuticAssessmentError(
             "forbidden",
@@ -156,18 +176,17 @@ def initialize(
             403,
         )
     key = _idempotency(idempotency_key)
+    expected = expected_version(payload, "expected_case_version")
     party_ids = payload.get("party_user_ids")
-    expected = payload.get("expected_case_version")
     if (
         not isinstance(party_ids, list)
-        or len(set(party_ids)) < 2
         or any(not isinstance(item, str) or not item.strip() for item in party_ids)
-        or not isinstance(expected, int)
+        or len(set(party_ids)) < 2
     ):
         raise TherapeuticAssessmentError("validation_error", "参与方列表或case版本无效。")
     party_ids = sorted(set(party_ids))
     with get_connection() as conn:
-        case = _case_row(conn, case_id)
+        case = case_for_update(conn, actor, case_id)
         _assert_researcher(conn, actor, case)
         existing = conn.execute(
             """SELECT * FROM therapeutic_assessment_multi_party_safeguards
@@ -175,7 +194,10 @@ def initialize(
             (str(actor["id"]), key),
         ).fetchone()
         if existing is not None:
-            return _present(row_to_dict(existing), actor), 200
+            saved = row_to_dict(existing)
+            if saved["case_id"] != case_id or sorted(_decode(saved)[0]) != party_ids:
+                raise TherapeuticAssessmentError("idempotency_conflict", "该提交标识已用于其他多人范围。", 409)
+            return _present(saved, actor, case), 200
         if conn.execute(
             "SELECT 1 FROM therapeutic_assessment_multi_party_safeguards WHERE case_id = ?",
             (case_id,),
@@ -232,8 +254,7 @@ def initialize(
             case_id,
             {"party_count": len(party_ids), "joint_default": False},
         )
-        conn.commit()
-        return _present(_row(conn, case_id), actor), 201
+        return _present(_row(conn, case_id), actor, case), 201
 
 
 def update_consent(
@@ -242,30 +263,30 @@ def update_consent(
     payload: dict,
     idempotency_key: str,
 ) -> dict:
+    actor = _formal_actor(actor)
+    expected = expected_version(payload)
     key = _idempotency(idempotency_key)
     decision = str(payload.get("decision") or "")
-    expected = payload.get("expected_version")
-    if decision not in CONSENT_DECISIONS or not isinstance(expected, int):
+    if decision not in CONSENT_DECISIONS:
         raise TherapeuticAssessmentError("validation_error", "决定或版本无效。")
     with get_connection() as conn:
-        case = _case_row(conn, case_id)
+        case = case_for_update(conn, actor, case_id)
         item = _row(conn, case_id)
         _assert_visible(conn, actor, case, item)
         parties, consents, screenings = _decode(item)
         actor_id = str(actor["id"])
         if actor_id not in parties:
             raise TherapeuticAssessmentError("forbidden", "只能处理自己的多人同意。", 403)
-        if conn.execute(
-            "SELECT 1 FROM therapeutic_assessment_events WHERE actor_id = ? AND idempotency_key = ?",
-            (actor_id, key),
-        ).fetchone():
-            return _present(item, actor)
+        if _operation_receipt(conn, actor, key, case, f"multi_party_{decision}", before=expected) is not None:
+            if consents.get(actor_id) != CONSENT_DECISIONS[decision]:
+                raise TherapeuticAssessmentError("idempotency_conflict", "你的决定已更新，请重新读取。", 409)
+            return _present(item, actor, case)
         if int(item["version"]) != expected:
             raise TherapeuticAssessmentError("version_conflict", "记录已更新，请刷新。", 409)
         consents[actor_id] = CONSENT_DECISIONS[decision]
-        status = _status(item, consents, screenings)
+        status = _status(item, consents, screenings, case)
         _update_json(conn, item, actor, key, consents, screenings, status, f"multi_party_{decision}")
-        return _present(_row(conn, case_id), actor)
+        return _present(_row(conn, case_id), actor, case)
 
 
 def update_safety_screen(
@@ -274,35 +295,33 @@ def update_safety_screen(
     payload: dict,
     idempotency_key: str,
 ) -> dict:
+    actor = _formal_actor(actor)
     key = _idempotency(idempotency_key)
-    expected = payload.get("expected_version")
+    expected = expected_version(payload)
     signals = {}
     for name in policy()["precheck_signals"]:
         value = payload.get(name)
         if not isinstance(value, bool):
             raise TherapeuticAssessmentError("validation_error", "安全预检需要逐项明确选择。")
         signals[name] = value
-    if not isinstance(expected, int):
-        raise TherapeuticAssessmentError("validation_error", "expected_version无效。")
     with get_connection() as conn:
-        case = _case_row(conn, case_id)
+        case = case_for_update(conn, actor, case_id)
         item = _row(conn, case_id)
         _assert_visible(conn, actor, case, item)
         parties, consents, screenings = _decode(item)
         actor_id = str(actor["id"])
         if actor_id not in parties:
             raise TherapeuticAssessmentError("forbidden", "只能完成自己的安全预检。", 403)
-        if conn.execute(
-            "SELECT 1 FROM therapeutic_assessment_events WHERE actor_id = ? AND idempotency_key = ?",
-            (actor_id, key),
-        ).fetchone():
-            return _present(item, actor)
+        if _operation_receipt(conn, actor, key, case, "multi_party_safety_screened", before=expected) is not None:
+            if screenings.get(actor_id) != signals:
+                raise TherapeuticAssessmentError("idempotency_conflict", "安全预检内容已变化，请重新读取。", 409)
+            return _present(item, actor, case)
         if int(item["version"]) != expected:
             raise TherapeuticAssessmentError("version_conflict", "记录已更新，请刷新。", 409)
         screenings[actor_id] = signals
-        status = _status(item, consents, screenings)
+        status = _status(item, consents, screenings, case)
         _update_json(conn, item, actor, key, consents, screenings, status, "multi_party_safety_screened")
-        return _present(_row(conn, case_id), actor)
+        return _present(_row(conn, case_id), actor, case)
 
 
 def _update_json(
@@ -352,7 +371,6 @@ def _update_json(
         str(item["case_id"]),
         {"action": action, "status": status},
     )
-    conn.commit()
 
 
 def update_gates(
@@ -361,32 +379,27 @@ def update_gates(
     payload: dict,
     idempotency_key: str,
 ) -> dict:
+    actor = _formal_actor(actor)
     if str(actor.get("role") or "") not in REVIEW_ROLES:
         raise TherapeuticAssessmentError("forbidden", "多人外部门禁只能由督导或管理员登记。", 403)
     key = _idempotency(idempotency_key)
-    expected = payload.get("expected_version")
-    refs = {
-        name: str(payload.get(name) or "").strip()[:500]
-        for name in ("t3_evidence_ref", "ethics_evidence_ref", "pilot_evidence_ref")
-    }
-    if not isinstance(expected, int) or not all(refs.values()):
-        raise TherapeuticAssessmentError("validation_error", "T3、伦理、试点证据和版本不能为空。")
+    expected = expected_version(payload)
+    refs = evidence_refs(payload)
     with get_connection() as conn:
-        case = _case_row(conn, case_id)
+        case = case_for_update(conn, actor, case_id)
         _assert_researcher(conn, actor, case)
         item = _row(conn, case_id)
+        if _operation_receipt(conn, actor, key, case, "multi_party_gates_recorded", before=expected) is not None:
+            if any(item.get(name) != ref for name, ref in refs.items()):
+                raise TherapeuticAssessmentError("idempotency_conflict", "多方证据已变化，请重新读取。", 409)
+            return _present(item, actor, case)
         if int(item["version"]) != expected:
             raise TherapeuticAssessmentError("version_conflict", "记录已更新，请刷新。", 409)
-        if conn.execute(
-            "SELECT 1 FROM therapeutic_assessment_events WHERE actor_id = ? AND idempotency_key = ?",
-            (str(actor["id"]), key),
-        ).fetchone():
-            return _present(item, actor)
         _, consents, screenings = _decode(item)
         candidate = {**item, **refs}
-        status = _status(candidate, consents, screenings)
+        status = _status(candidate, consents, screenings, case)
         timestamp = now_iso()
-        conn.execute(
+        changed = conn.execute(
             """UPDATE therapeutic_assessment_multi_party_safeguards
             SET t3_evidence_ref = ?, ethics_evidence_ref = ?, pilot_evidence_ref = ?,
                 status = ?, version = version + 1, last_actor_id = ?, updated_at = ?
@@ -402,6 +415,8 @@ def update_gates(
                 expected,
             ),
         )
+        if changed.rowcount != 1:
+            raise TherapeuticAssessmentError("version_conflict", "记录已更新，请刷新。", 409)
         _event(conn, case_id, actor, "multi_party_gates_recorded", key, expected, expected + 1, {"status": status})
         write_audit_log(
             conn,
@@ -411,11 +426,11 @@ def update_gates(
             case_id,
             {"status": status, "evidence_refs_recorded": True},
         )
-        conn.commit()
-        return _present(_row(conn, case_id), actor)
+        return _present(_row(conn, case_id), actor, case)
 
 
 def get_safeguard(actor: dict, case_id: str) -> dict:
+    actor = _formal_actor(actor)
     with get_connection() as conn:
         case = _case_row(conn, case_id)
         item = _row(conn, case_id)
@@ -429,4 +444,4 @@ def get_safeguard(actor: dict, case_id: str) -> dict:
             {"status": item["status"]},
         )
         conn.commit()
-        return _present(item, actor)
+    return _present(item, actor, case)

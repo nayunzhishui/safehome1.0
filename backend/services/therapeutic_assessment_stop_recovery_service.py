@@ -18,11 +18,18 @@ from database import (
     rows_to_dicts,
     write_audit_log,
 )
+from services.therapeutic_assessment_safety_service import (
+    _runtime_row,
+    assert_recovery_clear,
+    reserve_runtime,
+)
 from services.therapeutic_assessment_service import (
     FORMAL_ROLES,
     REVIEW_ROLES,
     TherapeuticAssessmentError,
+    _formal_actor,
     _idempotency,
+    _lock_actor,
 )
 
 
@@ -59,38 +66,30 @@ def _assert_reviewer(actor: dict) -> None:
         )
 
 
-def _runtime(conn) -> dict:
-    row = conn.execute(
-        "SELECT * FROM therapeutic_assessment_runtime_control WHERE id = 'global'"
-    ).fetchone()
-    if row is None:
-        timestamp = now_iso()
-        conn.execute(
-            """
-            INSERT INTO therapeutic_assessment_runtime_control
-            (id, killed, reason, changed_by, changed_at)
-            VALUES ('global', 0, NULL, 'system', ?)
-            """,
-            (timestamp,),
-        )
-        row = conn.execute(
-            "SELECT * FROM therapeutic_assessment_runtime_control WHERE id = 'global'"
-        ).fetchone()
-    return row_to_dict(row)
+def _begin_write(conn, actor: dict) -> None:
+    _lock_actor(conn, actor)
+    reserve_runtime(conn)
+
+
+def _present_evidence(item: dict) -> dict:
+    return {k: v for k, v in item.items() if k not in {"idempotency_key", "verification_idempotency_key"}}
 
 
 def _present_incident(item: dict) -> dict:
     result = dict(item)
     result["scopes"] = json_loads(result.pop("scope_json", None), [])
+    result.pop("idempotency_key", None)
+    result.pop("restore_idempotency_key", None)
     result["reason_text_stored"] = False
     return result
 
 
 def stop_recovery_status(actor: dict) -> dict:
+    actor = _formal_actor(actor)
     policy = _policy()
     formal = str(actor.get("role") or "") in FORMAL_ROLES
     with get_connection() as conn:
-        runtime = _runtime(conn)
+        runtime = _runtime_row(conn)
         result = {
             "ordinary_flow_enabled": not bool(runtime["killed"]),
             "participant_message": (
@@ -141,6 +140,7 @@ def report_stop_incident(
     payload: dict,
     idempotency_key: str,
 ) -> tuple[dict, int]:
+    actor = _formal_actor(actor)
     _assert_formal(actor)
     key = _idempotency(idempotency_key)
     policy = _policy()
@@ -172,6 +172,7 @@ def report_stop_incident(
     normalized_scopes = sorted(set(item.strip() for item in scopes))
     timestamp = now_iso()
     with get_connection() as conn:
+        _begin_write(conn, actor)
         replay = conn.execute(
             """
             SELECT * FROM therapeutic_assessment_stop_incidents
@@ -212,7 +213,6 @@ def report_stop_incident(
                 timestamp,
             ),
         )
-        _runtime(conn)
         conn.execute(
             """
             UPDATE therapeutic_assessment_runtime_control
@@ -235,7 +235,6 @@ def report_stop_incident(
                 "raw_reason_stored": False,
             },
         )
-        conn.commit()
         item = row_to_dict(
             conn.execute(
                 "SELECT * FROM therapeutic_assessment_stop_incidents WHERE id = ?",
@@ -245,18 +244,81 @@ def report_stop_incident(
     return _present_incident(item), 201
 
 
+def _valid_digest(value) -> bool:
+    return isinstance(value, str) and len(value) == 64 and all(ch in "0123456789abcdef" for ch in value.lower())
+
+
+def _reference_digest(reference: str) -> str:
+    return hashlib.sha256(reference.encode("utf-8")).hexdigest()
+
+
+def _matches_record(item: dict, receipt: dict) -> bool:
+    """Old audit entries pin the type and file hash, not the reference string."""
+    if (
+        receipt.get("evidence_id") != item["id"]
+        or receipt.get("evidence_type") != item["evidence_type"]
+        or receipt.get("artifact_sha256") != item["artifact_sha256"]
+    ):
+        return False
+    if "artifact_ref_sha256" not in receipt:
+        return True
+    return receipt["artifact_ref_sha256"] == _reference_digest(item["artifact_ref"])
+
+
+def _verified_gates(conn, incident_id: str, required: list[str]) -> set[str]:
+    rows = conn.execute(
+        """SELECT id, evidence_type, artifact_ref, artifact_sha256
+           FROM therapeutic_assessment_recovery_evidence
+           WHERE incident_id = ? AND status = 'verified' AND TRIM(verified_by) <> ''
+             AND TRIM(recorded_by) <> '' AND verified_by != recorded_by""",
+        (incident_id,),
+    ).fetchall()
+    receipts = conn.execute(
+        """SELECT metadata_json FROM audit_logs
+           WHERE action = 'therapeutic_assessment_recovery_evidence_recorded'
+             AND target_type = 'therapeutic_assessment_stop_incident' AND target_id = ?""",
+        (incident_id,),
+    ).fetchall()
+    by_id: dict[str, list[dict]] = {}
+    for row in receipts:
+        try:
+            receipt = json_loads(row["metadata_json"])
+        except (TypeError, ValueError):
+            return set()
+        if not isinstance(receipt, dict) or not isinstance(receipt.get("evidence_id"), str):
+            return set()
+        by_id.setdefault(receipt["evidence_id"], []).append(receipt)
+
+    verified = set()
+    for row in rows:
+        item = row_to_dict(row)
+        ref = item["artifact_ref"]
+        if not isinstance(ref, str) or not 0 < len(ref.strip()) <= 500 or not _valid_digest(item["artifact_sha256"]):
+            continue
+        # A historical verification remains governed by its original evidence
+        # rules. Where a registration receipt exists it must agree, not replace it.
+        if item["evidence_type"] in required and all(
+            _matches_record(item, receipt) for receipt in by_id.get(item["id"], ())
+        ):
+            verified.add(item["evidence_type"])
+    return verified
+
+
 def record_recovery_evidence(
     actor: dict,
     incident_id: str,
     payload: dict,
     idempotency_key: str,
 ) -> tuple[dict, int]:
+    actor = _formal_actor(actor)
     _assert_formal(actor)
     key = _idempotency(idempotency_key)
     policy = _policy()
     evidence_type = str(payload.get("evidence_type") or "").strip()
-    artifact_ref = str(payload.get("artifact_ref") or "").strip()
-    artifact_sha256 = str(payload.get("artifact_sha256") or "").strip().lower()
+    ref = payload.get("artifact_ref")
+    digest = payload.get("artifact_sha256")
+    artifact_ref = ref.strip() if isinstance(ref, str) else ""
+    artifact_sha256 = digest.strip().lower() if isinstance(digest, str) else ""
     if evidence_type not in set(policy["recovery_gates"]):
         raise TherapeuticAssessmentError(
             "validation_error", "不支持的恢复证据类型。", 422
@@ -265,15 +327,14 @@ def record_recovery_evidence(
         raise TherapeuticAssessmentError(
             "validation_error", "证据引用不能为空且不能超过500字。", 422
         )
-    if len(artifact_sha256) != 64 or any(
-        char not in "0123456789abcdef" for char in artifact_sha256
-    ):
+    if not _valid_digest(artifact_sha256):
         raise TherapeuticAssessmentError(
             "validation_error", "恢复证据必须提供64位SHA-256。", 422
         )
     actor_id = str(actor["id"])
     timestamp = now_iso()
     with get_connection() as conn:
+        _begin_write(conn, actor)
         incident = conn.execute(
             "SELECT * FROM therapeutic_assessment_stop_incidents WHERE id = ?",
             (incident_id,),
@@ -306,7 +367,7 @@ def record_recovery_evidence(
                     "该提交标识已用于其它恢复证据。",
                     409,
                 )
-            return item, 200
+            return _present_evidence(item), 200
         evidence_id = new_id("ta_recovery")
         conn.execute(
             """
@@ -345,16 +406,16 @@ def record_recovery_evidence(
                 "evidence_id": evidence_id,
                 "evidence_type": evidence_type,
                 "artifact_sha256": artifact_sha256,
+                "artifact_ref_sha256": _reference_digest(artifact_ref),
             },
         )
-        conn.commit()
         item = row_to_dict(
             conn.execute(
                 "SELECT * FROM therapeutic_assessment_recovery_evidence WHERE id = ?",
                 (evidence_id,),
             ).fetchone()
         )
-    return item, 201
+        return _present_evidence(item), 201
 
 
 def verify_recovery_evidence(
@@ -363,13 +424,12 @@ def verify_recovery_evidence(
     payload: dict,
     idempotency_key: str,
 ) -> dict:
+    actor = _formal_actor(actor)
     _assert_reviewer(actor)
     key = _idempotency(idempotency_key)
     decision = str(payload.get("decision") or "").strip()
     expected_version = payload.get("expected_version")
-    if decision not in {"verified", "rejected"} or not isinstance(
-        expected_version, int
-    ):
+    if decision not in {"verified", "rejected"} or type(expected_version) is not int or expected_version < 1:
         raise TherapeuticAssessmentError(
             "validation_error",
             "需要有效decision和expected_version。",
@@ -377,6 +437,7 @@ def verify_recovery_evidence(
         )
     actor_id = str(actor["id"])
     with get_connection() as conn:
+        _begin_write(conn, actor)
         replay = conn.execute(
             """
             SELECT * FROM therapeutic_assessment_recovery_evidence
@@ -385,13 +446,17 @@ def verify_recovery_evidence(
             (actor_id, key),
         ).fetchone()
         if replay is not None:
-            if replay["id"] != evidence_id:
+            if (
+                replay["id"] != evidence_id
+                or replay["status"] != decision
+                or int(replay["version"]) != expected_version + 1
+            ):
                 raise TherapeuticAssessmentError(
                     "idempotency_conflict",
                     "该提交标识已用于其它证据核验。",
                     409,
                 )
-            return row_to_dict(replay)
+            return _present_evidence(row_to_dict(replay))
         row = conn.execute(
             "SELECT * FROM therapeutic_assessment_recovery_evidence WHERE id = ?",
             (evidence_id,),
@@ -447,13 +512,13 @@ def verify_recovery_evidence(
             evidence_id,
             {"decision": decision, "incident_id": row["incident_id"]},
         )
-        conn.commit()
-        return row_to_dict(
+        result = row_to_dict(
             conn.execute(
                 "SELECT * FROM therapeutic_assessment_recovery_evidence WHERE id = ?",
                 (evidence_id,),
             ).fetchone()
         )
+        return _present_evidence(result)
 
 
 def restore_after_incident(
@@ -462,16 +527,18 @@ def restore_after_incident(
     payload: dict,
     idempotency_key: str,
 ) -> dict:
+    actor = _formal_actor(actor)
     _assert_reviewer(actor)
     key = _idempotency(idempotency_key)
     expected_version = payload.get("expected_version")
-    if not isinstance(expected_version, int):
+    if type(expected_version) is not int or expected_version < 1:
         raise TherapeuticAssessmentError(
             "validation_error", "恢复必须提供expected_version。", 422
         )
     policy = _policy()
     actor_id = str(actor["id"])
     with get_connection() as conn:
+        _begin_write(conn, actor)
         row = conn.execute(
             "SELECT * FROM therapeutic_assessment_stop_incidents WHERE id = ?",
             (incident_id,),
@@ -482,7 +549,11 @@ def restore_after_incident(
             )
         incident = row_to_dict(row)
         if incident["status"] == "restored":
-            if incident.get("restore_idempotency_key") == key:
+            if (
+                incident.get("restore_idempotency_key") == key
+                and incident.get("restored_by") == actor_id
+                and int(incident["version"]) == expected_version + 1
+            ):
                 return _present_incident(incident)
             raise TherapeuticAssessmentError(
                 "incident_closed", "该停止事件已经恢复。", 409
@@ -491,20 +562,15 @@ def restore_after_incident(
             raise TherapeuticAssessmentError(
                 "version_conflict", "停止事件版本已变化。", 409
             )
-        evidence = rows_to_dicts(
-            conn.execute(
-                """
-                SELECT * FROM therapeutic_assessment_recovery_evidence
-                WHERE incident_id = ? AND status = 'verified'
-                  AND verified_by IS NOT NULL AND verified_by != recorded_by
-                """,
-                (incident_id,),
-            ).fetchall()
-        )
-        verified_types = {item["evidence_type"] for item in evidence}
-        missing = [
-            item for item in policy["recovery_gates"] if item not in verified_types
-        ]
+        required = policy.get("recovery_gates")
+        if (
+            not isinstance(required, list) or len(required) != 7
+            or not all(isinstance(name, str) and name.strip() for name in required)
+            or len(set(required)) != len(required)
+        ):
+            raise TherapeuticAssessmentError("recovery_evidence_incomplete", "恢复条件不完整，需人工核对。", 409)
+        verified_types = _verified_gates(conn, incident_id, required)
+        missing = [item for item in required if item not in verified_types]
         if missing:
             raise TherapeuticAssessmentError(
                 "recovery_evidence_incomplete",
@@ -512,21 +578,7 @@ def restore_after_incident(
                 409,
                 details={"missing": missing},
             )
-        other_open = int(
-            conn.execute(
-                """
-                SELECT COUNT(*) AS c FROM therapeutic_assessment_stop_incidents
-                WHERE id != ? AND status IN ('open', 'recovery_pending')
-                """,
-                (incident_id,),
-            ).fetchone()["c"]
-        )
-        if other_open:
-            raise TherapeuticAssessmentError(
-                "other_open_incidents",
-                "仍有其它未关闭事件，不能恢复全局流程。",
-                409,
-            )
+        assert_recovery_clear(conn, restoring_incident=incident_id)
         timestamp = now_iso()
         updated = conn.execute(
             """
@@ -548,7 +600,6 @@ def restore_after_incident(
             raise TherapeuticAssessmentError(
                 "version_conflict", "停止事件版本已变化。", 409
             )
-        _runtime(conn)
         conn.execute(
             """
             UPDATE therapeutic_assessment_runtime_control
@@ -574,7 +625,6 @@ def restore_after_incident(
                 "temporary_showcase_counted": False,
             },
         )
-        conn.commit()
         restored = row_to_dict(
             conn.execute(
                 "SELECT * FROM therapeutic_assessment_stop_incidents WHERE id = ?",

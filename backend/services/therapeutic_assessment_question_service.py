@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-from database import get_connection, json_dumps, now_iso, write_audit_log
+from database import get_connection, json_dumps, json_loads, now_iso, write_audit_log
 from services.therapeutic_assessment_service import (
     TherapeuticAssessmentError,
-    _assert_participant,
     _case_row,
-    _idempotency,
-    _present_case,
     _event,
+    _formal_actor,
+    _idempotency,
+    _operation_receipt,
+    _participant_case_for_update,
+    _present_case,
 )
 
 
@@ -30,29 +32,49 @@ def _quality(question: str) -> dict:
     }
 
 
+def _text(value: object, label: str, *, required: bool = True) -> str:
+    if not required and value is None:
+        return ""
+    if not isinstance(value, str) or len(value.strip()) > 1000 or (required and not value.strip()):
+        raise TherapeuticAssessmentError("validation_error", f"{label}须为有效文本且不能超过1000字。")
+    return value.strip()
+
+
 def update_question(actor: dict, case_id: str, payload: dict, idempotency_key: str) -> dict:
     key = _idempotency(idempotency_key)
-    action = str(payload.get("action") or "")
+    if not isinstance(payload, dict):
+        raise TherapeuticAssessmentError("validation_error", "请提供有效的问题操作。")
+    action = payload.get("action")
     expected = payload.get("expected_version")
-    if action not in ACTIONS or not isinstance(expected, int):
+    if not isinstance(action, str) or action not in ACTIONS or type(expected) is not int or expected < 1:
         raise TherapeuticAssessmentError("validation_error", "需要有效action和expected_version。")
+    proposed = None
+    if action == "revise" or (action == "submit" and "working_question" in payload):
+        proposed = _text(payload.get("working_question"), "工作议题")
+    guess = _text(payload.get("best_guess"), "最好猜测", required=False) if action == "revise" else ""
+    actor = _formal_actor(actor)
     with get_connection() as conn:
-        case = _case_row(conn, case_id)
-        _assert_participant(actor, case)
-        existing = conn.execute(
-            "SELECT action FROM therapeutic_assessment_events WHERE actor_id = ? AND idempotency_key = ?",
-            (str(actor["id"]), key),
-        ).fetchone()
-        if existing is not None:
-            if str(existing["action"]) != f"question:{action}":
-                raise TherapeuticAssessmentError("idempotency_conflict", "该提交标识已用于其它操作。", 409)
+        case = _participant_case_for_update(conn, actor, case_id)
+        receipt = _operation_receipt(conn, actor, key, case, f"question:{action}", before=expected)
+        if receipt is not None:
+            # Do not persist private wording in events. Compare only while the exact version is available.
+            if action == "select_candidate" and receipt.get("candidate_decision") != payload.get("candidate_id"):
+                raise TherapeuticAssessmentError("idempotency_conflict", "该提交标识已用于其他候选。", 409)
+            if int(case["version"]) == expected + 1 and (
+                (proposed is not None and proposed != case.get("working_question"))
+                or (action == "revise" and guess != (case.get("best_guess") or ""))
+            ):
+                raise TherapeuticAssessmentError("idempotency_conflict", "该提交标识已用于其他内容。", 409)
             return _present_case(conn, case, actor)
         before = int(case["version"])
         if expected != before:
             raise TherapeuticAssessmentError("version_conflict", "记录已更新，请刷新后重试。", 409)
 
-        working = str(case.get("working_question") or case["assessment_question"])
-        candidates = []
+        # An empty working question is a deliberate deletion, not a missing legacy column.
+        working = case.get("working_question")
+        if working is None:
+            working = "" if case.get("question_status") == "deleted" else case["assessment_question"]
+        candidates = json_loads(case.get("question_candidates_json"), [])
         candidate_decision = str(case.get("candidate_decision") or "unreviewed")
         status = str(case.get("question_status") or "submitted")
         best_guess = str(case.get("best_guess") or "")
@@ -63,24 +85,19 @@ def update_question(actor: dict, case_id: str, payload: dict, idempotency_key: s
             ]
             candidate_decision = "unreviewed"
         elif action == "revise":
-            working = str(payload.get("working_question") or "").strip()
-            if not working or len(working) > 1000:
-                raise TherapeuticAssessmentError("validation_error", "改写问题不能为空且不能超过1000字。")
-            best_guess = str(payload.get("best_guess") or "").strip()[:1000]
+            working = proposed
+            best_guess = guess
             status = "draft"
             candidate_decision = "participant_revised"
         elif action == "select_candidate":
-            candidate_id = str(payload.get("candidate_id") or "")
-            saved = __import__("json").loads(str(case.get("question_candidates_json") or "[]"))
-            selected = next((item for item in saved if item.get("id") == candidate_id), None)
+            candidate_id = payload.get("candidate_id")
+            selected = next((item for item in candidates if item.get("id") == candidate_id), None)
             if selected is None:
                 raise TherapeuticAssessmentError("validation_error", "没有找到所选候选。")
             working = str(selected["text"])
-            candidates = saved
             candidate_decision = candidate_id
             status = "draft"
         elif action == "none_fit":
-            candidates = __import__("json").loads(str(case.get("question_candidates_json") or "[]"))
             candidate_decision = "none_fit"
         elif action == "pause":
             status = "paused"
@@ -91,16 +108,20 @@ def update_question(actor: dict, case_id: str, payload: dict, idempotency_key: s
             candidate_decision = "deleted"
             status = "deleted"
         elif action == "submit":
-            proposed = str(payload.get("working_question") or working).strip()
-            if status == "submitted" and proposed == working:
+            changed = proposed is not None and proposed != working
+            explicit_draft = (
+                status == "draft" and bool(working) and (
+                    (candidate_decision == "participant_revised" and working != case["assessment_question"])
+                    or any(item.get("id") == candidate_decision and item.get("text") == working for item in candidates)
+                )
+            )
+            if not changed and not explicit_draft:
                 raise TherapeuticAssessmentError("no_explicit_change", "未修改或未作明确选择不算确认。", 409)
-            if not proposed:
-                raise TherapeuticAssessmentError("validation_error", "提交问题不能为空。")
-            working = proposed
+            if changed:
+                working = proposed
+                candidate_decision = "participant_revised"
             status = "submitted"
 
-        if action not in {"generate_candidates", "select_candidate", "none_fit", "delete"}:
-            candidates = __import__("json").loads(str(case.get("question_candidates_json") or "[]"))
         quality = _quality(working) if working else {}
         timestamp = now_iso()
         cursor = conn.execute(
@@ -127,7 +148,7 @@ def update_question(actor: dict, case_id: str, payload: dict, idempotency_key: s
             "therapeutic_assessment_case", case_id,
             {"action": action, "before_version": before, "after_version": before + 1},
         )
-        conn.commit()
         result = _present_case(conn, _case_row(conn, case_id), actor)
         result["best_guess_notice"] = BEST_GUESS_NOTICE
+        conn.commit()
         return result

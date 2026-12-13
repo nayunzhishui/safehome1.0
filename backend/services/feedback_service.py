@@ -1,7 +1,8 @@
 """Rule-based non-diagnostic feedback generation."""
 
 from database import load_content_json
-from services.card_service import get_card_ids, list_cards, recommend_cards
+from services.card_service import get_card_ids, rank_visible_cards
+from services.training_reference_service import recommendation_catalog, visible_card_ids
 from services.emotion_vocabulary_service import load_emotion_vocabulary
 
 RISK_ORDER = {"low": 0, "medium": 1, "high": 2}
@@ -120,7 +121,7 @@ def _contextual_support_copy(overview: dict, lexicon: dict, text: str) -> tuple[
     return supportive, alternative
 
 
-def generate_feedback(payload: dict) -> dict:
+def generate_feedback(payload: dict, *, catalog: dict[str, dict] | None = None) -> dict:
     """Generate supportive feedback from content/feedback_rules.json.
 
     This function deliberately uses transparent rules instead of AI calls.
@@ -158,18 +159,11 @@ def generate_feedback(payload: dict) -> dict:
     recommended_ids = []
     for rule in matched_rules:
         recommended_ids.extend(rule.get("recommended_card_ids", []))
+    if catalog is None:
+        catalog = recommendation_catalog()
+    recommended_ids = visible_card_ids(recommended_ids, catalog)[:3]
     if not recommended_ids:
-        recommended_ids = get_card_ids(recommend_cards(tags))
-
-    eligible_ids = {
-        card["id"]
-        for card in list_cards(enabled_only=True)
-        if card.get("release_policy", "shared_choice_candidate") == "shared_choice_candidate"
-    }
-    recommended_ids = [card_id for card_id in dict.fromkeys(recommended_ids) if card_id in eligible_ids]
-    if not recommended_ids:
-        recommended_ids = get_card_ids(recommend_cards(tags))
-    recommended_ids = recommended_ids[:3]
+        recommended_ids = get_card_ids(rank_visible_cards(list(catalog.values()), tags))
 
     supportive_text = matched_rules[0]["supportive_feedback"]
     if not used_general_fallback:

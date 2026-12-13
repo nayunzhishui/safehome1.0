@@ -22,6 +22,8 @@ from services.therapeutic_assessment_service import (
     _assert_read,
     _case_row,
     _idempotency,
+    _formal_actor,
+    _lock_actor,
 )
 
 
@@ -33,10 +35,22 @@ def _policy() -> dict:
     return load_content_json("therapeutic_assessment_quality_policy.json")
 
 
+def _deadline_key(value: str | None) -> str:
+    """Normalize explicit offsets; do not assign a timezone to old local values."""
+    raw = str(value or "")
+    try:
+        instant = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if instant.tzinfo is not None:
+            return instant.astimezone(timezone.utc).isoformat(timespec="microseconds")
+    except (ValueError, OverflowError):
+        pass
+    return raw
+
+
 def _present_review(row: dict) -> dict:
     item = dict(row)
     item["dimensions"] = json_loads(item.pop("dimensions_json", None), {})
-    item["overdue"] = item.get("status") in OPEN_REVIEW_STATUSES and str(item.get("due_at") or "") <= now_iso()
+    item["overdue"] = item.get("status") in OPEN_REVIEW_STATUSES and _deadline_key(item.get("due_at")) <= _deadline_key(now_iso())
     return item
 
 
@@ -83,59 +97,39 @@ def _quality_event(
 def quality_runtime_status() -> dict:
     policy = _policy()
     limits = policy["queue_pause"]
-    timestamp = now_iso()
     with get_connection() as conn:
-        pending_count = int(
-            conn.execute(
-                "SELECT COUNT(*) AS count FROM therapeutic_assessment_quality_reviews WHERE status IN ('pending', 'in_review')"
-            ).fetchone()["count"]
+        # Reserve the singleton before taking the queue snapshot. This covers
+        # first use and prevents a stale reader overwriting a newer decision.
+        mysql = getattr(conn, "provider", None) == "mysql"
+        reserve = " ON DUPLICATE KEY UPDATE id = id" if mysql else " ON CONFLICT(id) DO NOTHING"
+        conn.execute(
+            """INSERT INTO therapeutic_assessment_quality_runtime (id, paused, pending_count, overdue_count, policy_version, version, updated_at)
+               VALUES ('quality-runtime', 0, 0, 0, ?, 0, ?)""" + reserve,
+            (str(policy["version"]), now_iso()),
         )
-        overdue_count = int(
-            conn.execute(
-                """
-                SELECT COUNT(*) AS count
-                FROM therapeutic_assessment_quality_reviews
-                WHERE status IN ('pending', 'in_review') AND due_at <= ?
-                """,
-                (timestamp,),
-            ).fetchone()["count"]
-        )
+        lock = " FOR UPDATE" if mysql else ""
+        current = conn.execute(
+            "SELECT paused, version FROM therapeutic_assessment_quality_runtime WHERE id = 'quality-runtime'" + lock
+        ).fetchone()
+        timestamp = now_iso()
+        now = _deadline_key(timestamp)
+        open_rows = conn.execute(
+            "SELECT due_at FROM therapeutic_assessment_quality_reviews WHERE status IN ('pending', 'in_review')"
+        ).fetchall()
+        pending_count = len(open_rows)
+        overdue_count = sum(_deadline_key(row["due_at"]) <= now for row in open_rows)
         paused = pending_count >= int(limits["max_pending"]) or overdue_count >= int(limits["max_overdue"])
         reason = "quality_queue_sla_exceeded" if paused else None
-        current = conn.execute(
-            "SELECT * FROM therapeutic_assessment_quality_runtime WHERE id = 'quality-runtime'"
-        ).fetchone()
-        version = int(current["version"]) + 1 if current else 1
-        runtime_values = (
-            int(paused),
-            reason,
-            pending_count,
-            overdue_count,
-            str(policy["version"]),
-            version,
-            timestamp,
+        conn.execute(
+            """
+            UPDATE therapeutic_assessment_quality_runtime
+            SET paused = ?, reason = ?, pending_count = ?, overdue_count = ?,
+                policy_version = ?, version = version + 1, updated_at = ?
+            WHERE id = 'quality-runtime'
+            """,
+            (int(paused), reason, pending_count, overdue_count, str(policy["version"]), timestamp),
         )
-        if current is None:
-            conn.execute(
-                """
-                INSERT INTO therapeutic_assessment_quality_runtime (
-                    id, paused, reason, pending_count, overdue_count,
-                    policy_version, version, updated_at
-                ) VALUES ('quality-runtime', ?, ?, ?, ?, ?, ?, ?)
-                """,
-                runtime_values,
-            )
-        else:
-            conn.execute(
-                """
-                UPDATE therapeutic_assessment_quality_runtime
-                SET paused = ?, reason = ?, pending_count = ?, overdue_count = ?,
-                    policy_version = ?, version = ?, updated_at = ?
-                WHERE id = 'quality-runtime'
-                """,
-                runtime_values,
-            )
-        if current is None or bool(current["paused"]) != paused:
+        if current["version"] == 0 or bool(current["paused"]) != paused:
             write_audit_log(
                 conn,
                 "therapeutic_assessment_quality_runtime_changed",
@@ -229,10 +223,14 @@ def enqueue_quality_review(conn, feedback: dict, case: dict) -> dict | None:
 
 
 def list_quality_queue(actor: dict, params: dict) -> dict:
+    actor = _formal_actor(actor)
     if str(actor.get("role") or "") not in REVIEW_ROLES:
         raise TherapeuticAssessmentError("forbidden", "只有督导或管理员可以查看质量队列。", 403)
-    page = max(1, int(params.get("page") or 1))
-    page_size = min(100, max(1, int(params.get("page_size") or 20)))
+    try:
+        page = max(1, int(params.get("page") or 1))
+        page_size = min(100, max(1, int(params.get("page_size") or 20)))
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise TherapeuticAssessmentError("validation_error", "请检查质量队列页码和每页条数。") from exc
     status = str(params.get("status") or "").strip()
     where = []
     values: list[object] = []
@@ -250,11 +248,9 @@ def list_quality_queue(actor: dict, params: dict) -> dict:
                        c.assessment_question, c.participant_user_id,
                        c.complexity_scope, c.readiness_level
                 FROM therapeutic_assessment_quality_reviews q
-                JOIN therapeutic_assessment_feedback_versions f ON f.id = q.feedback_id
+                JOIN therapeutic_assessment_feedback_versions f ON f.id = q.feedback_id AND f.case_id = q.case_id
                 JOIN therapeutic_assessment_cases c ON c.id = q.case_id
                 {clause}
-                ORDER BY CASE WHEN q.status IN ('pending', 'in_review') THEN 0 ELSE 1 END,
-                         q.due_at, q.created_at
                 """,
                 tuple(values),
             ).fetchall()
@@ -281,6 +277,9 @@ def list_quality_queue(actor: dict, params: dict) -> dict:
             row.pop("complexity_scope", None)
             row.pop("readiness_level", None)
             visible_rows.append(row)
+        visible_rows.sort(key=lambda row: (
+            row["status"] not in OPEN_REVIEW_STATUSES, _deadline_key(row["due_at"]), row["created_at"], row["id"],
+        ))
         total = len(visible_rows)
         rows = visible_rows[(page - 1) * page_size : page * page_size]
         write_audit_log(
@@ -305,55 +304,96 @@ def list_quality_queue(actor: dict, params: dict) -> dict:
     }
 
 
+def _version(payload: dict) -> int:
+    expected = payload.get("expected_version") if isinstance(payload, dict) else None
+    if type(expected) is not int or expected < 1:
+        raise TherapeuticAssessmentError("validation_error", "请提供有效的任务版本。")
+    return expected
+
+
+def _receipt_conflict() -> TherapeuticAssessmentError:
+    return TherapeuticAssessmentError("idempotency_conflict", "该提交标识已用于其他操作或内容。", 409)
+
+
+def _receipt(
+    conn, actor: dict, key: str, entity_type: str, entity_id: str, action: str, before: int | None,
+) -> dict | None:
+    # Check after current authorization, not instead of authorization. Existing
+    # event rows bind the actor and transition; compare the saved fields below.
+    event = conn.execute(
+        """SELECT entity_type, entity_id, action, before_version, after_version, metadata_json
+           FROM therapeutic_assessment_quality_events WHERE actor_id = ? AND idempotency_key = ?""",
+        (str(actor["id"]), key),
+    ).fetchone()
+    if event is None:
+        return None
+    if (
+        event["entity_type"] != entity_type or event["entity_id"] != entity_id
+        or event["action"] != action or event["before_version"] != before
+        or event["after_version"] != (before or 0) + 1
+    ):
+        raise _receipt_conflict()
+    try:
+        metadata = json_loads(event["metadata_json"], {})
+    except (TypeError, ValueError) as exc:
+        raise _receipt_conflict() from exc
+    if not isinstance(metadata, dict):
+        raise _receipt_conflict()
+    return metadata
+
+
+def _review_for_write(conn, actor: dict, review_id: str) -> dict:
+    lock = _lock_actor(conn, actor)
+    row = conn.execute(
+        """
+        SELECT q.*, f.author_id AS feedback_created_by, c.complexity_scope, c.readiness_level
+        FROM therapeutic_assessment_quality_reviews q
+        JOIN therapeutic_assessment_feedback_versions f ON f.id = q.feedback_id AND f.case_id = q.case_id
+        JOIN therapeutic_assessment_cases c ON c.id = q.case_id
+        WHERE q.id = ?
+        """ + lock,
+        (review_id,),
+    ).fetchone()
+    if row is None:
+        raise TherapeuticAssessmentError("not_found", "没有找到质量复核任务。", 404)
+    from services.therapeutic_assessment_competency_service import assert_task_authorized
+
+    item = row_to_dict(row)
+    scope = {
+        "id": item["case_id"],
+        "complexity_scope": item.pop("complexity_scope"),
+        "readiness_level": item.pop("readiness_level"),
+    }
+    assert_task_authorized(conn, actor, scope, "quality_review")
+    if str(item.pop("feedback_created_by")) == str(actor["id"]):
+        raise TherapeuticAssessmentError("independent_review_required", "起草者不能最终复核自己的反馈。", 409)
+    return item
+
+
+def _review_after_write(conn, review_id: str) -> dict:
+    row = conn.execute(
+        "SELECT * FROM therapeutic_assessment_quality_reviews WHERE id = ?", (review_id,),
+    ).fetchone()
+    return _present_review(row_to_dict(row))
+
+
 def claim_quality_review(
     actor: dict,
     review_id: str,
     payload: dict,
     idempotency_key: str,
 ) -> dict:
+    actor = _formal_actor(actor)
     key = _idempotency(idempotency_key)
     if str(actor.get("role") or "") not in REVIEW_ROLES:
         raise TherapeuticAssessmentError("forbidden", "只有督导或管理员可以认领质量复核。", 403)
+    expected = _version(payload)
     with get_connection() as conn:
-        replay = conn.execute(
-            "SELECT entity_id FROM therapeutic_assessment_quality_events WHERE actor_id = ? AND idempotency_key = ?",
-            (str(actor["id"]), key),
-        ).fetchone()
-        if replay:
-            row = conn.execute(
-                "SELECT * FROM therapeutic_assessment_quality_reviews WHERE id = ?",
-                (replay["entity_id"],),
-            ).fetchone()
-            return _present_review(row_to_dict(row))
-        row = conn.execute(
-            """
-            SELECT q.*, f.author_id AS feedback_created_by,
-                   c.complexity_scope, c.readiness_level
-            FROM therapeutic_assessment_quality_reviews q
-            JOIN therapeutic_assessment_feedback_versions f ON f.id = q.feedback_id
-            JOIN therapeutic_assessment_cases c ON c.id = q.case_id
-            WHERE q.id = ?
-            """,
-            (review_id,),
-        ).fetchone()
-        if row is None:
-            raise TherapeuticAssessmentError("not_found", "没有找到质量复核任务。", 404)
-        item = row_to_dict(row)
-        from services.therapeutic_assessment_competency_service import assert_task_authorized
-
-        assert_task_authorized(
-            conn,
-            actor,
-            {
-                "id": item["case_id"],
-                "complexity_scope": item["complexity_scope"],
-                "readiness_level": item["readiness_level"],
-            },
-            "quality_review",
-        )
-        if str(item["feedback_created_by"]) == str(actor["id"]):
-            raise TherapeuticAssessmentError("independent_review_required", "起草者不能最终复核自己的反馈。", 409)
-        expected = int(payload.get("expected_version", -1))
+        item = _review_for_write(conn, actor, review_id)
+        if _receipt(conn, actor, key, "quality_review", review_id, "claimed", expected) is not None:
+            if str(item["claimed_by"]) != str(actor["id"]):
+                raise _receipt_conflict()
+            return _present_review(item)
         if item["status"] != "pending":
             raise TherapeuticAssessmentError("invalid_state", "该质量任务当前不能认领。", 409)
         if expected != int(item["version"]):
@@ -389,15 +429,7 @@ def claim_quality_review(
             review_id,
             {"case_id": item["case_id"], "feedback_id": item["feedback_id"]},
         )
-        conn.commit()
-        return _present_review(
-            row_to_dict(
-                conn.execute(
-                    "SELECT * FROM therapeutic_assessment_quality_reviews WHERE id = ?",
-                    (review_id,),
-                ).fetchone()
-            )
-        )
+        return _review_after_write(conn, review_id)
 
 
 def _validate_dimensions(payload: dict) -> tuple[dict, str, str]:
@@ -412,8 +444,13 @@ def _validate_dimensions(payload: dict) -> tuple[dict, str, str]:
         if not isinstance(entry, dict) or str(entry.get("status") or "") not in statuses:
             raise TherapeuticAssessmentError("validation_error", f"质量维度{name}缺少有效结论。")
         status = str(entry["status"])
-        note = str(entry.get("note") or "").strip()[:1000]
-        evidence_ref = str(entry.get("evidence_ref") or "").strip()[:500]
+        note = entry.get("note") or ""
+        evidence_ref = entry.get("evidence_ref") or ""
+        if not isinstance(note, str) or not isinstance(evidence_ref, str):
+            raise TherapeuticAssessmentError("validation_error", "说明和依据必须是文字。")
+        note, evidence_ref = note.strip(), evidence_ref.strip()
+        if len(note) > 1000 or len(evidence_ref) > 500:
+            raise TherapeuticAssessmentError("validation_error", "说明不能超过1000字，依据不能超过500字。")
         if status == "concern" and (not note or not evidence_ref):
             raise TherapeuticAssessmentError("validation_error", f"质量维度{name}标记关注时必须给出说明和依据。")
         normalized[name] = {"status": status, "note": note, "evidence_ref": evidence_ref}
@@ -423,7 +460,10 @@ def _validate_dimensions(payload: dict) -> tuple[dict, str, str]:
     has_concern = any(entry["status"] == "concern" for entry in normalized.values())
     if has_concern != (decision == "remediation_required"):
         raise TherapeuticAssessmentError("validation_error", "关注项与质量复核结论不一致。")
-    remediation_summary = str(payload.get("remediation_summary") or "").strip()[:2000]
+    remediation_summary = payload.get("remediation_summary") or ""
+    if not isinstance(remediation_summary, str) or len(remediation_summary.strip()) > 2000:
+        raise TherapeuticAssessmentError("validation_error", "修复方向应为不超过2000字的文字。")
+    remediation_summary = remediation_summary.strip()
     if decision == "remediation_required" and not remediation_summary:
         raise TherapeuticAssessmentError("validation_error", "需要修复时必须写明问题和修复方向。")
     return normalized, decision, remediation_summary
@@ -435,62 +475,38 @@ def complete_quality_review(
     payload: dict,
     idempotency_key: str,
 ) -> dict:
+    actor = _formal_actor(actor)
     key = _idempotency(idempotency_key)
-    dimensions, decision, remediation_summary = _validate_dimensions(payload)
     if str(actor.get("role") or "") not in REVIEW_ROLES:
         raise TherapeuticAssessmentError("forbidden", "只有督导或管理员可以完成质量复核。", 403)
+    expected = _version(payload)
+    dimensions, decision, remediation_summary = _validate_dimensions(payload)
     with get_connection() as conn:
-        replay = conn.execute(
-            "SELECT entity_id FROM therapeutic_assessment_quality_events WHERE actor_id = ? AND idempotency_key = ?",
-            (str(actor["id"]), key),
-        ).fetchone()
-        if replay:
-            row = conn.execute(
-                "SELECT * FROM therapeutic_assessment_quality_reviews WHERE id = ?",
-                (replay["entity_id"],),
-            ).fetchone()
-            return _present_review(row_to_dict(row))
-        row = conn.execute(
-            """
-            SELECT q.*, f.author_id AS feedback_created_by,
-                   c.complexity_scope, c.readiness_level
-            FROM therapeutic_assessment_quality_reviews q
-            JOIN therapeutic_assessment_feedback_versions f ON f.id = q.feedback_id
-            JOIN therapeutic_assessment_cases c ON c.id = q.case_id
-            WHERE q.id = ?
-            """,
-            (review_id,),
-        ).fetchone()
-        if row is None:
-            raise TherapeuticAssessmentError("not_found", "没有找到质量复核任务。", 404)
-        item = row_to_dict(row)
-        from services.therapeutic_assessment_competency_service import assert_task_authorized
-
-        assert_task_authorized(
-            conn,
-            actor,
-            {
-                "id": item["case_id"],
-                "complexity_scope": item["complexity_scope"],
-                "readiness_level": item["readiness_level"],
-            },
-            "quality_review",
-        )
-        if str(item["feedback_created_by"]) == str(actor["id"]):
-            raise TherapeuticAssessmentError("independent_review_required", "起草者不能最终复核自己的反馈。", 409)
-        expected = int(payload.get("expected_version", -1))
+        item = _review_for_write(conn, actor, review_id)
+        receipt = _receipt(conn, actor, key, "quality_review", review_id, "completed", expected)
+        if receipt is not None:
+            saved = _present_review(item)
+            if (
+                saved["completed_by"] != str(actor["id"]) or saved["decision"] != decision
+                or saved["dimensions"] != dimensions or (saved["remediation_summary"] or "") != remediation_summary
+                or receipt.get("decision") != decision
+                or (decision == "remediation_required") != bool(receipt.get("incident_id"))
+            ):
+                raise _receipt_conflict()
+            saved["incident_id"] = receipt.get("incident_id")
+            return saved
         if item["status"] != "in_review" or str(item.get("claimed_by") or "") != str(actor["id"]):
             raise TherapeuticAssessmentError("invalid_state", "请先由当前账号认领该质量任务。", 409)
         if expected != int(item["version"]):
             raise TherapeuticAssessmentError("version_conflict", "质量任务已变化，请重新读取。", 409)
         timestamp = now_iso()
-        conn.execute(
+        changed = conn.execute(
             """
             UPDATE therapeutic_assessment_quality_reviews
             SET status = ?, decision = ?, dimensions_json = ?,
                 remediation_summary = ?, completed_by = ?, completed_at = ?,
                 version = version + 1, updated_at = ?
-            WHERE id = ? AND version = ?
+            WHERE id = ? AND version = ? AND status = 'in_review' AND claimed_by = ?
             """,
             (
                 "passed" if decision == "pass" else "remediation_required",
@@ -502,10 +518,18 @@ def complete_quality_review(
                 timestamp,
                 review_id,
                 expected,
+                str(actor["id"]),
             ),
         )
+        if changed.rowcount != 1:
+            raise TherapeuticAssessmentError("version_conflict", "质量任务已变化，请重新读取。", 409)
         incident_id = None
         if decision == "remediation_required":
+            if conn.execute(
+                "SELECT 1 FROM therapeutic_assessment_quality_incidents WHERE reporter_user_id = ? AND idempotency_key = ?",
+                (str(actor["id"]), f"{key}:incident"),
+            ).fetchone():
+                raise _receipt_conflict()
             incident_id = new_id("ta_quality_incident")
             conn.execute(
                 """
@@ -547,17 +571,44 @@ def complete_quality_review(
             review_id,
             {"decision": decision, "incident_id": incident_id},
         )
-        conn.commit()
-        result = _present_review(
-            row_to_dict(
-                conn.execute(
-                    "SELECT * FROM therapeutic_assessment_quality_reviews WHERE id = ?",
-                    (review_id,),
-                ).fetchone()
-            )
-        )
+        result = _review_after_write(conn, review_id)
         result["incident_id"] = incident_id
         return result
+
+
+def _incident_for_write(conn, actor: dict, incident_id: str, task: str) -> dict:
+    lock = _lock_actor(conn, actor)
+    row = conn.execute(
+        """
+        SELECT i.*, c.participant_user_id, c.complexity_scope, c.readiness_level,
+               f.author_id AS feedback_created_by, f.status AS feedback_status,
+               f.lifecycle_version AS feedback_lifecycle_version
+        FROM therapeutic_assessment_quality_incidents i
+        JOIN therapeutic_assessment_cases c ON c.id = i.case_id
+        LEFT JOIN therapeutic_assessment_feedback_versions f ON f.id = i.feedback_id AND f.case_id = i.case_id
+        WHERE i.id = ?
+        """ + lock,
+        (incident_id,),
+    ).fetchone()
+    if row is None:
+        raise TherapeuticAssessmentError("not_found", "没有找到质量事件。", 404)
+    from services.therapeutic_assessment_competency_service import assert_task_authorized
+
+    item = row_to_dict(row)
+    scope = {
+        "id": item["case_id"],
+        "complexity_scope": item["complexity_scope"],
+        "readiness_level": item["readiness_level"],
+    }
+    assert_task_authorized(conn, actor, scope, task)
+    return item
+
+
+def _incident_result(conn, incident_id: str) -> dict:
+    row = conn.execute(
+        "SELECT * FROM therapeutic_assessment_quality_incidents WHERE id = ?", (incident_id,),
+    ).fetchone()
+    return _present_incident(row_to_dict(row))
 
 
 def create_quality_incident(
@@ -566,6 +617,11 @@ def create_quality_incident(
     payload: dict,
     idempotency_key: str,
 ) -> tuple[dict, int]:
+    actor = _formal_actor(actor)
+    if not isinstance(payload, dict) or any(
+        not isinstance(payload.get(name), str) for name in ("description", "requested_resolution")
+    ):
+        raise TherapeuticAssessmentError("validation_error", "请完整填写问题说明和希望的处理方式。")
     key = _idempotency(idempotency_key)
     policy = _policy()
     category = str(payload.get("category") or "")
@@ -577,6 +633,12 @@ def create_quality_incident(
         raise TherapeuticAssessmentError("validation_error", "请完整填写问题说明和希望的处理方式。")
     feedback_id = str(payload.get("feedback_id") or "").strip() or None
     with get_connection() as conn:
+        _lock_actor(conn, actor)
+        case = _case_row(conn, case_id, for_update=True)
+        _assert_read(conn, actor, case)
+        if str(actor.get("role") or "") in {"parent", "student"} and str(actor["id"]) != str(case["participant_user_id"]):
+            raise TherapeuticAssessmentError("forbidden", "只能为自己的协作记录提交更正或投诉。", 403)
+        source_type = "participant_report" if str(actor.get("role") or "") in {"parent", "student"} else "staff_report"
         replay = conn.execute(
             """
             SELECT * FROM therapeutic_assessment_quality_incidents
@@ -584,12 +646,18 @@ def create_quality_incident(
             """,
             (str(actor["id"]), key),
         ).fetchone()
+        # Reports share the actor's quality event namespace with staff actions.
+        receipt = _receipt(conn, actor, key, "quality_incident", replay["id"] if replay else "", "reported", None)
         if replay:
+            if (
+                replay["case_id"] != case_id or replay["source_type"] != source_type
+                or replay["feedback_id"] != feedback_id or replay["category"] != category
+                or replay["description"] != description or replay["requested_resolution"] != requested_resolution
+            ):
+                raise _receipt_conflict()
             return _present_incident(row_to_dict(replay)), 200
-        case = _case_row(conn, case_id)
-        _assert_read(conn, actor, case)
-        if str(actor.get("role") or "") in {"parent", "student"} and str(actor["id"]) != str(case["participant_user_id"]):
-            raise TherapeuticAssessmentError("forbidden", "只能为自己的协作记录提交更正或投诉。", 403)
+        if receipt is not None:
+            raise _receipt_conflict()
         if feedback_id:
             feedback = conn.execute(
                 "SELECT id FROM therapeutic_assessment_feedback_versions WHERE id = ? AND case_id = ?",
@@ -599,7 +667,6 @@ def create_quality_incident(
                 raise TherapeuticAssessmentError("validation_error", "所选反馈不属于本次协作记录。", 422)
         incident_id = new_id("ta_quality_incident")
         timestamp = now_iso()
-        source_type = "participant_report" if str(actor.get("role") or "") in {"parent", "student"} else "staff_report"
         conn.execute(
             """
             INSERT INTO therapeutic_assessment_quality_incidents (
@@ -641,15 +708,11 @@ def create_quality_incident(
             incident_id,
             {"case_id": case_id, "category": category, "source_type": source_type},
         )
-        conn.commit()
-        row = conn.execute(
-            "SELECT * FROM therapeutic_assessment_quality_incidents WHERE id = ?",
-            (incident_id,),
-        ).fetchone()
-        return _present_incident(row_to_dict(row)), 201
+        return _incident_result(conn, incident_id), 201
 
 
 def list_quality_incidents(actor: dict, params: dict) -> dict:
+    actor = _formal_actor(actor)
     case_id = str(params.get("case_id") or "").strip()
     status = str(params.get("status") or "").strip()
     where: list[str] = []
@@ -731,72 +794,51 @@ def analyze_quality_incident(
     payload: dict,
     idempotency_key: str,
 ) -> dict:
+    actor = _formal_actor(actor)
     key = _idempotency(idempotency_key)
     if str(actor.get("role") or "") not in REVIEW_ROLES:
         raise TherapeuticAssessmentError("forbidden", "只有督导或管理员可以完成影响分析。", 403)
+    expected = _version(payload)
     analysis = payload.get("impact_analysis")
     required = {"severity", "affected_scope", "affected_participant_count", "immediate_action", "evidence_refs"}
     if not isinstance(analysis, dict) or not required.issubset(analysis):
         raise TherapeuticAssessmentError("validation_error", "影响分析必须包含严重度、影响范围、人数、立即措施和依据。")
     if str(analysis.get("severity") or "") not in {"low", "medium", "high", "critical"}:
         raise TherapeuticAssessmentError("validation_error", "影响严重度无效。")
-    if not isinstance(analysis.get("evidence_refs"), list) or not analysis["evidence_refs"]:
+    count = analysis["affected_participant_count"]
+    if type(count) is not int or not 1 <= count <= 100000:
+        raise TherapeuticAssessmentError("validation_error", "预计影响人数须为1至100000的整数。")
+    if any(not isinstance(analysis[k], str) or not analysis[k].strip() for k in ("affected_scope", "immediate_action")):
+        raise TherapeuticAssessmentError("validation_error", "请填写影响范围和立即措施。")
+    refs = analysis["evidence_refs"]
+    if not isinstance(refs, list) or not refs or not all(isinstance(ref, str) and ref.strip() for ref in refs):
         raise TherapeuticAssessmentError("validation_error", "影响分析至少需要一条依据。")
     with get_connection() as conn:
-        replay = conn.execute(
-            "SELECT entity_id FROM therapeutic_assessment_quality_events WHERE actor_id = ? AND idempotency_key = ?",
-            (str(actor["id"]), key),
-        ).fetchone()
-        if replay:
-            row = conn.execute(
-                "SELECT * FROM therapeutic_assessment_quality_incidents WHERE id = ?",
-                (replay["entity_id"],),
-            ).fetchone()
-            return _present_incident(row_to_dict(row))
-        row = conn.execute(
-            """
-            SELECT i.*, c.participant_user_id, c.complexity_scope,
-                   c.readiness_level, f.author_id AS feedback_created_by
-            FROM therapeutic_assessment_quality_incidents i
-            JOIN therapeutic_assessment_cases c ON c.id = i.case_id
-            LEFT JOIN therapeutic_assessment_feedback_versions f ON f.id = i.feedback_id
-            WHERE i.id = ?
-            """,
-            (incident_id,),
-        ).fetchone()
-        if row is None:
-            raise TherapeuticAssessmentError("not_found", "没有找到质量事件。", 404)
-        item = row_to_dict(row)
-        from services.therapeutic_assessment_competency_service import assert_task_authorized
-
-        assert_task_authorized(
-            conn,
-            actor,
-            {
-                "id": item["case_id"],
-                "complexity_scope": item["complexity_scope"],
-                "readiness_level": item["readiness_level"],
-            },
-            "quality_incident_analysis",
-        )
+        item = _incident_for_write(conn, actor, incident_id, "quality_incident_analysis")
         if str(item.get("feedback_created_by") or "") == str(actor["id"]):
             raise TherapeuticAssessmentError("independent_review_required", "反馈起草者不能分析自己的质量事件。", 409)
-        expected = int(payload.get("expected_version", -1))
+        if _receipt(conn, actor, key, "quality_incident", incident_id, "impact_analyzed", expected) is not None:
+            saved = _incident_result(conn, incident_id)
+            if saved["analyzed_by"] != str(actor["id"]) or saved["impact_analysis"] != analysis:
+                raise _receipt_conflict()
+            return saved
         if item["status"] != "reported":
             raise TherapeuticAssessmentError("invalid_state", "该事件当前不能重复分析。", 409)
         if expected != int(item["version"]):
             raise TherapeuticAssessmentError("version_conflict", "质量事件已变化，请重新读取。", 409)
         timestamp = now_iso()
-        conn.execute(
+        changed = conn.execute(
             """
             UPDATE therapeutic_assessment_quality_incidents
             SET status = 'independent_review', impact_analysis_json = ?,
                 analyzed_by = ?, analyzed_at = ?, version = version + 1,
                 updated_at = ?
-            WHERE id = ? AND version = ?
+            WHERE id = ? AND version = ? AND status = 'reported'
             """,
             (json_dumps(analysis), str(actor["id"]), timestamp, timestamp, incident_id, expected),
         )
+        if changed.rowcount != 1:
+            raise TherapeuticAssessmentError("version_conflict", "质量事件已变化，请重新读取。", 409)
         _quality_event(
             conn,
             entity_type="quality_incident",
@@ -816,15 +858,7 @@ def analyze_quality_incident(
             incident_id,
             {"severity": analysis["severity"], "affected_participant_count": analysis["affected_participant_count"]},
         )
-        conn.commit()
-        return _present_incident(
-            row_to_dict(
-                conn.execute(
-                    "SELECT * FROM therapeutic_assessment_quality_incidents WHERE id = ?",
-                    (incident_id,),
-                ).fetchone()
-            )
-        )
+        return _incident_result(conn, incident_id)
 
 
 def resolve_quality_incident(
@@ -833,14 +867,19 @@ def resolve_quality_incident(
     payload: dict,
     idempotency_key: str,
 ) -> dict:
+    actor = _formal_actor(actor)
+    if str(actor.get("role") or "") not in REVIEW_ROLES:
+        raise TherapeuticAssessmentError("forbidden", "只有督导或管理员可以完成独立复核。", 403)
+    expected = _version(payload)
     key = _idempotency(idempotency_key)
     policy = _policy()
     action = str(payload.get("resolution_action") or "")
     if action not in set(policy["resolution_actions"]):
         raise TherapeuticAssessmentError("validation_error", "修复动作无效。")
-    summary = str(payload.get("resolution_summary") or "").strip()
-    if not summary or len(summary) > 2000:
+    summary = payload.get("resolution_summary")
+    if not isinstance(summary, str) or not summary.strip() or len(summary.strip()) > 2000:
         raise TherapeuticAssessmentError("validation_error", "请填写不超过2000字的处理说明。")
+    summary = summary.strip()
     blocked = [
         phrase
         for phrase in load_content_json("therapeutic_assessment_feedback_policy.json").get("blocked_phrases") or []
@@ -850,52 +889,21 @@ def resolve_quality_incident(
         raise TherapeuticAssessmentError("feedback_language_blocked", "处理说明包含不适合直接展示的表达。", 422)
     replacement_feedback_id = str(payload.get("replacement_feedback_id") or "").strip() or None
     with get_connection() as conn:
-        replay = conn.execute(
-            "SELECT entity_id FROM therapeutic_assessment_quality_events WHERE actor_id = ? AND idempotency_key = ?",
-            (str(actor["id"]), key),
-        ).fetchone()
-        if replay:
-            row = conn.execute(
-                "SELECT * FROM therapeutic_assessment_quality_incidents WHERE id = ?",
-                (replay["entity_id"],),
-            ).fetchone()
-            return _present_incident(row_to_dict(row))
-        row = conn.execute(
-            """
-            SELECT i.*, c.participant_user_id, c.complexity_scope,
-                   c.readiness_level, f.author_id AS feedback_created_by,
-                   f.status AS feedback_status, f.lifecycle_version AS feedback_lifecycle_version
-            FROM therapeutic_assessment_quality_incidents i
-            JOIN therapeutic_assessment_cases c ON c.id = i.case_id
-            LEFT JOIN therapeutic_assessment_feedback_versions f ON f.id = i.feedback_id
-            WHERE i.id = ?
-            """,
-            (incident_id,),
-        ).fetchone()
-        if row is None:
-            raise TherapeuticAssessmentError("not_found", "没有找到质量事件。", 404)
-        item = row_to_dict(row)
-        if str(actor.get("role") or "") not in REVIEW_ROLES:
-            raise TherapeuticAssessmentError("forbidden", "只有督导或管理员可以完成独立复核。", 403)
-        from services.therapeutic_assessment_competency_service import assert_task_authorized
-
-        assert_task_authorized(
-            conn,
-            actor,
-            {
-                "id": item["case_id"],
-                "complexity_scope": item["complexity_scope"],
-                "readiness_level": item["readiness_level"],
-            },
-            "quality_incident_resolution",
-        )
+        item = _incident_for_write(conn, actor, incident_id, "quality_incident_resolution")
         if str(actor["id"]) in {
             str(item["reporter_user_id"]),
             str(item.get("feedback_created_by") or ""),
             str(item.get("analyzed_by") or ""),
         }:
             raise TherapeuticAssessmentError("independent_review_required", "最终复核者必须独立于报告、起草和影响分析人员。", 409)
-        expected = int(payload.get("expected_version", -1))
+        if _receipt(conn, actor, key, "quality_incident", incident_id, "resolved", expected) is not None:
+            if (
+                item["independent_reviewer_id"] != str(actor["id"]) or item["resolution_action"] != action
+                or item["resolution_summary"] != summary or item["replacement_feedback_id"] != replacement_feedback_id
+                or (action == "withdraw" and not item["feedback_id"])
+            ):
+                raise _receipt_conflict()
+            return _incident_result(conn, incident_id)
         if item["status"] != "independent_review":
             raise TherapeuticAssessmentError("invalid_state", "该事件尚未完成影响分析或已经关闭。", 409)
         if expected != int(item["version"]):
@@ -914,35 +922,39 @@ def resolve_quality_incident(
                     "更正完成前必须先发送一份明确承接原版本的修订反馈。",
                     409,
                 )
+        if action == "withdraw" and (not item.get("feedback_id") or not item.get("feedback_status")):
+            raise TherapeuticAssessmentError("invalid_state", "该事件没有可撤回的原反馈，请重新核对处理方式。", 409)
         timestamp = now_iso()
-        if action == "withdraw" and item.get("feedback_id"):
-            conn.execute(
+        if action == "withdraw":
+            changed = conn.execute(
                 """
                 UPDATE therapeutic_assessment_feedback_versions
-                SET status = 'withdrawn', participant_status = 'withdrawn',
+                SET status = 'withdrawn',
                     withdrawn_at = ?, withdrawal_reason = ?,
                     lifecycle_version = lifecycle_version + 1
-                WHERE id = ? AND status != 'withdrawn'
+                WHERE id = ? AND case_id = ? AND lifecycle_version = ? AND status != 'withdrawn'
                 """,
-                (timestamp, summary, item["feedback_id"]),
+                (timestamp, summary, item["feedback_id"], item["case_id"], item["feedback_lifecycle_version"]),
             )
+            if item["feedback_status"] != "withdrawn" and changed.rowcount != 1:
+                raise TherapeuticAssessmentError("version_conflict", "反馈版本已变化，请重新读取。", 409)
             conn.execute(
                 """
                 UPDATE therapeutic_assessment_feedback_deliveries
                 SET status = 'withdrawn', withdrawn_by = ?, withdrawn_at = ?,
                     withdrawal_reason = ?
-                WHERE feedback_id = ? AND status = 'sent'
+                WHERE feedback_id = ? AND case_id = ? AND status = 'sent'
                 """,
-                (str(actor["id"]), timestamp, summary, item["feedback_id"]),
+                (str(actor["id"]), timestamp, summary, item["feedback_id"], item["case_id"]),
             )
-        conn.execute(
+        changed = conn.execute(
             """
             UPDATE therapeutic_assessment_quality_incidents
             SET status = 'resolved', resolution_action = ?,
                 replacement_feedback_id = ?, notification_status = 'sent',
                 notified_at = ?, independent_reviewer_id = ?,
                 resolution_summary = ?, version = version + 1, updated_at = ?
-            WHERE id = ? AND version = ?
+            WHERE id = ? AND version = ? AND status = 'independent_review'
             """,
             (
                 action,
@@ -955,6 +967,8 @@ def resolve_quality_incident(
                 expected,
             ),
         )
+        if changed.rowcount != 1:
+            raise TherapeuticAssessmentError("version_conflict", "质量事件已变化，请重新读取。", 409)
         create_message(
             conn,
             str(item["participant_user_id"]),
@@ -990,12 +1004,4 @@ def resolve_quality_incident(
                 "original_history_preserved": True,
             },
         )
-        conn.commit()
-        return _present_incident(
-            row_to_dict(
-                conn.execute(
-                    "SELECT * FROM therapeutic_assessment_quality_incidents WHERE id = ?",
-                    (incident_id,),
-                ).fetchone()
-            )
-        )
+        return _incident_result(conn, incident_id)

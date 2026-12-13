@@ -2,8 +2,8 @@
 
 from urllib.parse import quote
 
-from database import get_connection, json_loads, now_iso, row_to_dict
-from services.training_schedule_service import assignment_schedule, current_local_day, parse_day
+from database import get_connection, now_iso, row_to_dict
+from services.training_schedule_service import assignment_schedule, current_local_day, decode_assignment, parse_day
 
 
 ASSIGNMENT_MODULE_TYPE = "training_plan_assignment"
@@ -45,7 +45,7 @@ def _latest_assignment(conn, user_id: str) -> tuple[dict | None, str | None]:
         SELECT id, data_json
         FROM records
         WHERE user_id = ? AND module_type = ? AND source_id = ?
-        ORDER BY updated_at DESC
+        ORDER BY updated_at DESC, id DESC
         LIMIT 1
         """,
         (user_id, ASSIGNMENT_MODULE_TYPE, ASSIGNMENT_SOURCE_ID),
@@ -53,7 +53,7 @@ def _latest_assignment(conn, user_id: str) -> tuple[dict | None, str | None]:
     if row is None:
         return None, None
     item = row_to_dict(row)
-    return json_loads(item.get("data_json"), {}), item.get("id")
+    return decode_assignment(item.get("data_json")), item.get("id")
 
 
 def _base_action(
@@ -65,7 +65,7 @@ def _base_action(
     assignment_id: str | None,
 ) -> tuple[str, dict]:
     today = current_local_day()
-    schedule = assignment_schedule(assignment, latest_checkin_at)
+    schedule = assignment_schedule(assignment, latest_checkin_at, today=today)
     completed_today = parse_day(latest_checkin_at) == today
 
     if schedule and schedule.get("status") == "paused":
@@ -156,7 +156,7 @@ def build_today_journey(user_id: str) -> dict:
             """
             SELECT id, title, message_type, source_type, source_id
             FROM messages
-            WHERE user_id = ? AND status = 'unread'
+            WHERE user_id = ? AND status = 'unread' AND withdrawn_at IS NULL
             ORDER BY created_at DESC
             LIMIT 1
             """,

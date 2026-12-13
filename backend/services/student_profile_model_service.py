@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from database import now_iso
@@ -10,7 +11,6 @@ from services.content_loader import (
     load_student_profile_model,
     load_student_profile_rules_kmeans,
     load_student_scales,
-    load_training_cards,
 )
 from services.risk_service import check_text_risk
 
@@ -37,17 +37,18 @@ class ProfileInputError(ValueError):
     """Raised when profile input is missing required answers or scores."""
 
     def __init__(self, missing_fields: list[str]) -> None:
-        super().__init__(f"缺少画像生成所需字段：{', '.join(missing_fields)}")
+        super().__init__(f"缺少或无效的画像字段：{', '.join(missing_fields)}")
         self.missing_fields = missing_fields
 
 
 def _as_number(value) -> float | None:
     try:
-        if value in (None, ""):
+        if value in (None, "") or isinstance(value, bool):
             return None
-        return float(value)
-    except (TypeError, ValueError):
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
         return None
+    return number if math.isfinite(number) else None
 
 
 def _student_items(scales_payload: dict) -> dict[str, dict[str, Any]]:
@@ -73,30 +74,56 @@ def _normalise_answers(payload: dict, item_codes: set[str]) -> dict[str, str]:
             if isinstance(answer, dict):
                 code = answer.get("item_code") or answer.get("question_id") or answer.get("id")
                 if code:
+                    if str(code) in item_codes and str(code) in answers:
+                        raise ProfileInputError([str(code)])
                     answers[str(code)] = str(answer.get("value", "")).strip()
         raw_answers = answers
     if isinstance(raw_answers, dict):
         return {code: str(raw_answers.get(code, "")).strip() for code in item_codes}
+    if raw_answers is not None:
+        raise ProfileInputError(["answers"])
     return {}
 
 
 def _normalise_text_answers(payload: dict, scales_payload: dict) -> dict[str, str]:
-    text_answers: dict[str, str] = {}
-    raw = payload.get("text_answers") if isinstance(payload.get("text_answers"), dict) else {}
-    for question in scales_payload.get("open_questions", []):
-        code = question.get("item_code")
-        if not code:
+    raw = payload.get("text_answers")
+    if raw is None:
+        raw = {}
+    if not isinstance(raw, dict):
+        raise ProfileInputError(["text_answers"])
+    limits = {
+        item["item_code"]: int(item.get("max_length") or 600)
+        for item in scales_payload.get("open_questions", []) if item.get("item_code")
+    }
+    if not limits:
+        limits = {"free_text": 600}
+    if any(code not in limits or not isinstance(value, str) for code, value in raw.items()):
+        raise ProfileInputError(["text_answers"])
+
+    # Web also sends the joined answers, in input order. It is not a separate
+    # response, especially when only the second optional question was answered.
+    answers = {code: raw.get(code, "").strip() for code in limits}
+    for alias, code in (("free_text", "TEXT01" if "TEXT01" in limits else "free_text"),
+                        ("followup_text", "TEXT02")):
+        value = payload.get(alias)
+        if value is None or value == "":
             continue
-        value = raw.get(code)
-        if value is None and code == "TEXT01":
-            value = payload.get("free_text")
-        if value is None and code == "TEXT02":
-            value = payload.get("followup_text")
-        max_length = int(question.get("max_length") or 600)
-        text_answers[code] = str(value or "").strip()[:max_length]
-    if payload.get("free_text") and not text_answers:
-        text_answers["free_text"] = str(payload.get("free_text")).strip()[:600]
-    return text_answers
+        if not isinstance(value, str) or code not in answers:
+            raise ProfileInputError([alias])
+        value = value.strip()
+        if alias == "free_text" and value in (
+            " ".join(raw.values()).strip(),
+            " ".join(reversed(list(raw.values()))).strip(),
+        ):
+            continue
+        if answers[code] and value and answers[code] != value:
+            raise ProfileInputError([alias])
+        if value:
+            answers[code] = value
+    for code, value in answers.items():
+        if len(value) > limits[code]:
+            raise ProfileInputError([code])
+    return answers
 
 
 def _likert_values(scales_payload: dict) -> list[int]:
@@ -207,21 +234,26 @@ def _compat_scores(payload: dict) -> dict[str, Any]:
         "iu_total": raw_scores.get("iu_total", raw_scores.get("iu_score")),
         "self_compassion": raw_scores.get("self_compassion"),
     }
-    missing = [key for key, value in required.items() if _as_number(value) is None]
-    if missing:
-        raise ProfileInputError(missing)
-
     features = {feature: float(means.get(feature, 0)) for feature in model.get("features", [])}
-    features["iu_total"] = float(required["iu_total"])
-    features["self_compassion"] = float(required["self_compassion"])
-    features["test_anxiety"] = float(required["test_anxiety"])
-    features["test_anxiety_worry"] = float(raw_scores.get("test_anxiety_worry") or features["test_anxiety"])
-    features["test_anxiety_emotionality"] = float(raw_scores.get("test_anxiety_emotionality") or features["test_anxiety"])
-
-    for feature in ["erf_evaluation", "erf_expression", "erf_strategy_flex", "self_criticism_raw"]:
-        value = _as_number(raw_scores.get(feature))
-        if value is not None:
-            features[feature] = value
+    # Omitted optional scores retain the legacy defaults. A supplied but invalid
+    # observation must never be silently replaced by a population mean.
+    optional = (
+        "test_anxiety_worry", "test_anxiety_emotionality",
+        "erf_evaluation", "erf_expression", "erf_strategy_flex", "self_criticism_raw",
+    )
+    supplied = {key: raw_scores[key] for key in optional if raw_scores.get(key) not in (None, "")}
+    invalid = []
+    for key, raw in {**required, **supplied}.items():
+        number = _as_number(raw)
+        if number is None:
+            invalid.append(key)
+        else:
+            features[key] = number
+    if invalid:
+        raise ProfileInputError(invalid)
+    for key in ("test_anxiety_worry", "test_anxiety_emotionality"):
+        if key not in supplied:
+            features[key] = features["test_anxiety"]
 
     return {
         "version": "aggregate-scores-adapter",
@@ -256,7 +288,12 @@ def classify_student_profile(features: dict[str, float]) -> dict[str, Any]:
     distances = []
     for cluster in model.get("clusters", []):
         center = [float(value) for value in cluster.get("center", [])]
-        distance = sum((z_values[index] - center[index]) ** 2 for index in range(len(feature_names))) ** 0.5
+        try:
+            distance = sum((z_values[index] - center[index]) ** 2 for index in range(len(feature_names))) ** 0.5
+        except OverflowError as exc:
+            raise ProfileInputError(["scores"]) from exc
+        if not math.isfinite(distance):
+            raise ProfileInputError(["scores"])
         distances.append(float(distance))
 
     if not distances:
@@ -345,16 +382,11 @@ def extract_keywords(text: str) -> list[dict[str, Any]]:
     return counts[:8]
 
 
-def _valid_card_ids() -> set[str]:
-    from services.release_gate_service import filter_and_decorate_clinical_items
-
-    visible = filter_and_decorate_clinical_items(load_training_cards().get("cards", []))
-    return {card.get("id") for card in visible if card.get("id")}
-
-
 def _recommended_cards(profile_code: str) -> list[str]:
-    valid = _valid_card_ids()
-    return [card_id for card_id in PROFILE_CARD_MAP.get(profile_code, ["student_emotion_naming"]) if card_id in valid]
+    from services.training_reference_service import recommendation_catalog, visible_card_ids
+
+    candidates = PROFILE_CARD_MAP.get(profile_code, ["student_emotion_naming"])
+    return visible_card_ids(candidates, recommendation_catalog())
 
 
 def _sandplay_task(profile_code: str) -> dict[str, Any]:
@@ -513,9 +545,8 @@ def _build_response(scores: dict[str, Any], profile_result: dict[str, Any], text
     }
 
 
-def generate_student_profile(payload: dict) -> dict:
-    """Generate a student profile using the migrated ReadFeedback KMeans/PCA model."""
-
+def prepare_student_profile(payload: dict) -> tuple[dict, dict[str, str]]:
+    """Validate and score once, before creating a safety event or a profile."""
     scales_payload = load_student_scales()
     items = _student_items(scales_payload)
     answers = _normalise_answers(payload, set(items))
@@ -524,9 +555,19 @@ def generate_student_profile(payload: dict) -> dict:
         scores = score_student_answers(answers)
     else:
         scores = _compat_scores(payload)
+    return scores, text_answers
 
+
+def generate_student_profile(payload: dict) -> dict:
+    """Read-only inference for callers without a participant transaction."""
+    scores, text_answers = prepare_student_profile(payload)
     free_text = " ".join(text_answers.values()).strip()
     risk_result = check_text_risk(free_text, source="student_profile")
+    return render_student_profile(scores, text_answers, risk_result)
+
+
+def render_student_profile(scores: dict, text_answers: dict[str, str], risk_result: dict) -> dict:
+    """Use the caller's safety decision for every projection of this profile."""
     if risk_result.get("risk_level") == "high":
         return _high_risk_profile(scores, risk_result, text_answers)
 

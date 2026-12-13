@@ -45,6 +45,17 @@ def triage_text(text: str, terms: dict[str, list[str]], registry: dict) -> dict:
     return {"label": "unknown", "needs_human_review": True, "reason": reason}
 
 
+def _metric_functions():
+    """Resolve optional modules only at use time. Never wrap a scoring failure."""
+    try:
+        from sklearn.metrics import f1_score, recall_score
+    except ImportError as exc:
+        raise AffectModelDependencyError(
+            "scikit-learn metrics are required by T37-A03; install backend/requirements.txt"
+        ) from exc
+    return f1_score, recall_score
+
+
 def _metric_bundle(
     gold: list[str],
     predicted: list[str],
@@ -53,12 +64,7 @@ def _metric_bundle(
     rare_labels: list[str],
     subgroups: list[str],
 ) -> dict:
-    try:
-        from sklearn.metrics import f1_score, recall_score
-    except ImportError as exc:
-        raise AffectModelDependencyError(
-            "scikit-learn is required by T37-A03; install backend/requirements.txt"
-        ) from exc
+    f1_score, recall_score = _metric_functions()
 
     recalls = recall_score(gold, predicted, labels=labels, average=None, zero_division=0)
     per_class = {
@@ -69,8 +75,9 @@ def _metric_bundle(
     sample_count = len(gold)
     ece = 0.0
     if sample_count:
-        for lower in (index / 10 for index in range(10)):
-            upper = lower + 0.1
+        # Adjacent bins must share an identical boundary: 0.2 + 0.1 > 0.3.
+        for decile in range(10):
+            lower, upper = decile / 10, (decile + 1) / 10
             indexes = [
                 index
                 for index, confidence in enumerate(confidences)
@@ -147,7 +154,7 @@ def _rule_predictions(
 def _linear_predictions(
     train_cases: list[dict],
     validation_cases: list[dict],
-    test_cases: list[dict],
+    prediction_cases: list[dict],
     terms: dict[str, list[str]],
     registry: dict,
 ) -> tuple[list[str], list[float], float]:
@@ -195,7 +202,7 @@ def _linear_predictions(
     classes = list(model.classes_)
     validation_gold = [case["generator_label"] for case in validation_cases]
     threshold_scores: list[tuple[float, float, float]] = []
-    from sklearn.metrics import f1_score
+    f1_score, _ = _metric_functions()
 
     for candidate_threshold in registry["abstention_policy"][
         "linear_threshold_candidates"
@@ -228,10 +235,10 @@ def _linear_predictions(
         threshold_scores,
         key=lambda item: (item[0], item[1], -item[2]),
     )[2]
-    probabilities = model.predict_proba([case["text"] for case in test_cases])
+    probabilities = model.predict_proba([case["text"] for case in prediction_cases])
     predicted: list[str] = []
     confidences: list[float] = []
-    for case, values in zip(test_cases, probabilities):
+    for case, values in zip(prediction_cases, probabilities):
         triage = triage_text(case["text"], terms, registry)
         best_index = int(values.argmax())
         confidence = float(values[best_index])
@@ -246,6 +253,55 @@ def _linear_predictions(
 def compare_affect_candidates(
     cases: list[dict], terms: dict[str, list[str]], registry: dict
 ) -> dict:
+    report, _, _ = _evaluate_candidates(cases, terms, registry)
+    return report
+
+
+def evaluate_shadow_candidate(
+    cases: list[dict], terms: dict[str, list[str]], registry: dict, candidate_id: str
+) -> tuple[dict, list[dict]]:
+    """Identify actual abstentions in memory; never export per-example predictions."""
+    report, test_cases, predictions = _evaluate_candidates(cases, terms, registry)
+    candidate = next(item for item in report["candidates"] if item["candidate_id"] == candidate_id)
+    queue = []
+    for case, label in zip(test_cases, predictions[candidate_id], strict=True):
+        if label == "unknown":
+            reason = triage_text(case["text"], terms, registry)["reason"] or "low_model_confidence"
+            queue.append({"case_id": case["id"], "reason": reason})
+    return candidate, queue
+
+
+def _validation_choice(
+    labels: list[str], gold: list[str], rule: list[str], linear: list[str],
+) -> dict:
+    """Rank by full-precision validation scores; the held-out answers never enter here."""
+    f1_score, _ = _metric_functions()
+
+    scores = {}
+    for candidate, predictions in (("rule_lexicon_72_v1", rule), ("char_tfidf_logreg_platt_v1", linear)):
+        scores[candidate] = {
+            "macro_f1": float(f1_score(gold, predictions, labels=labels, average="macro", zero_division=0)),
+            "coverage_rate": sum(value != "unknown" for value in predictions) / len(gold),
+        }
+    selected = max(
+        scores,
+        key=lambda name: (scores[name]["macro_f1"], scores[name]["coverage_rate"], name == "rule_lexicon_72_v1"),
+    )
+    return {
+        "version": "validation-only-v2",
+        "partition": "validation",
+        "sample_count": len(gold),
+        "ranking": ["macro_f1_desc", "coverage_rate_desc", "prefer_rule_lexicon_on_tie"],
+        "threshold_tiebreak": "lower_threshold_after_macro_f1_and_coverage",
+        "scores": scores,
+        "selected": selected,
+        "independent_validation_claimed": False,
+    }
+
+
+def _evaluate_candidates(
+    cases: list[dict], terms: dict[str, list[str]], registry: dict
+) -> tuple[dict, list[dict], dict[str, list[str]]]:
     partitions: dict[str, list[dict]] = {
         "train": [],
         "validation": [],
@@ -257,14 +313,27 @@ def compare_affect_candidates(
     if any(not partitions[name] for name in partitions):
         raise ValueError("synthetic grouped split must contain train, validation and test")
 
+    validation = partitions["validation"]
     test_cases = partitions["test"]
+    # The fitted pipeline and threshold are fixed before this batch transform.
+    # Slice by partition before looking at any test outcomes or building the review queue.
+    predictions_for = validation + test_cases
+    cutoff = len(validation)
+    rule_labels, rule_scores = _rule_predictions(predictions_for, terms, registry)
+    linear_labels, linear_scores, linear_threshold = _linear_predictions(
+        partitions["train"], validation, predictions_for, terms, registry
+    )
+    selection = _validation_choice(
+        sorted({case["generator_label"] for case in partitions["train"] + validation}),
+        [case["generator_label"] for case in validation],
+        rule_labels[:cutoff],
+        linear_labels[:cutoff],
+    )
+    rule_predicted, rule_confidences = rule_labels[cutoff:], rule_scores[cutoff:]
+    linear_predicted, linear_confidences = linear_labels[cutoff:], linear_scores[cutoff:]
     labels = sorted({str(case["generator_label"]) for case in cases})
     gold = [str(case["generator_label"]) for case in test_cases]
     subgroups = [str(case["subgroup"]) for case in test_cases]
-    rule_predicted, rule_confidences = _rule_predictions(test_cases, terms, registry)
-    linear_predicted, linear_confidences, linear_threshold = _linear_predictions(
-        partitions["train"], partitions["validation"], test_cases, terms, registry
-    )
     candidate_results = [
         {
             "candidate_id": "rule_lexicon_72_v1",
@@ -306,6 +375,7 @@ def compare_affect_candidates(
             )
     digest_payload = {
         "registry_version": registry["version"],
+        "selection": selection,
         "case_ids": [case["id"] for case in cases],
         "split_counts": {name: len(items) for name, items in partitions.items()},
         "candidates": candidate_results,
@@ -318,15 +388,8 @@ def compare_affect_candidates(
             separators=(",", ":"),
         ).encode("utf-8")
     ).hexdigest()
-    selected = max(
-        (item for item in candidate_results if item["evaluated"]),
-        key=lambda item: (
-            item["metrics"]["macro_f1"],
-            item["metrics"]["coverage_rate"],
-            item["candidate_id"],
-        ),
-    )
-    return {
+    selected = next(item for item in candidate_results if item["candidate_id"] == selection["selected"])
+    report = {
         "sample_count": len(cases),
         "split_counts": {name: len(items) for name, items in partitions.items()},
         "experiment_digest": experiment_digest,
@@ -338,6 +401,7 @@ def compare_affect_candidates(
         "production_replacement_allowed": False,
         "candidates": candidate_results,
         "selected_for_engineering_review": selected["candidate_id"],
+        "selection": selection,
         "model_card": registry["model_card"],
         "coverage_rate": selected["metrics"]["coverage_rate"],
         "macro_f1_against_generator_seed": selected["metrics"]["macro_f1"],
@@ -345,5 +409,12 @@ def compare_affect_candidates(
         "confusion_matrix": selected["metrics"]["confusion_matrix"],
         "subgroups": selected["metrics"]["subgroups"],
         "failed_cases": [],
-        "limitations": registry["model_card"]["known_limitations"],
+        "limitations": [
+            *registry["model_card"]["known_limitations"],
+            "验证集用于阈值与候选选择，测试集仅汇报表现。沿用曾用于迭代的合成分区，不是新的独立验证。",
+        ],
+    }
+    return report, test_cases, {
+        "rule_lexicon_72_v1": rule_predicted,
+        "char_tfidf_logreg_platt_v1": linear_predicted,
     }

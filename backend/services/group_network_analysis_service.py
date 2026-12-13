@@ -7,6 +7,7 @@ import json
 import re
 from collections import Counter, deque
 from datetime import date
+from math import fsum
 from statistics import median
 
 
@@ -83,6 +84,13 @@ def validate_group_network(payload: dict, policy: dict) -> dict:
             "network_sensitive_field_forbidden",
             f"群体网络分析不得接收身份或正文内容字段：{sensitive}",
         )
+    allowed = {
+        "schema", "version", "contains_real_data", "data_class", "output_mode",
+        "research_question_id", "expected_missing_edge_rate", "nodes", "windows",
+        "fixture_hash", "boundary_notice",
+    }
+    if set(payload) - allowed:
+        raise NetworkAnalysisError("network_shape_invalid", "仅允许登记的群体分析字段")
     if payload.get("output_mode") != "group_aggregate":
         raise NetworkAnalysisError(
             "network_individual_output_forbidden",
@@ -99,7 +107,8 @@ def validate_group_network(payload: dict, policy: dict) -> dict:
     question_ids = {
         item["id"] for item in policy.get("research_questions", [])
     }
-    if payload.get("research_question_id") not in question_ids:
+    question = payload.get("research_question_id")
+    if not isinstance(question, str) or question not in question_ids:
         raise NetworkAnalysisError(
             "network_research_question_invalid", "研究问题未在政策中登记"
         )
@@ -211,13 +220,8 @@ def validate_group_network(payload: dict, policy: dict) -> dict:
                     "network_edge_invalid", "边端点不存在、重复或形成自环"
                 )
             seen_edges.add(pair)
-            try:
-                weight = float(edge["weight"])
-            except (TypeError, ValueError) as exc:
-                raise NetworkAnalysisError(
-                    "network_edge_weight_invalid", "边权重必须为正数"
-                ) from exc
-            if not 0 < weight <= 1000:
+            weight = edge["weight"]
+            if type(weight) not in (int, float) or not 0 < weight <= 1000:
                 raise NetworkAnalysisError(
                     "network_edge_weight_invalid", "边权重必须为正数"
                 )
@@ -228,18 +232,12 @@ def validate_group_network(payload: dict, policy: dict) -> dict:
             raise NetworkAnalysisError(
                 "network_window_overlap", "观察窗口日期不得重叠"
             )
-    payload["windows"] = [item[2] for item in dated_windows]
-    try:
-        missing_rate = float(payload.get("expected_missing_edge_rate", 0))
-    except (TypeError, ValueError) as exc:
-        raise NetworkAnalysisError(
-            "network_missingness_invalid", "预期缺失率必须为0至1数值"
-        ) from exc
-    if not 0 <= missing_rate <= 1:
+    missing_rate = payload.get("expected_missing_edge_rate", 0)
+    if type(missing_rate) not in (int, float) or not 0 <= missing_rate <= 1:
         raise NetworkAnalysisError(
             "network_missingness_invalid", "预期缺失率必须为0至1数值"
         )
-    return payload
+    return {**payload, "windows": [item[2] for item in dated_windows]}
 
 
 def _distribution(values: list[float]) -> dict:
@@ -311,7 +309,7 @@ def _average_clustering(graph: dict[str, set[str]]) -> float:
             if second in graph[first]
         )
         values.append(2 * links / (degree * (degree - 1)))
-    return round(sum(values) / len(values), 4) if values else 0.0
+    return round(fsum(values) / len(values), 4) if values else 0.0
 
 
 def _degree_centralization(graph: dict[str, set[str]]) -> float:
@@ -341,7 +339,10 @@ def _edge_keys(node_ids: set[str], edges: list[dict]) -> set[tuple[str, str]]:
 def _aggregate(
     node_ids: set[str], edges: list[dict], policy: dict
 ) -> dict:
-    filtered = _edges_within(node_ids, edges)
+    filtered = sorted(
+        _edges_within(node_ids, edges),
+        key=lambda edge: tuple(sorted((edge["source"], edge["target"]))),
+    )
     node_count = len(node_ids)
     edge_count = len(filtered)
     possible_edges = node_count * (node_count - 1) / 2
@@ -391,24 +392,50 @@ def _boundary_nodes(nodes: list[dict], variant: str) -> set[str]:
 
 
 def _missing_edges(edges: list[dict], rate: float, window_id: str) -> list[dict]:
+    """Nested, deterministic deletions; round once to a feasible whole-edge count."""
     if rate <= 0:
         return list(edges)
-    kept = []
-    for edge in edges:
-        value = (
-            f"{window_id}:{min(edge['source'], edge['target'])}:"
-            f"{max(edge['source'], edge['target'])}"
-        )
-        bucket = int(hashlib.sha256(value.encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
-        if bucket >= rate:
-            kept.append(edge)
-    return kept
+
+    def rank(edge: dict) -> bytes:
+        first, second = sorted((edge["source"], edge["target"]))
+        return hashlib.sha256(f"{window_id}:{first}:{second}".encode()).digest()
+
+    remove = int(len(edges) * rate + 0.5)
+    return sorted(edges, key=rank)[remove:]
 
 
 def _value_range(values: list[float]) -> dict:
     return {
         "minimum": round(min(values), 4) if values else None,
         "maximum": round(max(values), 4) if values else None,
+    }
+
+
+def _temporal_metrics(approved_nodes: set[str], windows: list[dict]) -> dict:
+    """Use raw edge counts; rounding before subtraction can change the last digit."""
+    n = len(approved_nodes)
+    possible = n * (n - 1) // 2
+    edge_sets = [_edge_keys(approved_nodes, window["edges"]) for window in windows]
+    densities = [len(edges) / possible for edges in edge_sets]
+    persistence = [
+        len(previous & current) / len(previous | current)
+        for previous, current in zip(edge_sets, edge_sets[1:])
+    ]
+    return {
+        "window_count": len(windows),
+        "density_series": [
+            {"window_index": index, "density": round(density, 4)}
+            for index, density in enumerate(densities, 1)
+        ],
+        "density_change_first_to_last": (
+            round(densities[-1] - densities[0], 4) if len(densities) >= 2 else None
+        ),
+        "edge_persistence_series": [
+            {"window_index": index, "edge_jaccard": round(score, 4)}
+            for index, score in enumerate(persistence, 2)
+        ],
+        "mean_edge_persistence": round(fsum(persistence) / len(persistence), 4) if persistence else None,
+        "causal_interpretation_allowed": False,
     }
 
 
@@ -466,55 +493,37 @@ def analyze_group_network(payload: dict, policy: dict) -> dict:
             "boundary_notice": policy["boundary_notice"],
         }
 
+    # Sensitivity slices may narrow the approved cohort, never expand it.
+    # Omit sparse slices rather than exporting unstable metrics as zeros.
+    aggregate = _aggregate(approved_nodes, latest_approved_edges, policy)
     boundary_sensitivity = []
     for variant in policy["boundary_variants"]:
-        metrics = _aggregate(_boundary_nodes(nodes, variant), latest_edges, policy)
+        subset = approved_nodes & _boundary_nodes(nodes, variant)
+        edges = _edges_within(subset, latest_approved_edges)
+        if len(subset) < int(thresholds["nodes"]) or len(edges) < edge_threshold:
+            continue
+        metrics = aggregate if subset == approved_nodes else _aggregate(subset, edges, policy)
         boundary_sensitivity.append({"boundary": variant, "metrics": metrics})
     missingness_sensitivity = []
     for rate in policy["missingness_sensitivity_rates"]:
-        edges = _missing_edges(latest_edges, float(rate), windows[-1]["id"])
-        metrics = _aggregate(approved_nodes, edges, policy)
+        edges = _missing_edges(latest_approved_edges, float(rate), windows[-1]["id"])
+        if len(edges) < edge_threshold:
+            continue
+        removed = len(latest_approved_edges) - len(edges)
+        metrics = aggregate if not removed else _aggregate(approved_nodes, edges, policy)
         missingness_sensitivity.append(
-            {"removed_edge_rate": float(rate), "metrics": metrics}
+            {"removed_edge_rate": round(removed / len(latest_approved_edges), 4), "metrics": metrics}
         )
-    density_series = [
-        {
-            "window_index": index + 1,
-            "density": _aggregate(approved_nodes, window["edges"], policy)["density"],
-        }
-        for index, window in enumerate(windows)
-    ]
-    # Share of connections kept between consecutive windows (Jaccard of edge sets).
-    persistence_series = []
-    for index in range(1, len(windows)):
-        previous = _edge_keys(approved_nodes, windows[index - 1]["edges"])
-        current = _edge_keys(approved_nodes, windows[index]["edges"])
-        union = previous | current
-        persistence_series.append(
-            {
-                "window_index": index + 1,
-                "edge_jaccard": round(len(previous & current) / len(union), 4) if union else 0.0,
-            }
-        )
-    mean_edge_persistence = (
-        round(sum(item["edge_jaccard"] for item in persistence_series) / len(persistence_series), 4)
-        if persistence_series
-        else None
+    omitted = (
+        len(policy["boundary_variants"]) - len(boundary_sensitivity)
+        + len(policy["missingness_sensitivity_rates"]) - len(missingness_sensitivity)
     )
-    temporal_change = {
-        "window_count": len(windows),
-        "density_series": density_series,
-        "density_change_first_to_last": round(
-            density_series[-1]["density"] - density_series[0]["density"], 4
-        ),
-        "edge_persistence_series": persistence_series,
-        "mean_edge_persistence": mean_edge_persistence,
-        "causal_interpretation_allowed": False,
-    }
+    temporal_change = _temporal_metrics(approved_nodes, windows)
+    mean_edge_persistence = temporal_change["mean_edge_persistence"]
     report = {
         "suppressed": False,
         "suppression_reason": None,
-        "aggregate_metrics": _aggregate(approved_nodes, latest_edges, policy),
+        "aggregate_metrics": aggregate,
         "boundary_sensitivity": boundary_sensitivity,
         "missingness_sensitivity": missingness_sensitivity,
         "temporal_change": temporal_change,
@@ -525,14 +534,13 @@ def analyze_group_network(payload: dict, policy: dict) -> dict:
         "family_quality_inference": False,
         "participant_visible": False,
         "input_summary": {
-            "node_count": len(nodes),
+            "node_count": len(approved_nodes),
             "window_count": len(windows),
             "expected_missing_edge_rate": missing_rate,
             "data_class": "synthetic",
         },
         "boundary_notice": policy["boundary_notice"],
     }
-    aggregate = report["aggregate_metrics"]
     boundary_densities = [item["metrics"]["density"] for item in boundary_sensitivity]
     missingness_densities = [item["metrics"]["density"] for item in missingness_sensitivity]
     report["analysis_summary"] = {
@@ -547,8 +555,8 @@ def analyze_group_network(payload: dict, policy: dict) -> dict:
         "degree_centralization": aggregate["degree_centralization"],
         "mean_edge_persistence": mean_edge_persistence,
         "density_change_first_to_last": temporal_change["density_change_first_to_last"],
-        "boundary_density_range": _value_range(boundary_densities),
-        "missingness_density_range": _value_range(missingness_densities),
+        "boundary_density_range": _value_range(boundary_densities if len(boundary_densities) >= 2 else []),
+        "missingness_density_range": _value_range(missingness_densities if len(missingness_densities) >= 2 else []),
         "summary_text": (
             f"合成群体 {aggregate['node_count']} 个节点、{aggregate['edge_count']} 条边、"
             f"{temporal_change['window_count']} 个观察窗口；密度 {aggregate['density']}，"
@@ -559,8 +567,12 @@ def analyze_group_network(payload: dict, policy: dict) -> dict:
                 else ""
             )
             + "；仅输出群体聚合描述。"
+            + (f"已抑制 {omitted} 个低于隐私阈值的敏感性情景。" if omitted else "")
         ),
-        "next_check_text": "比较群体边界与缺失敏感性范围后，再决定是否需要工程复核。",
+        "next_check_text": (
+            "先核对各窗口时长与记录覆盖。边界和缺失情景仅针对末窗，按整数条边模拟移除，"
+            "展示实际移除比例；相邻窗口的重合度按连边交集占并集的比例计算，不代表关系质量。"
+        ),
     }
     report["analysis_digest"] = hashlib.sha256(
         json.dumps(

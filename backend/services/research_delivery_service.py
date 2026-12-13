@@ -7,8 +7,9 @@ import json
 
 from database import get_connection, json_dumps, json_loads, new_id, now_iso, row_to_dict, rows_to_dicts, write_audit_log
 from services.message_service import create_message, public_message
-from services.relationship_enrollment_service import BOUNDARY, RelationshipPilotError, ensure_researcher_assignment
-from services.research_access_service import ResearchAccessError, require_object_scope
+from services.relationship_enrollment_service import BOUNDARY
+from services.research_access_service import ResearchAccessError, assert_capability, require_object_scope
+from services.research_work_item_service import research_authorized_column
 from services.risk_service import check_text_risk
 
 
@@ -108,19 +109,35 @@ def _record_event(conn, workflow: dict, actor: dict, action: str, from_status: s
     )
 
 
-def _authorized_workflow(conn, actor: dict, workflow_id: str, *, require_active_enrollment: bool = True) -> tuple[dict, dict]:
+def _authorized_enrollment(conn, actor: dict, enrollment_id: str, capability: str) -> dict:
+    """Use the same staff-visible pilot and consent boundaries as the dossier."""
+    row = conn.execute(
+        f"""SELECT e.id, e.user_id, e.status
+            FROM relationship_pilot_enrollments e JOIN users u ON u.id = e.user_id
+            WHERE e.id = ? AND e.status IN ('active', 'enrolled', 'completed')
+              AND u.status != 'deleted' AND {research_authorized_column('e.user_id')}""",
+        (enrollment_id,),
+    ).fetchone()
+    if row is None:
+        raise ResearchDeliveryError("not_found", "没有找到可访问的报名记录。", 404)
+    enrollment = row_to_dict(row)
+    try:
+        assert_capability(actor, capability)
+        require_object_scope(conn, actor, enrollment, capability)
+    except ResearchAccessError as exc:
+        raise ResearchDeliveryError(exc.code, str(exc), exc.status) from exc
+    return enrollment
+
+
+def _authorized_workflow(conn, actor: dict, workflow_id: str, *, require_active_enrollment: bool = True,
+                         capability: str = "research.feedback.write") -> tuple[dict, dict]:
     row = conn.execute("SELECT * FROM research_delivery_workflows WHERE id = ?", (workflow_id,)).fetchone()
     if row is None:
         raise ResearchDeliveryError("not_found", "没有找到这份交付草稿。", 404)
     workflow = row_to_dict(row)
-    enrollment_row = conn.execute("SELECT * FROM relationship_pilot_enrollments WHERE id = ?", (workflow["enrollment_id"],)).fetchone()
-    if enrollment_row is None:
-        raise ResearchDeliveryError("not_found", "没有找到对应参与者报名。", 404)
-    enrollment = row_to_dict(enrollment_row)
-    try:
-        require_object_scope(conn, actor, enrollment, "research.feedback.write")
-    except ResearchAccessError as exc:
-        raise ResearchDeliveryError(exc.code, str(exc), exc.status) from exc
+    enrollment = _authorized_enrollment(conn, actor, workflow["enrollment_id"], capability)
+    if enrollment["user_id"] != workflow["user_id"]:
+        raise ResearchDeliveryError("not_found", "没有找到可访问的报名记录。", 404)
     if require_active_enrollment and enrollment.get("status") != "enrolled":
         raise ResearchDeliveryError("enrollment_not_active", "参与者当前不在项目中，不能继续交付。", 409)
     return workflow, enrollment
@@ -236,25 +253,19 @@ def create_delivery(actor: dict, payload: dict, idempotency_key: str) -> tuple[d
     if not idempotency_key or len(idempotency_key) > 120:
         raise ResearchDeliveryError("validation_error", "创建草稿需要有效的幂等键。")
     with get_connection() as conn:
+        # A cached receipt is not an authorization grant.
+        enrollment = _authorized_enrollment(conn, actor, enrollment_id, "research.feedback.write")
         existing = conn.execute(
             "SELECT * FROM research_delivery_workflows WHERE actor_id = ? AND create_idempotency_key = ?",
             (str(actor["id"]), idempotency_key),
         ).fetchone()
         if existing:
             item = row_to_dict(existing)
-            if item["enrollment_id"] != enrollment_id or item["delivery_type"] != delivery_type or item["title"] != title or json_loads(item["draft_json"], {}) != content:
+            if item["user_id"] != enrollment["user_id"] or item["enrollment_id"] != enrollment_id or item["delivery_type"] != delivery_type or item["title"] != title or json_loads(item["draft_json"], {}) != content:
                 raise ResearchDeliveryError("idempotency_conflict", "该幂等键已用于另一份草稿。", 409)
             result = get_workflow_in_connection(conn, item["id"])
             result["idempotency_replayed"] = True
             return result, 200
-        enrollment_row = conn.execute("SELECT * FROM relationship_pilot_enrollments WHERE id = ?", (enrollment_id,)).fetchone()
-        if enrollment_row is None:
-            raise ResearchDeliveryError("not_found", "没有找到对应参与者报名。", 404)
-        enrollment = row_to_dict(enrollment_row)
-        try:
-            require_object_scope(conn, actor, enrollment, "research.feedback.write")
-        except ResearchAccessError as exc:
-            raise ResearchDeliveryError(exc.code, str(exc), exc.status) from exc
         if enrollment.get("status") != "enrolled":
             raise ResearchDeliveryError("enrollment_not_active", "参与者当前不在项目中，不能创建交付草稿。", 409)
         workflow_id = new_id("delivery")
@@ -279,17 +290,16 @@ def create_delivery(actor: dict, payload: dict, idempotency_key: str) -> tuple[d
 def list_deliveries(actor: dict, enrollment_id: str, page: int, page_size: int) -> dict:
     offset = (page - 1) * page_size
     with get_connection() as conn:
-        enrollment_row = conn.execute("SELECT * FROM relationship_pilot_enrollments WHERE id = ?", (enrollment_id,)).fetchone()
-        if enrollment_row is None:
-            raise ResearchDeliveryError("not_found", "没有找到对应参与者报名。", 404)
-        try:
-            ensure_researcher_assignment(conn, actor, row_to_dict(enrollment_row))
-        except RelationshipPilotError as exc:
-            raise ResearchDeliveryError(exc.code, exc.message, exc.status) from exc
-        total = int(conn.execute("SELECT COUNT(*) AS count FROM research_delivery_workflows WHERE enrollment_id = ?", (enrollment_id,)).fetchone()["count"])
+        enrollment = _authorized_enrollment(conn, actor, enrollment_id, "research.participant.read")
+        scope = (enrollment_id, enrollment["user_id"])
+        total = int(conn.execute(
+            "SELECT COUNT(*) AS count FROM research_delivery_workflows WHERE enrollment_id = ? AND user_id = ?",
+            scope,
+        ).fetchone()["count"])
         rows = conn.execute(
-            "SELECT id FROM research_delivery_workflows WHERE enrollment_id = ? ORDER BY updated_at DESC LIMIT ? OFFSET ?",
-            (enrollment_id, page_size, offset),
+            """SELECT id FROM research_delivery_workflows WHERE enrollment_id = ? AND user_id = ?
+               ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?""",
+            (*scope, page_size, offset),
         ).fetchall()
         items = [get_workflow_in_connection(conn, row["id"]) for row in rows]
         write_audit_log(conn, "research_deliveries_viewed", actor["id"], "relationship_pilot_enrollment", enrollment_id, {"count": len(items), "page": page})
@@ -299,7 +309,7 @@ def list_deliveries(actor: dict, enrollment_id: str, page: int, page_size: int) 
 
 def get_delivery(actor: dict, workflow_id: str) -> dict:
     with get_connection() as conn:
-        _authorized_workflow(conn, actor, workflow_id, require_active_enrollment=False)
+        _authorized_workflow(conn, actor, workflow_id, require_active_enrollment=False, capability="research.participant.read")
         result = get_workflow_in_connection(conn, workflow_id)
         write_audit_log(conn, "research_delivery_viewed", actor["id"], "research_delivery_workflow", workflow_id, {"status": result["status"]})
         conn.commit()
@@ -308,10 +318,10 @@ def get_delivery(actor: dict, workflow_id: str) -> dict:
 
 def save_draft(actor: dict, workflow_id: str, payload: dict, idempotency_key: str) -> dict:
     with get_connection() as conn:
+        workflow, _enrollment = _authorized_workflow(conn, actor, workflow_id)
         replay = _event_replay(conn, str(actor["id"]), idempotency_key, workflow_id, "save_draft")
         if replay:
             return replay
-        workflow, _enrollment = _authorized_workflow(conn, actor, workflow_id)
         _check_expected_version(workflow, payload.get("expected_version"))
         if workflow["status"] in {"sent", "withdrawn"}:
             raise ResearchDeliveryError("delivery_locked", "已发送或已撤回的内容不能覆盖，请新建版本。", 409)
@@ -331,10 +341,10 @@ def save_draft(actor: dict, workflow_id: str, payload: dict, idempotency_key: st
 
 def preview_delivery(actor: dict, workflow_id: str, payload: dict, idempotency_key: str) -> dict:
     with get_connection() as conn:
+        workflow, _enrollment = _authorized_workflow(conn, actor, workflow_id)
         replay = _event_replay(conn, str(actor["id"]), idempotency_key, workflow_id, "preview")
         if replay:
             return replay
-        workflow, _enrollment = _authorized_workflow(conn, actor, workflow_id)
         _check_expected_version(workflow, payload.get("expected_version"))
         if workflow["status"] not in {"draft", "previewed"}:
             raise ResearchDeliveryError("delivery_not_editable", "只有草稿可以重新预览。", 409)
@@ -366,10 +376,10 @@ def preview_delivery(actor: dict, workflow_id: str, payload: dict, idempotency_k
 
 def confirm_delivery(actor: dict, workflow_id: str, payload: dict, idempotency_key: str) -> dict:
     with get_connection() as conn:
+        workflow, _enrollment = _authorized_workflow(conn, actor, workflow_id)
         replay = _event_replay(conn, str(actor["id"]), idempotency_key, workflow_id, "confirm")
         if replay:
             return replay
-        workflow, _enrollment = _authorized_workflow(conn, actor, workflow_id)
         _check_expected_version(workflow, payload.get("expected_version"))
         if workflow["status"] != "previewed" or not workflow.get("active_version_id"):
             raise ResearchDeliveryError("delivery_not_previewed", "请先预览并核对内容。", 409)
@@ -423,10 +433,10 @@ def _create_stage_report(conn, actor: dict, workflow: dict, delivery_version: di
 
 def send_delivery(actor: dict, workflow_id: str, payload: dict, idempotency_key: str) -> tuple[dict, int]:
     with get_connection() as conn:
+        workflow, _enrollment = _authorized_workflow(conn, actor, workflow_id)
         replay = _event_replay(conn, str(actor["id"]), idempotency_key, workflow_id, "send")
         if replay:
             return replay, 200
-        workflow, _enrollment = _authorized_workflow(conn, actor, workflow_id)
         _check_expected_version(workflow, payload.get("expected_version"))
         if workflow["status"] != "confirmed":
             raise ResearchDeliveryError("delivery_not_confirmed", "请先预览并确认内容，再执行发送。", 409)
@@ -476,10 +486,10 @@ def withdraw_delivery(actor: dict, workflow_id: str, payload: dict, idempotency_
     if not reason or len(reason) > 500:
         raise ResearchDeliveryError("validation_error", "撤回时需要填写1至500个字符的原因。")
     with get_connection() as conn:
+        workflow, _enrollment = _authorized_workflow(conn, actor, workflow_id, require_active_enrollment=False)
         replay = _event_replay(conn, str(actor["id"]), idempotency_key, workflow_id, "withdraw")
         if replay:
             return replay
-        workflow, _enrollment = _authorized_workflow(conn, actor, workflow_id, require_active_enrollment=False)
         _check_expected_version(workflow, payload.get("expected_version"))
         if workflow["status"] != "sent":
             raise ResearchDeliveryError("delivery_not_sent", "只有已发送内容可以撤回。", 409)

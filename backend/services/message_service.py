@@ -20,6 +20,9 @@ class MessageServiceError(ValueError):
 
 def public_message(item: dict) -> dict:
     result = {key: value for key, value in item.items() if key in PUBLIC_FIELDS}
+    if result.get("withdrawn_at") is not None or result.get("status") == "withdrawn":
+        # Keep the receipt and original database row, never the withdrawn preview.
+        result.update(status="withdrawn", title="消息已撤回", body="这条内容已撤回，请忽略此前版本。")
     result["is_unread"] = result.get("status") == "unread"
     result["is_withdrawn"] = result.get("status") == "withdrawn"
     if item.get("already_sent"):
@@ -63,7 +66,7 @@ def list_user_messages(user_id: str, *, page: int, page_size: int, status: str =
     where = ["user_id = ?"]
     params: list = [user_id]
     if status in {"unread", "read"}:
-        where.append("status = ?")
+        where.append("status = ? AND withdrawn_at IS NULL")
         params.append(status)
     if message_type:
         where.append("message_type = ?")
@@ -74,7 +77,7 @@ def list_user_messages(user_id: str, *, page: int, page_size: int, status: str =
             f"SELECT * FROM messages WHERE {' AND '.join(where)} ORDER BY created_at DESC LIMIT ? OFFSET ?",
             [*params, page_size, offset],
         ).fetchall()
-        unread_row = conn.execute("SELECT COUNT(*) AS count FROM messages WHERE user_id = ? AND status = 'unread'", (user_id,)).fetchone()
+        unread_row = conn.execute("SELECT COUNT(*) AS count FROM messages WHERE user_id = ? AND status = 'unread' AND withdrawn_at IS NULL", (user_id,)).fetchone()
     items = [public_message(item) for item in rows_to_dicts(rows)]
     total = int(total_row["count"] if total_row else 0)
     return {"items": items, "count": len(items), "total": total, "page": page, "page_size": page_size, "has_more": offset + len(items) < total, "unread_count": int(unread_row["count"] if unread_row else 0)}
@@ -166,7 +169,7 @@ def send_message_to_participant(actor: dict, payload: dict, idempotency_key: str
 
 def mark_all_read(user_id: str) -> dict:
     with get_connection() as conn:
-        cursor = conn.execute("UPDATE messages SET status = 'read', read_at = COALESCE(read_at, ?) WHERE user_id = ? AND status = 'unread'", (now_iso(), user_id))
+        cursor = conn.execute("UPDATE messages SET status = 'read', read_at = COALESCE(read_at, ?) WHERE user_id = ? AND status = 'unread' AND withdrawn_at IS NULL", (now_iso(), user_id))
         conn.commit()
     return {"updated_count": int(cursor.rowcount or 0), "status": "read"}
 
@@ -176,20 +179,20 @@ def get_user_message(user_id: str, message_id: str, *, mark_read: bool = True) -
         row = conn.execute("SELECT * FROM messages WHERE id = ? AND user_id = ?", (message_id, user_id)).fetchone()
         if row is None:
             raise MessageServiceError("not_found", "没有找到这条消息。", 404)
-        if mark_read and row["status"] == "unread":
-            conn.execute("UPDATE messages SET status = 'read', read_at = ? WHERE id = ?", (now_iso(), message_id))
+        if mark_read and row["status"] == "unread" and row["withdrawn_at"] is None:
+            # A withdrawal can commit between the initial read and this write.
+            conn.execute(
+                """UPDATE messages SET status = 'read', read_at = COALESCE(read_at, ?)
+                   WHERE id = ? AND user_id = ? AND status = 'unread' AND withdrawn_at IS NULL""",
+                (now_iso(), message_id, user_id),
+            )
             conn.commit()
             row = conn.execute("SELECT * FROM messages WHERE id = ? AND user_id = ?", (message_id, user_id)).fetchone()
+            if row is None:
+                raise MessageServiceError("not_found", "没有找到这条消息。", 404)
     return public_message(row_to_dict(row))
 
 
 def mark_one_read(user_id: str, message_id: str) -> dict:
-    get_user_message(user_id, message_id, mark_read=False)
-    with get_connection() as conn:
-        conn.execute(
-            "UPDATE messages SET status = 'read', read_at = COALESCE(read_at, ?) WHERE id = ? AND user_id = ? AND status = 'unread'",
-            (now_iso(), message_id, user_id),
-        )
-        conn.commit()
-        row = conn.execute("SELECT status, read_at, withdrawn_at FROM messages WHERE id = ? AND user_id = ?", (message_id, user_id)).fetchone()
-    return {"id": message_id, "status": row["status"], "read_at": row["read_at"], "withdrawn_at": row["withdrawn_at"]}
+    item = get_user_message(user_id, message_id)
+    return {key: item[key] for key in ("id", "status", "read_at", "withdrawn_at")}

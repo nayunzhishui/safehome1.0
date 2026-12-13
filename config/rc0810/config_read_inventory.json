@@ -744,7 +744,7 @@
     {
       "file": "backend/database.py",
       "profile": "mysql_infrastructure_profile",
-      "source_sha256": "630d8ec0fb634102f88fefc047110350355ba7a63e2f37b0004abf666e6582e8",
+      "source_sha256": "809e7f11505f28a1eb5219de2b6f864615286521192a5d85511594737ae7200a",
       "reads": [
         {
           "line": 579,
@@ -798,15 +798,15 @@
     {
       "file": "backend/routes/content_map.py",
       "profile": "content_rate_limit_profile",
-      "source_sha256": "419a64bf191fe3801f780bb9252628638424e7551f85a7026a6a97a00d3ec9ba",
+      "source_sha256": "e2bbc09ee1c2fe765998a214032c8313a903c2ef4ff24a19c5dc59a975d7e351",
       "reads": [
         {
-          "line": 89,
+          "line": 91,
           "name": "WRITING_FEEDBACK_RATE_LIMIT_PER_MINUTE",
           "access": "os.environ.get"
         },
         {
-          "line": 93,
+          "line": 95,
           "name": "WRITING_FEEDBACK_RATE_LIMIT_WINDOW_SECONDS",
           "access": "os.environ.get"
         }
@@ -1132,15 +1132,15 @@
     {
       "file": "backend/services/research_execution_manifest_service.py",
       "profile": "research_build_profile",
-      "source_sha256": "fd7a92827c21b646385a401e577e3d7a6fa5c567152f157dff4f51e986494cb4",
+      "source_sha256": "8336aecfb1f6af3a1e65def46febf6a208b07d308691c570645fc9f6d4e82745",
       "reads": [
         {
-          "line": 131,
+          "line": 151,
           "name": "SAFEHOME_BUILD_COMMIT",
           "access": "os.environ.get"
         },
         {
-          "line": 132,
+          "line": 152,
           "name": "SAFEHOME_EXECUTION_IMAGE_REF",
           "access": "os.environ.get"
         }

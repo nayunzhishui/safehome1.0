@@ -79,6 +79,7 @@ def get_growth_overview():
                 SELECT id, title, body, message_type, status, created_at
                 FROM messages
                 WHERE user_id = ?
+                  AND status != 'withdrawn' AND withdrawn_at IS NULL
                   AND message_type IN ('relationship_stage_feedback', 'researcher_message', 'relationship_report')
                 ORDER BY created_at DESC
                 LIMIT 20
@@ -92,6 +93,7 @@ def get_growth_overview():
                    SUM(CASE WHEN status = 'unread' THEN 1 ELSE 0 END) AS unread_count
             FROM messages
             WHERE user_id = ?
+              AND status != 'withdrawn' AND withdrawn_at IS NULL
               AND message_type IN ('relationship_stage_feedback', 'researcher_message', 'relationship_report')
             """,
             (user_id,),

@@ -1902,27 +1902,27 @@
     },
     {
       "file": "backend/routes/assessments.py",
-      "line": 464,
+      "line": 456,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/assessments.py",
-      "line": 479,
+      "line": 471,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/assessments.py",
-      "line": 529,
+      "line": 522,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/assessments.py",
-      "line": 557,
+      "line": 550,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/assessments.py",
-      "line": 600,
+      "line": 603,
       "parameter": "user_id"
     },
     {
@@ -1932,7 +1932,7 @@
     },
     {
       "file": "backend/routes/checkins.py",
-      "line": 190,
+      "line": 194,
       "parameter": "user_id"
     },
     {
@@ -1967,12 +1967,12 @@
     },
     {
       "file": "backend/routes/emotion_thermometer.py",
-      "line": 352,
+      "line": 365,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/emotion_thermometer.py",
-      "line": 397,
+      "line": 410,
       "parameter": "user_id"
     },
     {
@@ -2027,12 +2027,12 @@
     },
     {
       "file": "backend/routes/minor_safeguards.py",
-      "line": 69,
+      "line": 76,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/minor_safeguards.py",
-      "line": 259,
+      "line": 256,
       "parameter": "user_id"
     },
     {
@@ -2067,12 +2067,12 @@
     },
     {
       "file": "backend/routes/profile.py",
-      "line": 167,
+      "line": 170,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/profile.py",
-      "line": 533,
+      "line": 600,
       "parameter": "user_id"
     },
     {
@@ -2112,7 +2112,7 @@
     },
     {
       "file": "backend/routes/training_plan.py",
-      "line": 378,
+      "line": 375,
       "parameter": "user_id"
     },
     {

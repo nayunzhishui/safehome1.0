@@ -225,10 +225,13 @@ def evaluate_unified_risk(payload, *, channel=None, state_snapshot=None, now=Non
             if rule["risk_subtype"] != "none":
                 subtypes.add(rule["risk_subtype"])
             flags["clinical_outpatient_strong_suggest"] |= rule.get("clinical_outpatient_strong_suggest", False)
+    category_response = None
     for category in text_categories:
         if text_pending and tier != "high" and category["id"] == "self_harm":
             continue
         category_tier = category["risk_level"]
+        if category_tier == "high" and not category_response:
+            category_response = category.get("safe_response")
         tier = max((tier, category_tier), key=RISK_ORDER.__getitem__)
         rule_ids.append("legacy_" + category["id"])
     if pending:
@@ -272,6 +275,8 @@ def evaluate_unified_risk(payload, *, channel=None, state_snapshot=None, now=Non
     if not _future(cooldown, now):
         state["active_subtype"] = subtype if not pending else "H1_self_harm_parent"
     result = _build_result(tier, subtype, matched_subtypes, pending, rule_ids, flags, state, channel, now)
+    if tier == "high" and subtype == "none" and category_response:
+        result["safe_response"] = category_response
     result["escalation_flags"]["sustained_7d_overload"] = overloaded
     return result
 
@@ -292,6 +297,10 @@ def _build_result(tier, subtype, subtypes, pending, rule_ids, flags, state, chan
     details = contract["high_risk_subtypes"]["subtypes"].get(subtype, {})
     hotline_ids = details.get("hotline_order", tier_contract.get("default_hotline_ids", []))
     hotlines = [dict(contract["official_hotlines_dk09"]["directory"][number]) for number in hotline_ids]
+    # Legacy categories can trigger high without mapping to a specific subtype.
+    # State restoration intentionally stores no original text or category copy.
+    fallback = (contract["legal_and_non_medical_disclaimers"]["short_banner_copy"] if tier == "high"
+                else tier_contract.get("outpatient_guidance_text", "当前记录未触发安全分流。"))
     review = contracted and tier != "low"
     card = deepcopy(contract["text_detection_pipeline"]["confirmation_card_rules"]["card_ui_spec"]) if pending else None
     return {
@@ -306,7 +315,7 @@ def _build_result(tier, subtype, subtypes, pending, rule_ids, flags, state, chan
         "commerce_suppression": {"suppressed": scope != "none", "scope": scope, "until_iso": until},
         "escalation_flags": dict(flags), "hotlines_ordered": hotlines,
         "immediate_steps": details.get("immediate_steps", []),
-        "safe_response": details.get("banner_message", tier_contract.get("outpatient_guidance_text", "当前记录未触发安全分流。")),
+        "safe_response": details.get("banner_message") or fallback,
         "short_disclaimer": contract["legal_and_non_medical_disclaimers"]["short_banner_copy"],
         "store_raw_text": False, "deployment_channel": channel_name,
         "forbid_shame_recall_banner": True,

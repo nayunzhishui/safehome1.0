@@ -28,12 +28,17 @@ def validate_sandplay_scene(scene: dict[str, Any]) -> None:
         if not isinstance(item, dict):
             errors.append("象征物格式无效。")
             continue
-        if item.get("type") not in allowed_types:
+        symbol_type = item.get("type")
+        if not isinstance(symbol_type, str) or symbol_type not in allowed_types:
             errors.append("包含未支持的象征物。")
+            continue
+        if isinstance(item.get("x"), bool) or isinstance(item.get("y"), bool):
+            errors.append("象征物位置无效。")
+            continue
         try:
             x = float(item.get("x"))
             y = float(item.get("y"))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             errors.append("象征物位置无效。")
             continue
         if not 0 <= x <= 100 or not 0 <= y <= 100:

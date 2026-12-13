@@ -87,9 +87,12 @@ def bounded_text(
 def bounded_int(value, field: str, *, minimum: int, maximum: int, default: int | None = None) -> int | None:
     if value in (None, ""):
         return default
+    # Never coerce a switch or a fractional observation into a valid rating.
+    if isinstance(value, bool) or (isinstance(value, float) and not value.is_integer()):
+        raise InputValidationError(field, f"{field} 必须是整数")
     try:
         parsed = int(value)
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, OverflowError) as exc:
         raise InputValidationError(field, f"{field} 必须是整数") from exc
     if parsed < minimum or parsed > maximum:
         raise InputValidationError(field, f"{field} 必须在 {minimum} 到 {maximum} 之间")
@@ -99,15 +102,14 @@ def bounded_int(value, field: str, *, minimum: int, maximum: int, default: int |
 def validate_diary_payload(payload: dict) -> dict:
     """Return a normalized copy of one emotion-diary payload."""
     result = dict(payload)
-    result["scene"] = bounded_text(payload.get("scene"), "scene", allow_none=False)
-    result["event_description"] = bounded_text(
-        payload.get("event_description"), "event_description", allow_none=False
-    )
-    result["parent_emotion"] = bounded_text(
-        payload.get("parent_emotion"), "parent_emotion", allow_none=False
-    )
-    for field in ("child_emotion", "automatic_thought", "body_sensation", "behavior", "raw_text"):
-        result[field] = bounded_text(payload.get(field), field)
+    required = ("scene", "event_description", "parent_emotion")
+    optional = ("child_emotion", "automatic_thought", "body_sensation", "behavior", "raw_text")
+    for field in (*required, *optional, "event_time", "goal_id"):
+        value = payload.get(field)
+        if value is not None and not isinstance(value, str):
+            raise InputValidationError(field, f"{field} 必须是文本")
+        if field in required or field in optional:
+            result[field] = bounded_text(value, field, allow_none=field in optional)
     result["parent_emotion_intensity"] = bounded_int(
         payload.get("parent_emotion_intensity"),
         "parent_emotion_intensity",

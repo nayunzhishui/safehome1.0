@@ -932,6 +932,19 @@ def init_db() -> None:
         conn.commit()
 
 
+def _required_worksheets_present(worksheets: list, database_ids: set[str]) -> bool:
+    """Admin-only additions are valid, but cannot replace a required worksheet."""
+    if not worksheets:
+        return False
+    expected = set()
+    for worksheet in worksheets:
+        key = worksheet.get("id") if isinstance(worksheet, dict) else None
+        if not isinstance(key, str) or not key.strip() or key in expected:
+            return False
+        expected.add(key)
+    return expected.issubset(database_ids)
+
+
 def check_database_health() -> dict:
     """Run a read-only database health check for cloud and deploy diagnostics."""
     settings = _runtime_config()
@@ -971,7 +984,12 @@ def check_database_health() -> dict:
             result["schema_version_ok"] = result["current_schema_version"] == CURRENT_SCHEMA_VERSION
             result["training_cards_count"] = get_table_count(conn, "training_cards")
             database_card_ids = list_training_card_ids(conn)
-            result["assessment_worksheets_count"] = get_table_count(conn, "assessment_worksheets")
+            existing_tables = {row["name"] for row in rows}
+            database_worksheet_ids = set()
+            if "assessment_worksheets" in existing_tables:
+                worksheet_rows = conn.execute("SELECT id FROM assessment_worksheets").fetchall()
+                database_worksheet_ids = {row["id"] for row in worksheet_rows}
+                result["assessment_worksheets_count"] = len(worksheet_rows)
             identity_status = check_identity_uniqueness(conn)
             result["identity_uniqueness_ok"] = identity_status["ok"]
             result["identity_duplicate_groups"] = identity_status["duplicate_groups"]
@@ -988,13 +1006,15 @@ def check_database_health() -> dict:
             result["profile_errors"] = runtime_profile_errors(settings, runtime_facts)
             result["profile_ok"] = not result["profile_errors"]
             result["fingerprint"] = public_database_fingerprint(settings, runtime_facts)
-        existing_tables = {row["name"] for row in rows}
         required_tables = CORE_2C_HEALTH_TABLES
         if getattr(settings, "DEPLOYMENT_CHANNEL", "public_2c") == "internal_admin":
             required_tables = REQUIRED_HEALTH_TABLES
         missing_tables = [table for table in required_tables if table not in existing_tables]
         content_training_cards = load_content_json("training_cards.json").get("cards", [])
-        content_assessment_worksheets = load_content_json("assessment_worksheets.json").get("worksheets", [])
+        worksheet_source = load_content_json("assessment_worksheets.json")
+        content_assessment_worksheets = worksheet_source.get("worksheets") if isinstance(worksheet_source, dict) else None
+        if not isinstance(content_assessment_worksheets, list):
+            content_assessment_worksheets = []
         result["content_training_cards_count"] = len(content_training_cards)
         result["content_assessment_worksheets_count"] = len(content_assessment_worksheets)
         content_card_ids = {card.get("id") for card in content_training_cards if isinstance(card, dict) and card.get("id")}
@@ -1007,7 +1027,9 @@ def check_database_health() -> dict:
         # the database; those cards stay hidden until then (card_service), so only a
         # database that holds cards the content no longer has blocks startup.
         result["training_cards_startup_ok"] = not unknown_card_ids
-        result["worksheets_sync_ok"] = result["assessment_worksheets_count"] >= result["content_assessment_worksheets_count"]
+        result["worksheets_sync_ok"] = _required_worksheets_present(
+            content_assessment_worksheets, database_worksheet_ids
+        )
         result["missing_tables"] = missing_tables
         result["required_tables_ok"] = not missing_tables
         if is_mysql_enabled():
@@ -2065,8 +2087,10 @@ def training_card_row(card: dict, version: str, timestamp: str) -> dict:
     }
 
 
-def sync_training_cards(conn) -> None:
-    payload = load_content_json("training_cards.json")
+def sync_training_cards(conn, *, payload: dict | None = None) -> None:
+    """Admin applies pass the exact snapshot that was bound to the plan."""
+    if payload is None:
+        payload = load_content_json("training_cards.json")
     version = payload.get("version", "unknown")
     timestamp = now_iso()
     for card in payload.get("cards", []):
@@ -2202,10 +2226,12 @@ def assessment_worksheet_row(worksheet: dict, timestamp: str, created_at: str | 
     }
 
 
-def sync_assessment_worksheets(conn) -> None:
-    if not (Path(_runtime_config().CONTENT_DIR) / "assessment_worksheets.json").exists():
-        return
-    payload = load_content_json("assessment_worksheets.json")
+def sync_assessment_worksheets(conn, *, payload: dict | None = None) -> None:
+    """Keep optional development fixtures while accepting a reviewed snapshot."""
+    if payload is None:
+        if not (Path(_runtime_config().CONTENT_DIR) / "assessment_worksheets.json").exists():
+            return
+        payload = load_content_json("assessment_worksheets.json")
     timestamp = now_iso()
     columns = list(ASSESSMENT_WORKSHEET_COLUMNS)
     for worksheet in payload.get("worksheets", []):

@@ -12,7 +12,9 @@ answered_items(), so a new worksheet needs no changes here.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+import json
 from typing import Callable
 
 from database import json_loads, new_id, now_iso, row_to_dict, rows_to_dicts, write_audit_log
@@ -188,38 +190,55 @@ def _dimension_key(item: dict) -> str:
     return str(item.get("key") or item.get("label") or "")
 
 
-def _scale_columns(prefix: str, worksheet: dict, rows: list[dict], taken: set[str]) -> tuple[dict, dict]:
-    """Column names for one block of a scale: dimension scores, then every question.
+@dataclass
+class _ScaleBlock:
+    headers: tuple[str, ...]
+    by_result: dict[str, dict]
 
-    Built from the worksheet definition and the scores actually stored, so a
-    new scale exports without code changes.
+
+def _scale_columns(prefix: str, worksheet: dict, rows: list[dict], taken: set[str]) -> _ScaleBlock:
+    """Build a sparse block from the definitions actually used at submission.
+
+    An item ID alone is not a version. Retired questions keep their own columns;
+    reused IDs with changed wording, scoring, or options never share cells.
     """
-    dimension_columns: dict[str, str] = {}
+    dimensions = {}
+    questions = {}
+    by_result = {}
     for row in rows:
+        cells = {}
+        frozen = result_worksheet(row, lambda _: worksheet)
         for item in _dimension_scores(row):
             key = _dimension_key(item)
-            if key and key not in dimension_columns:
-                dimension_columns[key] = _unique(f"{prefix}维度:{item.get('label') or key}", taken)
-    questions = [item for item in worksheet.get("questions") or [] if isinstance(item, dict) and item.get("id")]
-    question_columns = {
-        question["id"]: _unique(f"{prefix}Q{number} {str(question.get('prompt') or '').strip()[:40]}".strip(), taken)
-        for number, question in enumerate(questions, start=1)
-    }
-    return dimension_columns, question_columns
+            if not key:
+                continue
+            label = item.get("label") or key
+            revision = (key, label, json.dumps(item.get("score_range"), sort_keys=True))
+            if revision not in dimensions:
+                dimensions[revision] = _unique(f"{prefix}维度:{label}", taken)
+            cells[dimensions[revision]] = item.get("score")
+
+        columns = {}
+        for number, question in enumerate(frozen.get("questions") or [], start=1):
+            if not isinstance(question, dict) or not question.get("id"):
+                continue
+            revision = json.dumps(question, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+            if revision not in questions:
+                prompt = str(question.get("prompt") or "").strip()[:40]
+                questions[revision] = _unique(f"{prefix}Q{number} {prompt}".strip(), taken)
+            columns[question["id"]] = questions[revision]
+        for item in answered_items(row, frozen, include_free_text=False):
+            column = columns.get(item["question_id"])
+            if column:
+                cells[column] = item["raw_score"] if item["raw_score"] != "" else item["answer_label"]
+        by_result[row["id"]] = cells
+    return _ScaleBlock((*dimensions.values(), *questions.values()), by_result)
 
 
-def _fill_scale(line: dict, row: dict | None, columns: tuple[dict, dict], lookup: WorksheetLookup) -> None:
-    """Dimension scores and each question's option score (typed answers: length only)."""
-    dimension_columns, question_columns = columns
-    scores = {_dimension_key(item): item.get("score") for item in _dimension_scores(row)} if row else {}
-    answers = {
-        item["question_id"]: item["raw_score"] if item["raw_score"] != "" else item["answer_label"]
-        for item in answered_items(row, result_worksheet(row, lookup), include_free_text=False)
-    } if row else {}
-    for key, column in dimension_columns.items():
-        line[column] = scores.get(key, "")
-    for question_id, column in question_columns.items():
-        line[column] = answers.get(question_id, "")
+def _fill_scale(line: dict, row: dict | None, block: _ScaleBlock) -> None:
+    cells = block.by_result.get(row["id"], {}) if row else {}
+    for column in block.headers:
+        line[column] = cells.get(column, "")
 
 
 def wide_export_rows(rows, worksheet: dict, lookup: WorksheetLookup, anonymize: Callable[[str], str]) -> list[dict]:
@@ -234,7 +253,7 @@ def wide_export_rows(rows, worksheet: dict, lookup: WorksheetLookup, anonymize: 
             "created_at": row.get("created_at"),
             "total_score": row.get("total_score"),
         }
-        _fill_scale(line, row, columns, lookup)
+        _fill_scale(line, row, columns)
         export.append(line)
     return export
 
@@ -251,7 +270,7 @@ def person_wide_export_rows(rows, worksheet_order: list[str], lookup: WorksheetL
     for row in rows:
         sheets.setdefault(str(row["user_id"]), {}).setdefault(str(row["worksheet_id"]), []).append(row)
     present = {str(row["worksheet_id"]) for row in rows}
-    order = [item for item in worksheet_order if item in present] + sorted(present - set(worksheet_order))
+    order = [item for item in dict.fromkeys(worksheet_order) if item in present] + sorted(present - set(worksheet_order))
     taken = {"anonymous_id"}
     blocks = []
     for worksheet_id in order:
@@ -276,7 +295,7 @@ def person_wide_export_rows(rows, worksheet_order: list[str], lookup: WorksheetL
             row = items[number - 1] if len(items) >= number else None
             line[time_column] = beijing_time(row.get("created_at")) if row else ""
             line[total_column] = row.get("total_score") if row else ""
-            _fill_scale(line, row, columns, lookup)
+            _fill_scale(line, row, columns)
         export.append(line)
     return export
 

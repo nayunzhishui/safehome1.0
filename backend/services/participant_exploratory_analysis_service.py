@@ -4,14 +4,13 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 
+from services.diary_aggregate_fields import UNCERTAIN_CHILD_EMOTIONS, diary_intensity, scene_labels
 from services.emotion_vocabulary_service import load_emotion_vocabulary
 
 MINIMUM_RECORDS = 5
 MAXIMUM_RECORDS = 100
 MINIMUM_PAIR_SUPPORT = 2
 TREND_MINIMUM_PER_HALF = 3
-# Child-emotion answers that say the parent could not tell are not paired.
-UNCERTAIN_CHILD_EMOTIONS = {"不确定", "说不清", "不知道"}
 
 
 def _mean(values: list[int]) -> float | None:
@@ -32,13 +31,14 @@ def _intensity_trend(usable_rows: list[tuple]) -> dict:
     recent = [row[2] for row in usable_rows[:half]]
     earlier = [row[2] for row in usable_rows[half:]]
     recent_average, earlier_average = _mean(recent), _mean(earlier)
-    difference = round(recent_average - earlier_average, 1)
-    if difference > 0:
+    # Rounding both inputs before subtraction can change the displayed difference.
+    difference = round(sum(recent) / len(recent) - sum(earlier) / len(earlier), 1)
+    if recent_average > earlier_average:
         comparison = f"高于之前 {len(earlier)} 条的 {earlier_average}"
-    elif difference < 0:
+    elif recent_average < earlier_average:
         comparison = f"低于之前 {len(earlier)} 条的 {earlier_average}"
     else:
-        comparison = f"与之前 {len(earlier)} 条持平"
+        comparison = f"按一位小数显示，与之前 {len(earlier)} 条持平"
     return {
         **base,
         "available": True,
@@ -107,7 +107,7 @@ def _parent_child_pairs(usable_rows: list[tuple]) -> dict:
     supported = sorted(
         ((pair, support) for pair, support in pair_counts.items() if support >= MINIMUM_PAIR_SUPPORT),
         key=lambda item: (-item[1], item[0][0], item[0][1]),
-    )[:8]
+    )
     pairs = [
         {
             "parent_emotion": emotion,
@@ -117,16 +117,17 @@ def _parent_child_pairs(usable_rows: list[tuple]) -> dict:
             "average_parent_intensity": _mean(parent_intensities[(emotion, child_emotion)]),
             "average_child_intensity": _mean(child_intensities[(emotion, child_emotion)]),
         }
-        for (emotion, child_emotion), support in supported
+        for (emotion, child_emotion), support in supported[:8]
     ]
     result = _empty_parent_child(len(paired))
     result["pairs"] = pairs
     result["suppressed_pair_count"] = sum(1 for support in pair_counts.values() if support < MINIMUM_PAIR_SUPPORT)
     if pairs:
         top = pairs[0]
+        display = f"这里只展示前 {len(pairs)} 个。" if len(supported) > len(pairs) else ""
         result["summary_text"] = (
-            f"{len(paired)} 条记录同时填写了孩子的情绪；重复出现至少 {MINIMUM_PAIR_SUPPORT} 次的组合有 {len(pairs)} 个，"
-            f"最常见的是你“{top['parent_emotion']}”时孩子“{top['child_emotion']}”（{top['support']} 次）。"
+            f"{len(paired)} 条记录同时填写了孩子的情绪；重复出现至少 {MINIMUM_PAIR_SUPPORT} 次的组合有 {len(supported)} 个。"
+            f"{display}最常记录的组合是家长“{top['parent_emotion']}”与孩子“{top['child_emotion']}”（{top['support']} 次）。"
         )
     else:
         result["summary_text"] = (
@@ -166,8 +167,9 @@ def _has_unresolved_high_risk(conn, user_id: str) -> bool:
           AND NOT EXISTS (
               SELECT 1
               FROM risk_review_records AS review
-              WHERE (review.source_type = 'feedback' AND review.source_id = feedback.id)
-                 OR (review.source_type = 'diary' AND review.source_id = feedback.diary_id)
+              WHERE review.user_id = feedback.user_id
+                AND ((review.source_type = 'feedback' AND review.source_id = feedback.id)
+                  OR (review.source_type = 'diary' AND review.source_id = feedback.diary_id))
           )
         LIMIT 1
         """,
@@ -206,11 +208,11 @@ def build_participant_exploratory_analysis(conn, user_id: str) -> dict:
             "parent_child": _empty_parent_child(),
         }
 
-    record_count = min(
-        int(conn.execute("SELECT COUNT(*) AS count FROM emotion_diaries WHERE user_id = ?", (user_id,)).fetchone()["count"]),
-        MAXIMUM_RECORDS,
-    )
     if _has_unresolved_high_risk(conn, user_id):
+        record_count = conn.execute(
+            "SELECT COUNT(*) AS count FROM (SELECT 1 FROM emotion_diaries WHERE user_id = ? LIMIT ?) AS window_rows",
+            (user_id, MAXIMUM_RECORDS),
+        ).fetchone()["count"]
         return {
             **base,
             "availability": "withheld",
@@ -235,23 +237,23 @@ def build_participant_exploratory_analysis(conn, user_id: str) -> dict:
     record_count = len(rows)
     # Count by emotion category: the main (first) emotion, with typed words in the category picked.
     vocabulary = load_emotion_vocabulary()
+    catalogue = scene_labels() if rows else {}
+    local_labels = {}
     usable_rows = []
     for row in rows:
         scene = str(row["scene"] or "").strip()
         emotion = vocabulary.primary_label(row["parent_emotion"], "parent")
-        try:
-            intensity = int(row["parent_emotion_intensity"])
-        except (TypeError, ValueError):
+        intensity = diary_intensity(row["parent_emotion_intensity"])
+        if not scene or not emotion or intensity is None:
             continue
-        if not scene or not emotion or not 0 <= intensity <= 10:
-            continue
+        # Keep repeated custom scenes distinct without returning their text or
+        # manufacturing support by merging unrelated one-off entries.
+        if scene in catalogue:
+            scene = catalogue[scene]
+        else:
+            scene = local_labels.setdefault(scene, f"未分类场景 {len(local_labels) + 1}")
         child_emotion = vocabulary.primary_label(row["child_emotion"], "child")
-        try:
-            child_intensity = int(row["child_emotion_intensity"])
-        except (TypeError, ValueError):
-            child_intensity = None
-        if child_intensity is not None and not 0 <= child_intensity <= 10:
-            child_intensity = None
+        child_intensity = diary_intensity(row["child_emotion_intensity"])
         usable_rows.append((scene, emotion, intensity, child_emotion, child_intensity))
     usable_record_count = len(usable_rows)
     excluded_record_count = record_count - usable_record_count
@@ -307,13 +309,13 @@ def build_participant_exploratory_analysis(conn, user_id: str) -> dict:
         if support >= MINIMUM_PAIR_SUPPORT
     ]
     supported_pairs = eligible_pairs[:12]
-    scene_labels = sorted({scene for scene, _emotion, _support in supported_pairs})
+    visible_scenes = sorted({scene for scene, _emotion, _support in supported_pairs})
     emotion_labels = sorted({emotion for _scene, emotion, _support in supported_pairs})
-    scene_ids = {label: f"scene:{index}" for index, label in enumerate(scene_labels)}
+    scene_ids = {label: f"scene:{index}" for index, label in enumerate(visible_scenes)}
     emotion_ids = {label: f"emotion:{index}" for index, label in enumerate(emotion_labels)}
     nodes = [
         {"id": scene_ids[label], "type": "scene", "label": label, "support": scene_counts[label]}
-        for label in scene_labels
+        for label in visible_scenes
     ] + [
         {"id": emotion_ids[label], "type": "emotion", "label": label, "support": emotion_counts[label]}
         for label in emotion_labels
@@ -379,7 +381,7 @@ def build_participant_exploratory_analysis(conn, user_id: str) -> dict:
                 "excluded_record_count": excluded_record_count,
                 "supported_record_count": supported_record_count,
                 "record_coverage_rate": record_coverage_rate,
-                "scene_count": len(scene_labels),
+                "scene_count": len(visible_scenes),
                 "emotion_count": len(emotion_labels),
                 "node_count": len(nodes),
                 "edge_count": len(edges),
@@ -423,7 +425,7 @@ def _empty_network(
             "summary_text": "当前没有达到最小支持度的场景—情绪共现线索。",
             "next_check_text": "继续记录后再看相同组合是否重复出现。",
         },
-        "minimum_edge_support": 2,
+        "minimum_edge_support": MINIMUM_PAIR_SUPPORT,
         "individual_metrics": False,
         "relationship_quality_judgement": False,
     }

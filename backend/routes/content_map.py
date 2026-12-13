@@ -27,6 +27,8 @@ from services.redis_service import hash_component
 from services.media_url_service import resolve_poster_image
 from services.request_rate_limit_service import rate_limit as database_rate_limit
 from services.content_loader import load_required_content
+from services.training_recommendation_service import training_permitted
+from services.training_reference_service import recommendation_catalog, visible_card_ids
 
 POSTER_EDITIONS = {"watercolor", "celadon"}
 POSTER_ID_RE = re.compile(r"^K-(?:0[1-9]|[1-5]\d|6[0-4])$")
@@ -295,6 +297,13 @@ def post_writing_feedback():
         return auth_error_response(exc)
     except ValueError as exc:
         return fail("validation_error", str(exc), status=400)
+    if result.get("recommended_card_ids"):
+        allowed = (
+            not result.get("crisis_intercept")
+            and training_permitted(result) and training_permitted(result.get("risk_assessment"))
+        )
+        catalog = recommendation_catalog() if allowed else {}
+        result = {**result, "recommended_card_ids": visible_card_ids(result["recommended_card_ids"], catalog)}
     return ok(result)
 
 

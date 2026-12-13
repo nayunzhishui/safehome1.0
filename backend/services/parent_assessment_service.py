@@ -143,21 +143,29 @@ def choose_parent_profile(scale_scores: dict[str, Any], question_scores: dict[st
     return "gentle_support"
 
 
-def _duration_seconds(started_at: str | None, completed_at: str | None) -> int:
+def _duration_seconds(started_at: str | None, completed_at: str | None) -> int | None:
+    """Return None when two supplied clocks cannot reliably measure elapsed time."""
     if not started_at or not completed_at:
-        return 0
+        return None
     try:
         started = datetime.fromisoformat(started_at)
         completed = datetime.fromisoformat(completed_at)
-        return max(0, int((completed - started).total_seconds()))
-    except ValueError:
-        return 0
+        elapsed = (completed - started).total_seconds()
+    except (TypeError, ValueError, OverflowError):
+        # Do not guess a timezone for just one end of an interval.
+        return None
+    return int(elapsed) if elapsed >= 0 else None
 
 
 def build_quality_flags(payload: dict, answers: dict[str, str]) -> dict[str, Any]:
-    duration = _duration_seconds(payload.get("started_at"), payload.get("completed_at"))
+    started_at, completed_at = payload.get("started_at"), payload.get("completed_at")
+    duration = _duration_seconds(started_at, completed_at)
     flags: list[str] = []
-    if duration and duration < 60:
+    if duration is None:
+        if started_at and completed_at:
+            flags.append("invalid_duration")
+        duration = 0  # Existing storage uses zero when timing is unavailable.
+    elif duration < 60:
         flags.append("too_fast")
     if not str(payload.get("participant_code") or "").strip():
         flags.append("missing_participant_code")

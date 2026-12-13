@@ -21,8 +21,9 @@ from services.psychological_content_governance_service import (
     verify_snapshot,
 )
 from services.risk_review_service import create_risk_review_record, should_create_risk_review
-from services.unified_risk_engine import evaluate_unified_risk, evaluate_and_persist
-from services.training_recommendation_service import evaluate_training_rules, flatten_card_ids
+from services.unified_risk_engine import evaluate_and_persist
+from services.training_recommendation_service import evaluate_training_rules, flatten_card_ids, training_permitted
+from services.training_reference_service import recommendation_catalog, visible_card_ids
 
 
 class AssessmentSubmissionError(ValueError):
@@ -72,21 +73,7 @@ def submit_assessment(
         },
         "assessment_item_signal": evaluate_item_safety(worksheet, answers),
     }
-    risk_result = evaluate_unified_risk(risk_payload)
-    if risk_result:
-        scores["risk"] = {
-            "risk_level": risk_result.get("risk_level"),
-            "safety_route": risk_result.get("safety_route"),
-            "requires_review": risk_result.get("requires_review"),
-            "allow_recommended_training_cards": risk_result.get("allow_recommended_training_cards"),
-        }
-        if risk_result.get("participant_message"):
-            scores["risk"]["participant_message"] = risk_result["participant_message"]
-
     result_id = new_id("assessment")
-    summary = result_summary or worksheet.get("result_disclaimer") or "本次内容已保存。结果仅用于自我观察和练习记录，不构成诊断。"
-    if risk_result and not risk_result.get("allow_auto_feedback", True):
-        summary = risk_result.get("safe_response") or summary
     request_hash = canonical_request_hash(
         actor_id=user_id,
         endpoint="POST /api/assessment-results",
@@ -97,26 +84,6 @@ def submit_assessment(
             "result_summary": result_summary,
         },
     ) if client_submission_id else None
-    training_rules = evaluate_training_rules(
-        worksheet["id"],
-        scores,
-        worksheet=worksheet,
-        risk_result=risk_result,
-        user_id=user_id,
-    )
-    recommended_card_ids = flatten_card_ids(training_rules) or worksheet.get("recommended_card_ids", [])
-    if risk_result and not risk_result.get("allow_recommended_training_cards", True):
-        recommended_card_ids = []
-        training_rules = []
-    content_snapshot = build_assessment_snapshot(
-        worksheet,
-        result_summary=summary,
-        recommended_card_ids=recommended_card_ids,
-        recommendation_rules=training_rules,
-    )
-    content_snapshot_hash = payload_hash(content_snapshot)
-    worksheet_descriptor = content_snapshot["worksheet"]
-    interpretation_descriptor = content_snapshot["interpretation"]
 
     replayed = False
     with get_connection() as conn:
@@ -158,6 +125,31 @@ def submit_assessment(
         if not replayed:
             risk_result = evaluate_and_persist(conn, user_id, risk_payload, source_type="assessment")
             scores["risk"] = risk_result
+            # Only this decision includes current state and supplemental categories.
+            # Derive every projection from it before persisting the immutable snapshot.
+            summary = result_summary or worksheet.get("result_disclaimer") or "本次内容已保存。结果仅用于自我观察和练习记录，不构成诊断。"
+            if not risk_result.get("allow_auto_feedback", True):
+                summary = risk_result["safe_response"]
+            training_rules = []
+            recommended_card_ids = []
+            if training_permitted(risk_result):
+                catalog = recommendation_catalog()
+                training_rules = evaluate_training_rules(
+                    worksheet["id"], scores, worksheet=worksheet, risk_result=risk_result,
+                    user_id=user_id, conn=conn, catalog=catalog,
+                )
+                recommended_card_ids = flatten_card_ids(training_rules, catalog=catalog) or visible_card_ids(
+                    worksheet.get("recommended_card_ids"), catalog
+                )
+            content_snapshot = build_assessment_snapshot(
+                worksheet,
+                result_summary=summary,
+                recommended_card_ids=recommended_card_ids,
+                recommendation_rules=training_rules,
+            )
+            content_snapshot_hash = payload_hash(content_snapshot)
+            worksheet_descriptor = content_snapshot["worksheet"]
+            interpretation_descriptor = content_snapshot["interpretation"]
             conn.execute(
                 """
                 INSERT INTO assessment_results (

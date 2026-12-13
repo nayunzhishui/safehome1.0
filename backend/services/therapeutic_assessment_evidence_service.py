@@ -15,15 +15,19 @@ from database import (
 from services.therapeutic_assessment_service import (
     REVIEW_ROLES,
     TherapeuticAssessmentError,
+    _action_feedback,
     _assert_participant,
     _assert_read,
     _assert_researcher,
     _case_row,
+    _formal_actor,
     _idempotency,
+    _lock_actor,
 )
 
 
 KINDS = {"O", "P", "H", "U"}
+EVIDENCE_SCOPES = {"participant", "research_team", "supervisor"}
 ORIGINS = {"human", "ai", "system"}
 UNCERTAINTY_TYPES = {"missing", "conflict", "permission_denied", "unconfirmed"}
 RECOGNITION = {"unconfirmed", "recognized", "partly_recognized", "not_recognized"}
@@ -73,7 +77,7 @@ def _validate(actor: dict, payload: dict) -> dict:
 
     content = _text(payload, "content")
     visibility = _list(payload, "visibility_scope", True)
-    if not set(visibility).issubset({"participant", "research_team", "supervisor"}):
+    if not all(isinstance(scope, str) and scope in EVIDENCE_SCOPES for scope in visibility):
         raise TherapeuticAssessmentError("validation_error", "visibility_scope包含未知范围。")
     normalized = {
         "kind": kind,
@@ -123,6 +127,41 @@ def _validate(actor: dict, payload: dict) -> dict:
     if kind == "U" and normalized["uncertainty_type"] not in UNCERTAINTY_TYPES:
         raise TherapeuticAssessmentError("validation_error", "未知项必须说明缺失、冲突、权限不足或未确认。")
     return normalized
+
+
+def _assert_evidence_available(conn, actor: dict, case: dict, *, writing: bool = False) -> None:
+    """Call after case authorization. Withdrawal preserves the participant's own history only."""
+    active = conn.execute(
+        "SELECT 1 FROM users WHERE id = ? AND status = 'active'",
+        (case["participant_user_id"],),
+    ).fetchone()
+    if not active:
+        raise TherapeuticAssessmentError("not_found", "没有找到该协作记录。", 404)
+    if case["status"] == "withdrawn" or case["consent_status"] != "active":
+        if writing:
+            raise TherapeuticAssessmentError("withdrawn", "协作已撤回，不能继续登记或复核。", 409)
+        if str(actor["id"]) != str(case["participant_user_id"]):
+            raise TherapeuticAssessmentError("not_found", "没有找到该协作记录。", 404)
+
+
+def _visible_scopes(actor: dict, row) -> list[str]:
+    """A case assignment cannot expand a single observation's intended audience."""
+    try:
+        scopes = json_loads(row["visibility_scope_json"], [])
+    except (TypeError, ValueError):
+        return []
+    if not isinstance(scopes, list) or not all(
+        isinstance(scope, str) and scope in EVIDENCE_SCOPES for scope in scopes
+    ):
+        return []
+    role = actor.get("role")
+    if role in {"parent", "student"}:
+        if row["kind"] == "H" and row["review_status"] not in {"human_reviewed", "participant_checked"}:
+            return []
+        return scopes if "participant" in scopes else []
+    if role in REVIEW_ROLES:
+        return scopes if "research_team" in scopes or "supervisor" in scopes else []
+    return scopes if role == "researcher" and "research_team" in scopes else []
 
 
 def _present(row: dict) -> dict:
@@ -205,11 +244,13 @@ def summarize_evidence(items: list[dict]) -> dict:
 
 
 def create_evidence(actor: dict, case_id: str, payload: dict, idempotency_key: str) -> tuple[dict, int]:
+    actor = _formal_actor(actor)
     key = _idempotency(idempotency_key)
     data = _validate(actor, payload)
     timestamp = now_iso()
     with get_connection() as conn:
-        case = _case_row(conn, case_id)
+        _lock_actor(conn, actor)
+        case = _case_row(conn, case_id, for_update=True)
         if str(actor.get("role") or "") in {"parent", "student"}:
             _assert_participant(actor, case)
         else:
@@ -225,14 +266,27 @@ def create_evidence(actor: dict, case_id: str, payload: dict, idempotency_key: s
                 "H": "formal_assessment",
             }[data["kind"]]
             assert_task_authorized(conn, actor, case, task_code)
+        _assert_evidence_available(conn, actor, case, writing=True)
+        if data["source_ref"].startswith("therapeutic-action:"):
+            action = conn.execute(
+                """SELECT participant_user_id, feedback_version_id
+                   FROM therapeutic_assessment_actions WHERE id = ? AND case_id = ?""",
+                (data["source_ref"].split(":", 1)[1], case_id),
+            ).fetchone()
+            if action is None or action["participant_user_id"] != case["participant_user_id"]:
+                raise TherapeuticAssessmentError("not_found", "没有找到该行动记录。", 404)
+            if data["kind"] not in {"O", "U"}:
+                raise TherapeuticAssessmentError("validation_error", "行动随访只记录观察或未知项。", 422)
+            _action_feedback(conn, case, action["feedback_version_id"])
         existing = conn.execute(
             "SELECT * FROM therapeutic_assessment_evidence_items WHERE author_id = ? AND idempotency_key = ?",
             (str(actor["id"]), key),
         ).fetchone()
         if existing is not None:
-            if str(existing["case_id"]) != case_id:
+            prior = _present(row_to_dict(existing))
+            if prior["case_id"] != case_id or any(prior.get(field) != value for field, value in data.items()):
                 raise TherapeuticAssessmentError("idempotency_conflict", "该提交标识已用于其它记录。", 409)
-            return _present(row_to_dict(existing)), 200
+            return prior, 200
         item_id = new_id("ta_evidence")
         review_status = "draft" if data["kind"] == "H" else "candidate" if data["kind"] == "P" else "recorded"
         conn.execute(
@@ -278,6 +332,7 @@ def create_action_followup(
     idempotency_key: str,
 ) -> tuple[dict, int]:
     """将一次行动后的新观察或未知项写回证据账本。"""
+    actor = _formal_actor(actor)
     kind = str(payload.get("kind") or "O").upper()
     if kind not in {"O", "U"}:
         raise TherapeuticAssessmentError(
@@ -323,22 +378,18 @@ def create_action_followup(
 
 
 def list_evidence(actor: dict, case_id: str) -> dict:
+    actor = _formal_actor(actor)
     with get_connection() as conn:
         case = _case_row(conn, case_id)
         _assert_read(conn, actor, case)
+        _assert_evidence_available(conn, actor, case)
         rows = rows_to_dicts(
             conn.execute(
                 "SELECT * FROM therapeutic_assessment_evidence_items WHERE case_id = ? ORDER BY created_at, id",
                 (case_id,),
             ).fetchall()
         )
-        items = [_present(row) for row in rows]
-        if str(actor.get("role") or "") in {"parent", "student"}:
-            items = [
-                item for item in items
-                if "participant" in item["visibility_scope"]
-                and (item["kind"] != "H" or item["review_status"] in {"human_reviewed", "participant_checked"})
-            ]
+        items = [_present(row) for row in rows if _visible_scopes(actor, row)]
         write_audit_log(
             conn,
             "therapeutic_assessment_evidence_viewed",
@@ -352,22 +403,29 @@ def list_evidence(actor: dict, case_id: str) -> dict:
 
 
 def review_hypothesis(actor: dict, evidence_id: str, payload: dict, idempotency_key: str) -> dict:
+    actor = _formal_actor(actor)
     key = _idempotency(idempotency_key)
     if str(actor.get("role") or "") not in REVIEW_ROLES:
         raise TherapeuticAssessmentError("forbidden", "人工假设需要督导或管理员复核。", 403)
     decision = str(payload.get("decision") or "")
     expected = payload.get("expected_version")
-    if decision not in {"approved", "changes_requested"} or not isinstance(expected, int):
+    if decision not in {"approved", "changes_requested"} or type(expected) is not int or expected < 1:
         raise TherapeuticAssessmentError("validation_error", "需要有效decision和expected_version。")
     with get_connection() as conn:
-        row = conn.execute("SELECT * FROM therapeutic_assessment_evidence_items WHERE id = ?", (evidence_id,)).fetchone()
+        lock = _lock_actor(conn, actor)
+        row = conn.execute(
+            "SELECT * FROM therapeutic_assessment_evidence_items WHERE id = ?" + lock, (evidence_id,)
+        ).fetchone()
         if row is None:
             raise TherapeuticAssessmentError("not_found", "没有找到该证据项。", 404)
         item = row_to_dict(row)
+        case = _case_row(conn, str(item["case_id"]), for_update=True)
+        _assert_researcher(conn, actor, case)
+        _assert_evidence_available(conn, actor, case, writing=True)
+        if not _visible_scopes(actor, item):
+            raise TherapeuticAssessmentError("not_found", "没有找到该证据项。", 404)
         if item["kind"] != "H":
             raise TherapeuticAssessmentError("validation_error", "只有H项进入人工假设复核。")
-        case = _case_row(conn, str(item["case_id"]))
-        _assert_researcher(conn, actor, case)
         from services.therapeutic_assessment_competency_service import (
             assert_task_authorized,
         )

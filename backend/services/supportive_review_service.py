@@ -27,7 +27,8 @@ from database import (
     row_to_dict,
     write_audit_log,
 )
-from services.card_service import list_cards
+from services.training_recommendation_service import decode_training_scores, training_permitted
+from services.training_reference_service import recommendation_catalog, visible_card_ids
 from services.idempotency_service import (
     IdempotencyConflictError,
     IdempotencyValidationError,
@@ -138,9 +139,26 @@ def _today() -> date:
     return datetime.now(LOCAL_TZ).date()
 
 
-def _row(conn, actor: dict, review_id: str) -> dict:
+def _lock_owner(conn, actor: dict) -> None:
+    # The version is stored inside JSON. Serialize before reading either
+    # the per-owner limit or the current version, including on other devices.
+    mysql = getattr(conn, "provider", None) == "mysql"
+    if not mysql and not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    lock = " FOR UPDATE" if mysql else ""
+    active = conn.execute(
+        "SELECT id FROM users WHERE id = ? AND role = ? AND status = 'active'" + lock,
+        (str(actor["id"]), actor["role"]),
+    ).fetchone()
+    if active is None:
+        raise SupportiveReviewError("forbidden", "当前账号不可操作。", 403)
+
+
+def _row(conn, actor: dict, review_id: str, *, for_update: bool = False) -> dict:
+    lock = " FOR UPDATE" if for_update and getattr(conn, "provider", None) == "mysql" else ""
     row = conn.execute(
-        "SELECT * FROM records WHERE id = ? AND user_id = ? AND module_type = ?",
+        "SELECT id, data_json, created_at, updated_at FROM records "
+        "WHERE id = ? AND user_id = ? AND module_type = ?" + lock,
         (str(review_id), str(actor["id"]), MODULE_TYPE),
     ).fetchone()
     if row is None:
@@ -153,23 +171,27 @@ def _data(row: dict) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def _save(conn, row_id: str, data: dict) -> None:
+def _save(conn, actor: dict, row_id: str, data: dict) -> None:
     timestamp = now_iso()
     data["updated_at"] = timestamp
-    conn.execute(
-        "UPDATE records SET data_json = ?, updated_at = ? WHERE id = ? AND module_type = ?",
-        (json_dumps(data), timestamp, row_id, MODULE_TYPE),
+    updated = conn.execute(
+        "UPDATE records SET data_json = ?, updated_at = ? WHERE id = ? AND user_id = ? AND module_type = ?",
+        (json_dumps(data), timestamp, row_id, str(actor["id"]), MODULE_TYPE),
     )
+    if updated.rowcount != 1:
+        raise SupportiveReviewError("version_conflict", "这次整理已在别处更新，请刷新后再保存。", 409)
 
 
-def _linked_results(conn, user_id: str, result_ids: list[str]) -> list[dict]:
+def _linked_results(conn, user_id: str, result_ids: list[str], *, risk_only: bool = False) -> list[dict]:
     if not result_ids:
         return []
     placeholders = ", ".join("?" for _ in result_ids)
+    columns = "id, scores_json"
+    if not risk_only:
+        columns += ", worksheet_id, worksheet_title, content_snapshot_json, created_at"
     rows = conn.execute(
         f"""
-        SELECT id, worksheet_id, worksheet_title, scores_json, result_summary,
-               content_snapshot_json, created_at
+        SELECT {columns}
         FROM assessment_results
         WHERE user_id = ? AND id IN ({placeholders})
         """,
@@ -180,9 +202,35 @@ def _linked_results(conn, user_id: str, result_ids: list[str]) -> list[dict]:
 
 
 def _result_risk(result: dict) -> str:
-    scores = json_loads(result.get("scores_json"), {}) or {}
-    level = str((scores.get("risk") or {}).get("risk_level") or "low")
-    return level if level in RISK_RANK else "low"
+    scores = _json_object(result.get("scores_json"))
+    risk = scores.get("risk")
+    if not isinstance(risk, dict):
+        return "low"
+    levels = (str(risk.get(key)) for key in ("risk_level", "risk_tier"))
+    return max((level for level in levels if level in RISK_RANK), key=RISK_RANK.get, default="low")
+
+
+def _json_object(value) -> dict:
+    try:
+        decoded = json_loads(value, {})
+    except (TypeError, ValueError):
+        return {}
+    return decoded if isinstance(decoded, dict) else {}
+
+
+def _recommendation(result: dict) -> dict:
+    recommendation = _json_object(result.get("content_snapshot_json")).get("recommendation")
+    return recommendation if isinstance(recommendation, dict) else {}
+
+
+def _cards_allowed(risk: dict | None) -> bool:
+    # Preserve legacy questionnaires with no risk block. An explicit unknown
+    # decision must not revive training through the topic fallback.
+    if risk is None:
+        return True
+    return training_permitted(risk) and all(
+        str(risk[field]) in RISK_RANK for field in ("risk_level", "risk_tier") if field in risk
+    )
 
 
 def _participant_texts(data: dict) -> list[str]:
@@ -207,6 +255,7 @@ def _apply_text_risk(conn, actor: dict, review_id: str, data: dict) -> None:
     level = str((risk or {}).get("risk_level") or "low")
     data["text_risk_level"] = level if level in RISK_RANK else "low"
     data["safety_route"] = str((risk or {}).get("safety_route") or "standard")
+    data["allow_recommended_training_cards"] = _cards_allowed(risk)
     data["safe_response"] = (risk or {}).get("safe_response") if level != "low" else None
     reviewed_rank = RISK_RANK.get(str(data.get("risk_review_level") or ""), -1)
     if risk and should_create_risk_review(risk) and RISK_RANK.get(level, 0) > reviewed_rank:
@@ -239,15 +288,20 @@ def _next_step(data: dict) -> str:
     return "done"
 
 
+def _due_date(start: str) -> str:
+    days = int((_guide().get("experiment") or {}).get("followup_days") or 7)
+    return (date.fromisoformat(start) + timedelta(days=days)).isoformat()
+
+
 def _followup_due_on(data: dict) -> str:
     experiment = data.get("experiment") or {}
     if not experiment.get("own_idea") or (data.get("followup") or {}).get("completed_at"):
         return ""
-    days = int((_guide().get("experiment") or {}).get("followup_days") or 7)
-    start = experiment.get("planned_date") or _local_date(experiment.get("saved_at"))
     try:
-        return (date.fromisoformat(start) + timedelta(days=days)).isoformat()
-    except ValueError:
+        start = experiment.get("planned_date") or _local_date(experiment.get("saved_at"))
+        return _due_date(start)
+    except (TypeError, ValueError, OverflowError):
+        # An invalid date in a historical plan must not hide the whole list.
         return ""
 
 
@@ -259,7 +313,7 @@ def _status(data: dict, due_on: str) -> str:
     return "in_progress"
 
 
-def _summary(row: dict, data: dict) -> dict:
+def _summary(row: dict, data: dict, risk_level: str) -> dict:
     topic = _topics().get(str(data.get("topic_id") or ""), {})
     due_on = _followup_due_on(data)
     return {
@@ -271,16 +325,17 @@ def _summary(row: dict, data: dict) -> dict:
         "next_step": _next_step(data),
         "status": _status(data, due_on),
         "followup_due_on": due_on,
-        "risk_level": str(data.get("text_risk_level") or "low"),
+        "risk_level": risk_level,
         "created_on": _local_date(row.get("created_at")),
         "updated_on": _local_date(row.get("updated_at")),
     }
 
 
 def _rule_clues(result: dict) -> list[dict]:
-    snapshot = json_loads(result.get("content_snapshot_json"), {}) or {}
-    rules = ((snapshot.get("recommendation") or {}).get("rules")) or []
-    scores = json_loads(result.get("scores_json"), {}) or {}
+    rules = _recommendation(result).get("rules")
+    if not isinstance(rules, list):
+        return []
+    scores = decode_training_scores(result.get("scores_json")) or {}
     labels = {str(item.get("key")): str(item.get("label") or item.get("key")) for item in scores.get("dimensions", []) if isinstance(item, dict)}
     clues = []
     for rule in rules:
@@ -292,7 +347,8 @@ def _rule_clues(result: dict) -> list[dict]:
         sentence = reason.split("。")[0].strip()
         if not sentence:
             continue
-        dimension = str((rule.get("trigger_condition") or {}).get("dimension") or "")
+        trigger = rule.get("trigger_condition")
+        dimension = str(trigger.get("dimension") or "") if isinstance(trigger, dict) else ""
         clues.append({
             "rule_id": str(rule["rule_id"]),
             "label": labels.get(dimension, "整体") if dimension and dimension != "TOTAL" else "整体",
@@ -302,7 +358,7 @@ def _rule_clues(result: dict) -> list[dict]:
 
 
 def _score_line(result: dict) -> str:
-    scores = json_loads(result.get("scores_json"), {}) or {}
+    scores = decode_training_scores(result.get("scores_json")) or {}
     parts = [
         f"{item.get('label') or item.get('key')} {item.get('score')}"
         for item in scores.get("dimensions", [])
@@ -450,15 +506,20 @@ def _letter_item_ids(letter: dict) -> dict[str, str]:
 
 
 def _card_options(data: dict, results: list[dict], risk_level: str) -> list[dict]:
-    if risk_level == "high":
+    if risk_level == "high" or data.get("allow_recommended_training_cards", True) is not True:
         return []
-    visible = {card["id"]: card for card in list_cards() if card.get("id")}
+    if len(results) != len(data.get("linked_result_ids") or []):
+        return []
+    for result in results:
+        scores = decode_training_scores(result.get("scores_json"))
+        if scores is None or not _cards_allowed(scores.get("risk")):
+            return []
+    visible = recommendation_catalog()
     limit = int((_guide().get("experiment") or {}).get("max_card_options") or 3)
     ordered: list[str] = []
     for result in results:
-        snapshot = json_loads(result.get("content_snapshot_json"), {}) or {}
-        for card_id in ((snapshot.get("recommendation") or {}).get("card_ids")) or []:
-            if card_id in visible and card_id not in ordered:
+        for card_id in visible_card_ids(_recommendation(result).get("card_ids"), visible):
+            if card_id not in ordered:
                 ordered.append(card_id)
     if not ordered:
         topic = _topics().get(str(data.get("topic_id") or ""), {})
@@ -480,7 +541,7 @@ def _card_options(data: dict, results: list[dict], risk_level: str) -> list[dict
 
 def _present(row: dict, data: dict, results: list[dict], *, detail: bool) -> dict:
     risk_level = _effective_risk(data, results)
-    payload = _summary(row, data)
+    payload = _summary(row, data, risk_level)
     payload.update({
         "question_history": data.get("question_history") or "",
         "guess": data.get("guess") or "",
@@ -533,15 +594,27 @@ def list_reviews(actor: dict) -> dict:
     _assert_participant(actor)
     with get_connection() as conn:
         rows = conn.execute(
-            "SELECT * FROM records WHERE user_id = ? AND module_type = ? ORDER BY updated_at DESC LIMIT ?",
+            "SELECT id, data_json, created_at, updated_at FROM records "
+            "WHERE user_id = ? AND module_type = ? ORDER BY updated_at DESC, id DESC LIMIT ?",
             (str(actor["id"]), MODULE_TYPE, MAX_REVIEWS_PER_USER),
         ).fetchall()
-    items = [_summary(row_to_dict(row), _data(row_to_dict(row))) for row in rows]
+        reviews = [row_to_dict(row) for row in rows]
+        entries = [(row, _data(row)) for row in reviews]
+        # One owner-scoped query, no assessment text/snapshots in the list.
+        ids = dict.fromkeys(rid for _, data in entries for rid in data.get("linked_result_ids") or [])
+        results = _linked_results(conn, str(actor["id"]), list(ids), risk_only=True)
+    by_id = {result["id"]: result for result in results}
+    items = []
+    for row, data in entries:
+        linked = [by_id[rid] for rid in data.get("linked_result_ids") or [] if rid in by_id]
+        items.append(_summary(row, data, _effective_risk(data, linked)))
     return {"items": items, "count": len(items), "boundary_notice": BOUNDARY_NOTICE}
 
 
 def create_review(actor: dict, payload: dict, idempotency_key: str) -> tuple[dict, int]:
     _assert_participant(actor)
+    if not isinstance(payload, dict):
+        raise SupportiveReviewError("validation_error", "填写内容格式不正确。", 400)
     limits = _field_limits("question")
     question = _text(payload.get("question"), "question", limits.get("question", 200), required=True)
     history = _text(payload.get("question_history"), "question_history", limits.get("question_history", 300))
@@ -560,6 +633,7 @@ def create_review(actor: dict, payload: dict, idempotency_key: str) -> tuple[dic
     review_id = new_id("support_review")
     timestamp = now_iso()
     with get_connection() as conn:
+        _lock_owner(conn, actor)
         try:
             reservation = reserve_idempotency(
                 conn,
@@ -605,8 +679,8 @@ def create_review(actor: dict, payload: dict, idempotency_key: str) -> tuple[dic
             (review_id, str(actor["id"]), MODULE_TYPE, json_dumps(data), timestamp, timestamp),
         )
         write_audit_log(conn, "supportive_review_created", str(actor["id"]), "supportive_review", review_id, {"topic_id": topic_id, "risk_level": data["text_risk_level"]})
-        conn.commit()
         row = _row(conn, actor, review_id)
+        conn.commit()
         return _present(row, _data(row), [], detail=True), 201
 
 
@@ -699,13 +773,19 @@ def _update_experiment(data: dict, body: dict, card_options: list[dict]) -> None
     card_id = str(body.get("card_id") or "")
     if card_id and card_id not in {card["id"] for card in card_options}:
         raise SupportiveReviewError("validation_error", "请从列出的练习中选择。", 400, {"field": "card_id"})
+    planned_date = _date_value(body.get("planned_date"), "planned_date")
+    if planned_date:
+        try:
+            _due_date(planned_date)
+        except (ValueError, OverflowError) as exc:
+            raise SupportiveReviewError("validation_error", "日期超出可回访范围。", 400, {"field": "planned_date"}) from exc
     data["experiment"] = {
         "own_idea": _text(body.get("own_idea"), "own_idea", limits.get("own_idea", 200), required=True),
         "obstacle": _text(body.get("obstacle"), "obstacle", limits.get("obstacle", 200)),
         "plan_b": _text(body.get("plan_b"), "plan_b", limits.get("plan_b", 200)),
         "stop_condition": _text(body.get("stop_condition"), "stop_condition", limits.get("stop_condition", 200), required=True),
         "card_id": card_id,
-        "planned_date": _date_value(body.get("planned_date"), "planned_date"),
+        "planned_date": planned_date,
         "saved_at": now_iso(),
     }
 
@@ -726,6 +806,8 @@ def _update_followup(data: dict, body: dict) -> None:
 
 def update_review(actor: dict, review_id: str, payload: dict) -> dict:
     _assert_participant(actor)
+    if not isinstance(payload, dict):
+        raise SupportiveReviewError("validation_error", "填写内容格式不正确。", 400)
     section = str(payload.get("section") or "")
     if section not in SECTIONS:
         raise SupportiveReviewError("validation_error", "不支持的整理步骤。", 400, {"field": "section"})
@@ -733,7 +815,8 @@ def update_review(actor: dict, review_id: str, payload: dict) -> dict:
     if not isinstance(body, dict):
         raise SupportiveReviewError("validation_error", "填写内容格式不正确。", 400, {"field": "data"})
     with get_connection() as conn:
-        row = _row(conn, actor, review_id)
+        _lock_owner(conn, actor)
+        row = _row(conn, actor, review_id, for_update=True)
         data = _data(row)
         current_version = int(data.get("version") or 1)
         expected = payload.get("expected_version")
@@ -765,20 +848,26 @@ def update_review(actor: dict, review_id: str, payload: dict) -> dict:
         data["steps_done"] = steps_done
         data["version"] = current_version + 1
         _apply_text_risk(conn, actor, row["id"], data)
-        _save(conn, row["id"], data)
+        _save(conn, actor, row["id"], data)
         write_audit_log(conn, "supportive_review_updated", str(actor["id"]), "supportive_review", row["id"], {"section": section, "version": data["version"], "risk_level": data["text_risk_level"]})
-        conn.commit()
         row = _row(conn, actor, review_id)
         data = _data(row)
         results = _linked_results(conn, str(actor["id"]), data.get("linked_result_ids") or [])
+        conn.commit()
     return _present(row, data, results, detail=True)
 
 
 def delete_review(actor: dict, review_id: str) -> dict:
     _assert_participant(actor)
     with get_connection() as conn:
-        row = _row(conn, actor, review_id)
-        conn.execute("DELETE FROM records WHERE id = ? AND user_id = ? AND module_type = ?", (row["id"], str(actor["id"]), MODULE_TYPE))
+        _lock_owner(conn, actor)
+        row = _row(conn, actor, review_id, for_update=True)
+        deleted = conn.execute(
+            "DELETE FROM records WHERE id = ? AND user_id = ? AND module_type = ?",
+            (row["id"], str(actor["id"]), MODULE_TYPE),
+        )
+        if deleted.rowcount != 1:
+            raise SupportiveReviewError("not_found", "没有找到这次整理。", 404)
         write_audit_log(conn, "supportive_review_deleted", str(actor["id"]), "supportive_review", row["id"], {})
         conn.commit()
     return {"id": row["id"], "deleted": True}

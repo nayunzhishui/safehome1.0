@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
-from math import sqrt
+from math import isfinite, sqrt
 
 from database import get_connection, json_loads, rows_to_dicts
+from services.card_service import get_card
 from services.emotion_vocabulary_service import load_emotion_vocabulary
 from services.risk_review_service import has_high_risk_review
 
@@ -28,22 +29,78 @@ def _date_window(range_key: str) -> tuple[str, str, int]:
     return start.date().isoformat(), now.date().isoformat(), days
 
 
-def _parse_score_dimensions(scores_json: str | None) -> list[dict]:
-    scores = json_loads(scores_json, {}) or {}
-    dimensions = scores.get("dimensions") or []
-    return [item for item in dimensions if isinstance(item, dict)]
+def _historical_object(value: str | None) -> dict | None:
+    try:
+        obj = json_loads(value)
+    except (TypeError, ValueError):
+        return None
+    return obj if isinstance(obj, dict) else None
+
+
+def is_numeric_score(value: object) -> bool:
+    try:
+        return type(value) in (int, float) and isfinite(value)
+    except OverflowError:
+        return False
+
+
+def historical_dimensions(scores_json: str | None) -> list[dict] | None:
+    """Distinguish an intentionally total-only scale from unreadable evidence."""
+    scores = _historical_object(scores_json)
+    if scores is None:
+        return None
+    dimensions = scores.get("dimensions", [])
+    if not isinstance(dimensions, list):
+        return None
+    for item in dimensions:
+        if not isinstance(item, dict) or not is_numeric_score(item.get("score")):
+            return None
+    return dimensions
+
+
+def _score_bounds(item: object, lower: str, upper: str) -> tuple | None:
+    if not isinstance(item, dict):
+        return None
+    low, high = item.get(lower), item.get(upper)
+    if not is_numeric_score(low) or not is_numeric_score(high) or low >= high:
+        return None
+    return low, high
 
 
 def assessment_comparison_key(row: dict) -> tuple | None:
-    """Historical scores are comparable only with explicit matching provenance."""
-    version = row.get("worksheet_version")
-    scoring = row.get("scoring_version")
-    scale = json_loads(row.get("raw_scale_json"), {})
-    if not version or not scoring or "unversioned" in str(scoring) or not isinstance(scale, dict) or not scale.get("ranges"):
+    """Match the worksheet, scoring version and units, never the observed scores."""
+    worksheet = str(row.get("worksheet_id") or "").strip()
+    version = str(row.get("worksheet_version") or "").strip()
+    scoring = str(row.get("scoring_version") or "").strip()
+    if not worksheet or not version or not scoring or "unversioned" in scoring.lower():
         return None
-    ranges = tuple((item.get("min"), item.get("max")) for item in scale["ranges"])
-    dimensions = tuple(sorted(str(item.get("key")) for item in _parse_score_dimensions(row.get("scores_json"))))
-    return (str(version), str(scoring), ranges, dimensions)
+    if row.get("total_score") is not None and not is_numeric_score(row["total_score"]):
+        return None
+    scale = _historical_object(row.get("raw_scale_json"))
+    if not scale or scale.get("worksheet_id", worksheet) != worksheet:
+        return None
+    raw_ranges = scale.get("ranges")
+    if not isinstance(raw_ranges, list) or not raw_ranges:
+        return None
+    ranges = tuple(_score_bounds(r, "min", "max") for r in raw_ranges)
+    if None in ranges:
+        return None
+
+    dimensions = historical_dimensions(row.get("scores_json"))
+    if dimensions is None:
+        return None
+    units = {}
+    for item in dimensions:
+        key = item.get("key")
+        if not isinstance(key, str) or not key.strip() or key in units:
+            return None
+        bounds = None
+        if "score_range" in item:
+            bounds = _score_bounds(item["score_range"], "minimum", "maximum")
+            if bounds is None:
+                return None
+        units[key] = (item.get("score_method"), bounds)
+    return worksheet, version, scoring, ranges, tuple(sorted(units.items()))
 
 
 def assessments_comparable(newest: dict, oldest: dict) -> bool:
@@ -72,8 +129,8 @@ def _assessment_summary(rows: list[dict]) -> dict:
                 "worksheet_id": worksheet_id,
                 "title": newest.get("worksheet_title") or worksheet_id,
                 "count": len(items),
-                "latest_score": newest.get("total_score"),
-                "previous_score": oldest.get("total_score"),
+                "latest_score": newest.get("total_score") if is_numeric_score(newest.get("total_score")) else None,
+                "previous_score": oldest.get("total_score") if is_numeric_score(oldest.get("total_score")) else None,
                 "score_delta": delta,
                 "comparable": comparable,
                 "comparison_notice": "" if comparable else "版本或量尺不同，或历史来源信息不足，本次不比较分数变化。",
@@ -97,8 +154,8 @@ def _assessment_summary(rows: list[dict]) -> dict:
 def _dimension_trends(items: list[dict]) -> list[dict]:
     if not assessments_comparable(items[0], items[-1]):
         return []
-    newest_dimensions = {item.get("key"): item for item in _parse_score_dimensions(items[0].get("scores_json"))}
-    oldest_dimensions = {item.get("key"): item for item in _parse_score_dimensions(items[-1].get("scores_json"))}
+    newest_dimensions = {item.get("key"): item for item in (historical_dimensions(items[0].get("scores_json")) or [])}
+    oldest_dimensions = {item.get("key"): item for item in (historical_dimensions(items[-1].get("scores_json")) or [])}
     trends = []
     for key, newest in newest_dimensions.items():
         oldest = oldest_dimensions.get(key)
@@ -120,8 +177,28 @@ def _dimension_trends(items: list[dict]) -> list[dict]:
     return trends[:5]
 
 
+def _is_intensity(value: object) -> bool:
+    return type(value) is int and 0 <= value <= 10
+
+
+def practice_intensity_pair(row: dict) -> tuple[int, int, str] | None:
+    """One completed practice, one complete source. Never pair a reading with itself."""
+    # Weekly/deep queries already filter completed = 1 in SQL.
+    if row.get("completed", 1) != 1:
+        return None
+    first, second = row.get("before_thermometer_id"), row.get("after_thermometer_id")
+    if first and second and first != second:
+        before, after = row.get("before_thermometer_level"), row.get("after_thermometer_level")
+        if _is_intensity(before) and _is_intensity(after):
+            return before, after, "thermometer"
+    before, after = row.get("emotion_before"), row.get("emotion_after")
+    if _is_intensity(before) and _is_intensity(after):
+        return before, after, "checkin_slider"
+    return None
+
+
 def _thermometer_summary(rows: list[dict]) -> dict:
-    levels = [int(item["intensity_level"]) for item in rows if item.get("intensity_level") is not None]
+    levels = [item["intensity_level"] for item in rows if _is_intensity(item.get("intensity_level"))]
     if not levels:
         return {
             "count": 0,
@@ -161,17 +238,15 @@ def _thermometer_summary(rows: list[dict]) -> dict:
 
 
 def _checkin_summary(rows: list[dict]) -> dict:
-    completed = [item for item in rows if item.get("completed")]
+    completed = [item for item in rows if item.get("completed") == 1]
     card_counts = Counter(item.get("card_id") for item in completed if item.get("card_id"))
-    emotion_pairs = [
-        (item.get("emotion_before"), item.get("emotion_after"))
+    # This legacy summary describes slider changes, not the linked thermometer series.
+    deltas = [
+        item["emotion_after"] - item["emotion_before"]
         for item in completed
-        if item.get("emotion_before") is not None and item.get("emotion_after") is not None
+        if _is_intensity(item.get("emotion_before")) and _is_intensity(item.get("emotion_after"))
     ]
-    average_delta = None
-    if emotion_pairs:
-        deltas = [int(after) - int(before) for before, after in emotion_pairs]
-        average_delta = round(sum(deltas) / len(deltas), 2)
+    average_delta = round(sum(deltas) / len(deltas), 2) if deltas else None
     helpfulness_counts = Counter(item.get("helpfulness_rating") for item in rows if item.get("helpfulness_rating"))
     skip_reasons = [item.get("skip_reason") for item in rows if item.get("skip_reason")]
     if not rows:
@@ -297,7 +372,7 @@ def build_progress_summary(user_id: str, range_key: str = "7d") -> dict:
         checkin_rows = conn.execute(
             """
             SELECT id, card_id, completed, emotion_before, emotion_after,
-                   reflection, helpfulness_rating, skip_reason, created_at
+                   helpfulness_rating, skip_reason, created_at
             FROM checkins
             WHERE user_id = ? AND substr(created_at, 1, 10) BETWEEN ? AND ?
             ORDER BY created_at DESC
@@ -306,7 +381,7 @@ def build_progress_summary(user_id: str, range_key: str = "7d") -> dict:
         ).fetchall()
         thermometer_rows = conn.execute(
             """
-            SELECT id, intensity_level, brief_text, created_at
+            SELECT id, intensity_level, created_at
             FROM emotion_thermometer
             WHERE user_id = ? AND substr(created_at, 1, 10) BETWEEN ? AND ?
             ORDER BY created_at ASC
@@ -366,10 +441,10 @@ def build_training_effectiveness(user_id: str, range_key: str = "30d") -> dict:
         rows = conn.execute(
             """
             SELECT c.id, c.card_id, c.completed, c.emotion_before, c.emotion_after,
-                   c.reflection, c.helpfulness_rating, c.skip_reason,
+                   c.helpfulness_rating, c.skip_reason,
                    c.before_thermometer_id, c.after_thermometer_id, c.created_at,
-                   before_t.intensity_level AS before_intensity_level,
-                   after_t.intensity_level AS after_intensity_level
+                   before_t.intensity_level AS before_thermometer_level,
+                   after_t.intensity_level AS after_thermometer_level
             FROM checkins c
             LEFT JOIN emotion_thermometer before_t
               ON before_t.id = c.before_thermometer_id AND before_t.user_id = c.user_id
@@ -388,7 +463,10 @@ def build_training_effectiveness(user_id: str, range_key: str = "30d") -> dict:
         best = per_card[0]
         delta = best.get("average_intensity_delta")
         if isinstance(delta, (int, float)) and delta < 0:
-            next_action = f"可以优先复盘“{best['card_id']}”，近期练习后强度平均下降 {abs(delta)} 分；这只是个人记录线索。"
+            card = get_card(best["card_id"]) or {}
+            title = card.get("user_facing_title") or card.get("title")
+            practice = f"“{title}”" if title else "这项练习"
+            next_action = f"可以优先复盘{practice}，近期练习后强度平均下降 {abs(delta)} 分；这只是个人记录线索。"
         else:
             next_action = "优先复盘最近完成过的训练卡，观察哪类小练习更容易坚持。"
     elif summary.get("completed_count"):
@@ -413,20 +491,13 @@ def _training_effectiveness_by_card(rows: list[dict]) -> list[dict]:
         card_id = row.get("card_id")
         if not card_id:
             continue
-        before = row.get("before_intensity_level")
-        after = row.get("after_intensity_level")
-        source = "thermometer"
-        if before is None or after is None:
-            before = row.get("emotion_before")
-            after = row.get("emotion_after")
-            source = "checkin_slider"
-        if before is None or after is None:
+        pair = practice_intensity_pair(row)
+        if pair is None:
             continue
+        before, after, source = pair
         buckets[str(card_id)].append(
             {
-                "before": int(before),
-                "after": int(after),
-                "delta": int(after) - int(before),
+                "delta": after - before,
                 "helpfulness_rating": row.get("helpfulness_rating"),
                 "source": source,
             }

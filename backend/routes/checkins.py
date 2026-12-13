@@ -8,6 +8,7 @@ from routes.auth_utils import AuthError, auth_error_response, require_role, reso
 from services.research_access_service import participant_scope_clause
 from routes.utils import fail, ok, parse_bool, parse_int, require_fields
 from services.card_service import list_cards
+from services.input_validation_service import bounded_int
 from services.risk_review_service import screen_text
 from services.idempotency_service import (
     IdempotencyConflictError,
@@ -24,7 +25,8 @@ bp = Blueprint("checkins", __name__, url_prefix="/api/checkins")
 
 @bp.post("")
 def create_checkin():
-    payload = request.get_json(silent=True) or {}
+    raw = request.get_json(silent=True)
+    payload = raw if isinstance(raw, dict) else {}
     missing = require_fields(payload, ["card_id"])
     if missing:
         return fail("missing_fields", f"缺少必填字段：{', '.join(missing)}")
@@ -44,12 +46,14 @@ def create_checkin():
     if len(submission_id) > 120:
         return fail("validation_error", "提交标识不能超过120个字符。", status=400)
     completed = parse_bool(payload.get("completed"), True)
+    before = bounded_int(payload.get("emotion_before"), "emotion_before", minimum=0, maximum=10)
+    after = bounded_int(payload.get("emotion_after"), "emotion_after", minimum=0, maximum=10)
     idempotency_payload = {
         "card_id": payload["card_id"],
         "diary_id": payload.get("diary_id"),
         "completed": completed,
-        "emotion_before": parse_int(payload.get("emotion_before"), None),
-        "emotion_after": parse_int(payload.get("emotion_after"), None),
+        "emotion_before": before,
+        "emotion_after": after,
         "reflection": str(payload.get("reflection") or ""),
         "helpfulness_rating": payload.get("helpfulness_rating"),
         "skip_reason": payload.get("skip_reason"),
@@ -118,8 +122,8 @@ def create_checkin():
                 payload["card_id"],
                 payload.get("diary_id"),
                 1 if completed else 0,
-                parse_int(payload.get("emotion_before"), None),
-                parse_int(payload.get("emotion_after"), None),
+                before,
+                after,
                 payload.get("reflection"),
                 payload.get("helpfulness_rating"),
                 payload.get("skip_reason"),

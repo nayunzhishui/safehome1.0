@@ -32,7 +32,7 @@ from database import (
     rows_to_dicts,
     write_audit_log,
 )
-from services.progress_summary_service import assessments_comparable
+from services.progress_summary_service import assessments_comparable, practice_intensity_pair
 from services.field_crypto_service import decrypt_diary_fields
 from services.research_text_export_service import mask_identifiers
 from services.risk_review_service import has_high_risk_review
@@ -902,15 +902,12 @@ def _scene_cards(checkins: list[dict], diaries_by_id: dict[str, dict], cards: di
         diary = diaries_by_id.get(str(row.get("diary_id") or ""))
         if not diary:
             continue
-        before = row.get("before_thermometer_level")
-        after = row.get("after_thermometer_level")
-        if before is None or after is None:
-            before = row.get("emotion_before")
-            after = row.get("emotion_after")
-        if before is None or after is None:
+        pair = practice_intensity_pair(row)
+        if pair is None:
             continue
+        before, after, _ = pair
         key = (_sanitize_scene_label(diary.get("scene"), "日常养育"), str(row.get("card_id")))
-        buckets.setdefault(key, []).append(int(before) - int(after))
+        buckets.setdefault(key, []).append(before - after)
     items = []
     for (scene, card_id), drops in buckets.items():
         if len(drops) < SECTION_THRESHOLDS["scene_cards"]["min_practices_per_scene_card"]:
@@ -933,17 +930,14 @@ def _top_cooling_cards(checkins: list[dict], cards: dict[str, dict], *, limit: i
     """按全部已完成打卡统计实测降温最显著的前 N 张卡（中位降温，非临床宣称）。"""
     by_card: dict[str, list[int]] = {}
     for row in checkins:
-        before = row.get("before_thermometer_level")
-        after = row.get("after_thermometer_level")
-        if before is None or after is None:
-            before = row.get("emotion_before")
-            after = row.get("emotion_after")
-        if before is None or after is None:
+        pair = practice_intensity_pair(row)
+        if pair is None:
             continue
+        before, after, _ = pair
         card_id = str(row.get("card_id") or "").strip()
         if not card_id:
             continue
-        by_card.setdefault(card_id, []).append(int(before) - int(after))
+        by_card.setdefault(card_id, []).append(before - after)
     ranked = []
     for card_id, drops in by_card.items():
         card = cards.get(card_id, {})

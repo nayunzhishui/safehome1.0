@@ -19,7 +19,11 @@ from services.idempotency_service import public_idempotent_resource
 from services.psychological_content_governance_service import production_worksheet_allowed
 from services.temporary_content_access import temporary_content_open, boundary_with_temporary_notice
 from services.participant_exploratory_analysis_service import build_participant_exploratory_analysis
-from services.progress_summary_service import assessments_comparable
+from services.progress_summary_service import assessments_comparable, historical_dimensions, is_numeric_score
+from services.training_recommendation_service import training_permitted
+from services.training_reference_service import (
+    project_result_cards, recommendation_catalog, visible_card_ids, visible_rules,
+)
 
 bp = Blueprint("assessments", __name__, url_prefix="/api")
 
@@ -146,7 +150,15 @@ def _known_worksheet_ids() -> list[str]:
     return [worksheet["id"] for worksheet in _worksheets() if worksheet.get("id")]
 
 
-def _expand_result_row(row: dict, *, include_replay: bool = False) -> dict:
+def _public_training_links(result: dict, catalog: dict | None = None) -> dict:
+    scores = result.get("scores")
+    score_risk = scores.get("risk") if isinstance(scores, dict) else None
+    if not all(training_permitted(risk) for risk in (result.get("risk"), result.get("risk_assessment"), score_risk)):
+        return project_result_cards(result, {})
+    return project_result_cards(result, recommendation_catalog() if catalog is None else catalog)
+
+
+def _expand_result_row(row: dict, *, include_replay: bool = False, catalog: dict | None = None) -> dict:
     row = public_idempotent_resource(row)
     row["answers"] = json_loads(row.get("answers_json"), [])
     row["scores"] = json_loads(row.get("scores_json"), {})
@@ -161,25 +173,13 @@ def _expand_result_row(row: dict, *, include_replay: bool = False) -> dict:
     row["profile_cluster_id"] = profile_cluster_value({"cluster_id": row.get("profile_cluster_id")})
     snapshot = json_loads(row.get("content_snapshot_json"), {})
     risk = row["scores"].get("risk") if isinstance(row.get("scores"), dict) else None
-    recommendation = snapshot.get("recommendation") if isinstance(snapshot, dict) else None
-    allow_recs = not (isinstance(risk, dict) and risk.get("allow_recommended_training_cards") is False)
-    row["recommended_card_ids"] = (
-        list(recommendation.get("card_ids") or [])
-        if allow_recs and isinstance(recommendation, dict)
-        else []
-    )
-    row["training_recommendation_rules"] = (
-        list(recommendation.get("rules") or [])
-        if allow_recs and isinstance(recommendation, dict)
-        else []
-    )
     row["risk"] = risk
     row["risk_assessment"] = risk
     row["risk_level"] = (risk or {}).get("risk_level", "low") if isinstance(risk, dict) else "low"
     if include_replay:
         row["content_snapshot"] = snapshot
         row["historical_replay"] = replay_assessment_snapshot(row)
-    return row
+    return _public_training_links(row, catalog)
 
 
 def _find_worksheet(worksheet_id: str, include_disabled: bool = False, include_unapproved: bool = False) -> dict | None:
@@ -338,12 +338,14 @@ def get_assessment(worksheet_id: str):
     if worksheet is None:
         return fail("not_found", "没有找到对应的测一测内容", status=404)
     payload = _load_payload()
+    catalog = recommendation_catalog()
     return ok(
         {
             **worksheet,
+            "recommended_card_ids": visible_card_ids(worksheet.get("recommended_card_ids"), catalog),
             "boundary_notice": boundary_with_temporary_notice("assessments", worksheet.get("boundary_notice") or payload.get("boundary_notice")),
             "result_disclaimer": worksheet.get("result_disclaimer") or payload.get("boundary_notice"),
-            "training_recommendation_rules": _training_rules_for_worksheet(worksheet_id),
+            "training_recommendation_rules": visible_rules(_training_rules_for_worksheet(worksheet_id), catalog),
         }
     )
 
@@ -381,7 +383,7 @@ def create_assessment_result():
         )
     except AssessmentSubmissionError as exc:
         return fail(exc.code, exc.message, status=exc.status, details=exc.details or None)
-    return ok(result, status=200 if result.get("idempotency_replayed") else 201)
+    return ok(_public_training_links(result), status=200 if result.get("idempotency_replayed") else 201)
 
 
 def _build_worksheet_history(conn, user_id: str, worksheet_id: str, *, limit: int = 20) -> dict:
@@ -403,16 +405,10 @@ def _build_worksheet_history(conn, user_id: str, worksheet_id: str, *, limit: in
     comparable_count = 0
     latest_delta = None
     prev_raw = None
+    prev_dims = {}
     for row in raw_rows:
-        scores = json_loads(row.get("scores_json"), {})
-        if not isinstance(scores, dict):
-            scores = {}
-        dims = scores.get("dimensions") or []
-        dim_map = {
-            str(d.get("key") or d.get("label") or ""): d
-            for d in dims
-            if isinstance(d, dict) and (d.get("key") or d.get("label"))
-        }
+        dims = historical_dimensions(row.get("scores_json")) or []
+        dim_map = {d["key"]: d for d in dims if isinstance(d.get("key"), str)}
         comparable = False
         total_delta = None
         dimension_deltas = {}
@@ -424,12 +420,6 @@ def _build_worksheet_history(conn, user_id: str, worksheet_id: str, *, limit: in
                 prev_total = prev_raw.get("total_score")
                 if isinstance(curr_total, (int, float)) and isinstance(prev_total, (int, float)):
                     total_delta = round(float(curr_total) - float(prev_total), 2)
-                prev_scores = json_loads(prev_raw.get("scores_json"), {})
-                prev_dims = {
-                    str(d.get("key") or d.get("label") or ""): d
-                    for d in (prev_scores.get("dimensions") or [])
-                    if isinstance(d, dict) and (d.get("key") or d.get("label"))
-                }
                 for key, dim in dim_map.items():
                     prev_dim = prev_dims.get(key)
                     if prev_dim and isinstance(dim.get("score"), (int, float)) and isinstance(prev_dim.get("score"), (int, float)):
@@ -437,7 +427,7 @@ def _build_worksheet_history(conn, user_id: str, worksheet_id: str, *, limit: in
         point = {
             "id": row["id"],
             "created_at": row.get("created_at") or "",
-            "total_score": row.get("total_score"),
+            "total_score": row.get("total_score") if is_numeric_score(row.get("total_score")) else None,
             "dimensions": dims,
             "worksheet_version": row.get("worksheet_version"),
             "scoring_version": row.get("scoring_version"),
@@ -446,9 +436,11 @@ def _build_worksheet_history(conn, user_id: str, worksheet_id: str, *, limit: in
             "dimension_deltas": dimension_deltas,
         }
         points.append(point)
+        # The client labels this field “compared with last time”, not “last comparable pair”.
+        latest_delta = None
         if comparable and (total_delta is not None or dimension_deltas):
             latest_delta = {"total_delta": total_delta, "dimension_deltas": dimension_deltas}
-        prev_raw = row
+        prev_raw, prev_dims = row, dim_map
     return {
         "worksheet_id": worksheet_id,
         "count": len(points),
@@ -512,9 +504,10 @@ def list_assessment_results():
             (user_id, *worksheet_ids, page_size, offset),
         ).fetchall()
 
+    catalog = recommendation_catalog() if rows else {}
     return ok(
         {
-            "items": [_expand_result_row(row) for row in rows_to_dicts(rows)],
+            "items": [_expand_result_row(row, catalog=catalog) for row in rows_to_dicts(rows)],
             "page": page,
             "page_size": page_size,
             "total": total,
@@ -591,6 +584,16 @@ def get_assessment_profile_position(result_id: str):
         except ProfilePositionUnavailable as exc:
             return ok({"available": False, "reason": exc.reason})
 
+    scores = json_loads(result.get("scores_json"), {})
+    allowed = (
+        position["position"]["can_use_interpretation"]
+        and isinstance(scores, dict) and training_permitted(scores.get("risk"))
+    )
+    catalog = recommendation_catalog() if allowed else {}
+    for cluster in position["clusters"]:
+        cluster["recommended_card_ids"] = visible_card_ids(cluster.get("recommended_card_ids"), catalog)
+        if not cluster["recommended_card_ids"]:
+            cluster["card_reason"] = ""
     return ok(position)
 
 

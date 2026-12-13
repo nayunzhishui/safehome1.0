@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from database import get_connection
+from services.diary_aggregate_fields import diary_intensity
 
 
 WINDOW_DAYS = 28
@@ -26,12 +27,12 @@ def _today(today: str | None) -> date:
 
 def _local_date(value) -> date | None:
     try:
-        parsed = datetime.fromisoformat(str(value))
-    except (TypeError, ValueError):
+        parsed = datetime.fromisoformat(str(value).strip().replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(BEIJING).date()
+    except (TypeError, ValueError, OverflowError):
         return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(BEIJING).date()
 
 
 def _percentile(ordered: list[int], fraction: float) -> float:
@@ -64,26 +65,29 @@ def build_personal_baseline(user_id: str, today: str | None = None) -> dict:
             (user_id,),
         ).fetchall()
 
-    points = []
+    # An older reading establishes elapsed days, not a value in the window.
+    # Sort only the recent observations; do not truncate or impute bad scores.
+    first_day = None
+    window = []
+    window_start = today_date - timedelta(days=WINDOW_DAYS - 1)
     for row in rows:
-        if row["intensity_level"] is None:
-            continue
+        level = diary_intensity(row["intensity_level"])
         day = _local_date(row["created_at"])
-        if day is None:
+        if level is None or day is None or day > today_date:
             continue
-        points.append((day, int(row["intensity_level"])))
-    points.sort(key=lambda item: item[0])
+        if first_day is None or day < first_day:
+            first_day = day
+        if day >= window_start:
+            window.append(level)
 
-    if not points:
+    if first_day is None:
         return {
             "available": False,
             "need_days": MIN_DAYS_SINCE_FIRST,
             "need_records": MIN_RECORDS,
         }
 
-    age_days = (today_date - points[0][0]).days
-    window_start = today_date - timedelta(days=WINDOW_DAYS - 1)
-    window = [level for day, level in points if window_start <= day <= today_date]
+    age_days = (today_date - first_day).days
     need_days = max(0, MIN_DAYS_SINCE_FIRST - age_days)
     need_records = max(0, MIN_RECORDS - len(window))
     if need_days > 0 or need_records > 0:

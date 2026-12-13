@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 from database import get_connection, json_loads, load_content_json, rows_to_dicts
 from services.emotion_vocabulary_service import load_emotion_vocabulary
 from services.field_crypto_service import decrypt_diary_fields
-from services.progress_summary_service import build_training_effectiveness, assessments_comparable
+from services.progress_summary_service import assessments_comparable, build_training_effectiveness, practice_intensity_pair
 from services.risk_review_service import has_high_risk_review
 
 
@@ -179,6 +179,7 @@ def _build_practice_pairs(user_id: str, start_iso: str, end_iso: str) -> list[di
         rows = conn.execute(
             """
             SELECT c.card_id, c.emotion_before, c.emotion_after, c.created_at,
+                   c.before_thermometer_id, c.after_thermometer_id,
                    before_t.intensity_level AS before_thermometer_level,
                    after_t.intensity_level AS after_thermometer_level
             FROM checkins c
@@ -198,21 +199,18 @@ def _build_practice_pairs(user_id: str, start_iso: str, end_iso: str) -> list[di
     }
     pairs = []
     for row in rows_to_dicts(rows):
-        before = row.get("before_thermometer_level")
-        after = row.get("after_thermometer_level")
-        if before is None or after is None:
-            before = row.get("emotion_before")
-            after = row.get("emotion_after")
-        if before is None or after is None:
+        pair = practice_intensity_pair(row)
+        if pair is None:
             continue
+        before, after, _ = pair
         card_id = row.get("card_id")
         card = cards.get(card_id, {})
         pairs.append(
             {
                 "card_id": card_id,
                 "title": card.get("user_facing_title") or card.get("title") or card_id,
-                "before": int(before),
-                "after": int(after),
+                "before": before,
+                "after": after,
                 "created_at": row.get("created_at"),
             }
         )

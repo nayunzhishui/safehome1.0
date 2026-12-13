@@ -11,13 +11,15 @@ versus 14 or over.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
 from flask import current_app, has_app_context
 
 from config import Config
 from database import get_connection, new_id, now_iso, row_to_dict, write_audit_log
-from services.consent_service import ConsentError, append_consent_event
+from services.consent_service import ConsentError, append_consent_event, latest_consent_event
 from services.schema_migration_service import apply_pending_schema_migrations
 
 AGE_BANDS = {"under_14", "14_or_over"}
@@ -63,7 +65,7 @@ def _row(conn, user_id: str) -> dict | None:
 
 def _user(conn, user_id: str) -> dict:
     apply_pending_schema_migrations(conn)
-    row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    row = conn.execute("SELECT role, status, age_band FROM users WHERE id = ?", (user_id,)).fetchone()
     if row is None:
         raise ParticipantSafeguardError("user_not_found", "没有找到对应参与者账号。", 404)
     return row_to_dict(row)
@@ -83,10 +85,57 @@ def _derive_status(age_band: str, guardian_id: str | None, guardian_consent: str
     return "active"
 
 
+def _guardian_link(conn, parent_id: str, child_id: str) -> dict | None:
+    if not parent_id:
+        return None
+    return row_to_dict(conn.execute(
+        """SELECT f.id, f.confirmed_at FROM family_links f
+           JOIN users p ON p.id = f.parent_user_id AND p.role = 'parent' AND p.status = 'active'
+           WHERE f.parent_user_id = ? AND f.student_user_id = ?
+             AND f.status = 'consumed' AND f.revoked_at IS NULL
+           ORDER BY f.confirmed_at DESC, f.id DESC LIMIT 1""",
+        (parent_id, child_id),
+    ).fetchone())
+
+
+def has_current_guardian_link(conn, parent_id: str, child_id: str) -> bool:
+    return _guardian_link(conn, parent_id, child_id) is not None
+
+
+def _link_ref(link: dict) -> str:
+    return "family-link-sha256:" + hashlib.sha256(link["id"].encode("utf-8")).hexdigest()
+
+
+def _current_guardian_decision(conn, item: dict, link: dict | None) -> bool:
+    if not link or item.get("guardian_consent_status") != "active":
+        return False
+    event = latest_consent_event(conn, item["user_id"], "guardian_sensitive_processing_under14")
+    if (not event or event["id"] != item.get("guardian_consent_record_id")
+            or event["actor_id"] != item["guardian_user_id"] or event["subject_id"] != item["user_id"]
+            or event["source"] != "guardian_flow" or event["event_type"] != "guardian_agreed"
+            or event["purpose"] != "sensitive_processing_under14" or event["consent_version"] != POLICY_VERSION
+            or event["agreed"] != 1 or event["revoked_at"] is not None):
+        return False
+    if event["evidence_ref"] is not None:
+        return event["evidence_ref"] == _link_ref(link)
+    # Earlier, verified guardian events predate the explicit link reference.
+    # A later relationship cannot inherit an earlier decision.
+    try:
+        agreed = datetime.fromisoformat(event["agreed_at"])
+        linked = datetime.fromisoformat(link["confirmed_at"])
+        return bool(agreed.tzinfo and linked.tzinfo and agreed.astimezone(timezone.utc) >= linked.astimezone(timezone.utc))
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+
+def _require_current_version(cursor) -> None:
+    if cursor.rowcount != 1:
+        raise ParticipantSafeguardError("guardian_conflict", "保护状态已变化，请刷新后重新确认。", 409)
+
+
 def public_status(conn, user_id: str) -> dict:
     user = _user(conn, user_id)
     age_band = str(user.get("age_band") or "")
-    item = _row(conn, user_id)
     if user.get("role") != "student":
         return {
             "user_id": user_id,
@@ -96,7 +145,7 @@ def public_status(conn, user_id: str) -> dict:
             "status": "not_applicable",
             "policy_version": POLICY_VERSION,
         }
-    if not age_band:
+    if age_band not in AGE_BANDS:
         return {
             "user_id": user_id,
             "role": "student",
@@ -116,9 +165,17 @@ def public_status(conn, user_id: str) -> dict:
             "status": "age_verified",
             "policy_version": POLICY_VERSION,
         }
+    item = _row(conn, user_id)
     guardian_consent = str((item or {}).get("guardian_consent_status") or "pending")
     child_assent = str((item or {}).get("child_assent_status") or "pending")
     guardian_id = (item or {}).get("guardian_user_id")
+    link = _guardian_link(conn, guardian_id, user_id)
+    if not link:
+        guardian_id = None
+    if guardian_consent == "active" and not _current_guardian_decision(conn, item, link):
+        guardian_consent = "pending"
+    if guardian_consent != "active" and child_assent == "assented":
+        child_assent = "pending"
     status = _derive_status(age_band, guardian_id, guardian_consent, child_assent)
     return {
         "user_id": user_id,
@@ -164,14 +221,18 @@ def confirm_age_for_user(
         )
 
     timestamp = now_iso()
-    conn.execute(
+    updated = conn.execute(
         """
         UPDATE users
         SET age_band = ?, age_verified_at = ?, age_verification_method = ?, updated_at = ?
-        WHERE id = ?
+        WHERE id = ? AND role = 'student' AND COALESCE(age_band, '') = ?
         """,
-        (age_band, timestamp, str(method or "self_declaration")[:80], timestamp, user_id),
+        (age_band, timestamp, str(method or "self_declaration")[:80], timestamp, user_id, previous),
     )
+    if updated.rowcount != 1:
+        raise ParticipantSafeguardError(
+            "age_change_requires_review", "年龄记录已变化，请刷新后重新确认。", 409,
+        )
 
     if age_band == "under_14":
         existing = _row(conn, user_id)
@@ -255,18 +316,27 @@ def attach_guardian_from_family_link(conn, child_user_id: str, guardian_user_id:
             (new_id("minor_guard"), child_user_id, guardian_user_id, POLICY_VERSION, timestamp, timestamp),
         )
     else:
+        existing_parent = existing.get("guardian_user_id")
+        if existing_parent != guardian_user_id and _guardian_link(conn, existing_parent, child_user_id):
+            raise ParticipantSafeguardError("guardian_conflict", "当前账号已绑定另一监护人，需要人工复核。", 409)
+        link = _guardian_link(conn, guardian_user_id, child_user_id)
         guardian_consent = str(existing.get("guardian_consent_status") or "pending")
         child_assent = str(existing.get("child_assent_status") or "pending")
+        if existing_parent != guardian_user_id or not _current_guardian_decision(conn, existing, link):
+            if guardian_consent == "active":
+                guardian_consent = "pending"
+            if child_assent == "assented":
+                child_assent = "pending"
         status = _derive_status("under_14", guardian_user_id, guardian_consent, child_assent)
-        conn.execute(
-            """
-            UPDATE participant_minor_safeguards
-            SET guardian_user_id = ?, status = ?, policy_version = ?,
-                version = version + 1, updated_at = ?
-            WHERE user_id = ?
-            """,
-            (guardian_user_id, status, POLICY_VERSION, timestamp, child_user_id),
+        updated = conn.execute(
+            """UPDATE participant_minor_safeguards
+               SET guardian_user_id = ?, guardian_consent_status = ?, child_assent_status = ?,
+                   status = ?, policy_version = ?, version = version + 1, updated_at = ?
+               WHERE user_id = ? AND version = ?""",
+            (guardian_user_id, guardian_consent, child_assent, status, POLICY_VERSION,
+             timestamp, child_user_id, existing["version"]),
         )
+        _require_current_version(updated)
     write_audit_log(
         conn,
         action="minor_guardian_linked",
@@ -278,26 +348,20 @@ def attach_guardian_from_family_link(conn, child_user_id: str, guardian_user_id:
     return public_status(conn, child_user_id)
 
 
-def _assert_active_family_link(conn, parent_user_id: str, child_user_id: str) -> None:
-    row = conn.execute(
-        """
-        SELECT id FROM family_links
-        WHERE parent_user_id = ? AND student_user_id = ? AND status = 'consumed'
-        ORDER BY confirmed_at DESC LIMIT 1
-        """,
-        (parent_user_id, child_user_id),
-    ).fetchone()
+def _assert_active_family_link(conn, parent_user_id: str, child_user_id: str) -> dict:
+    row = _guardian_link(conn, parent_user_id, child_user_id)
     if row is None:
         raise ParticipantSafeguardError(
             "guardian_link_required",
             "需要先完成家长与学生账号绑定，才能记录监护人同意。",
             409,
         )
+    return row
 
 
 def record_guardian_consent(conn, parent_user_id: str, child_user_id: str, agreed: bool) -> dict:
     apply_pending_schema_migrations(conn)
-    _assert_active_family_link(conn, parent_user_id, child_user_id)
+    link = _assert_active_family_link(conn, parent_user_id, child_user_id)
     user = _user(conn, child_user_id)
     if str(user.get("age_band") or "") != "under_14":
         raise ParticipantSafeguardError("guardian_consent_not_required", "该账号当前不需要未满14周岁监护人门禁。", 400)
@@ -311,7 +375,8 @@ def record_guardian_consent(conn, parent_user_id: str, child_user_id: str, agree
     timestamp = now_iso()
     consent_status = "active" if agreed else "withdrawn"
     child_assent = str(item.get("child_assent_status") or "pending")
-    child_assent_reset = bool(not agreed and child_assent == "assented")
+    current = _current_guardian_decision(conn, item, link)
+    child_assent_reset = child_assent == "assented" and (not agreed or not current)
     if child_assent_reset:
         child_assent = "pending"
     status = _derive_status("under_14", parent_user_id, consent_status, child_assent)
@@ -325,18 +390,19 @@ def record_guardian_consent(conn, parent_user_id: str, child_user_id: str, agree
             agreed=agreed,
             purpose="sensitive_processing_under14",
             source="guardian_flow",
+            evidence_ref=_link_ref(link),
             event_type="guardian_agreed" if agreed else "guardian_withdrawn",
         )
     except ConsentError as exc:
         raise ParticipantSafeguardError(exc.code, str(exc), exc.status) from exc
     consent_id = consent["id"]
-    conn.execute(
+    changed = conn.execute(
         """
         UPDATE participant_minor_safeguards
         SET guardian_user_id = ?, guardian_consent_status = ?,
             guardian_consent_record_id = ?, child_assent_status = ?,
             status = ?, policy_version = ?, version = version + 1, updated_at = ?
-        WHERE user_id = ?
+        WHERE user_id = ? AND version = ?
         """,
         (
             parent_user_id,
@@ -347,8 +413,10 @@ def record_guardian_consent(conn, parent_user_id: str, child_user_id: str, agree
             POLICY_VERSION,
             timestamp,
             child_user_id,
+            item["version"],
         ),
     )
+    _require_current_version(changed)
     write_audit_log(
         conn,
         action="minor_guardian_consent_updated",
@@ -375,17 +443,25 @@ def record_child_assent(conn, child_user_id: str, assented: bool, *, withdraw: b
         raise ParticipantSafeguardError("guardian_link_required", "需要先建立未成年人保护记录。", 409)
     child_status = "withdrawn" if withdraw else ("assented" if assented else "refused")
     guardian_consent = str(item.get("guardian_consent_status") or "pending")
-    status = _derive_status("under_14", item.get("guardian_user_id"), guardian_consent, child_status)
+    parent_id = item.get("guardian_user_id")
+    link = _guardian_link(conn, parent_id, child_user_id)
+    if child_status == "assented":
+        if not link:
+            raise ParticipantSafeguardError("guardian_link_required", "需要先完成监护人绑定。")
+        if not _current_guardian_decision(conn, item, link):
+            raise ParticipantSafeguardError("guardian_consent_required", "需要监护人先完成单独同意。")
+    status = _derive_status("under_14", parent_id if link else None, guardian_consent, child_status)
     timestamp = now_iso()
-    conn.execute(
+    changed = conn.execute(
         """
         UPDATE participant_minor_safeguards
         SET child_assent_status = ?, status = ?, policy_version = ?,
             version = version + 1, updated_at = ?
-        WHERE user_id = ?
+        WHERE user_id = ? AND version = ?
         """,
-        (child_status, status, POLICY_VERSION, timestamp, child_user_id),
+        (child_status, status, POLICY_VERSION, timestamp, child_user_id, item["version"]),
     )
+    _require_current_version(changed)
     write_audit_log(
         conn,
         action="minor_child_assent_updated",

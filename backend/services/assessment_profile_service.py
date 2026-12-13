@@ -8,6 +8,8 @@ import math
 from pathlib import Path
 from typing import Any
 
+from flask import current_app, has_app_context
+
 from config import Config
 from database import json_loads
 
@@ -25,7 +27,8 @@ class ProfilePositionUnavailable(ValueError):
 
 
 def _profile_dir() -> Path:
-    return Config.CONTENT_DIR / "profiles"
+    base = current_app.config["CONTENT_DIR"] if has_app_context() else Config.CONTENT_DIR
+    return Path(base) / "profiles"
 
 
 def _load_models() -> list[dict[str, Any]]:
@@ -36,9 +39,9 @@ def _load_models() -> list[dict[str, Any]]:
     for path in sorted(directory.glob("*.json")):
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
+        except (OSError, ValueError):
             continue
-        if payload.get("schema_version") == "2026.06-profile-model-v1":
+        if isinstance(payload, dict) and payload.get("schema_version") == "2026.06-profile-model-v1":
             models.append(payload)
     return models
 
@@ -67,6 +70,14 @@ def model_is_connectable(model: dict[str, Any]) -> bool:
 _is_connectable_model = model_is_connectable
 
 
+def load_profile_catalog() -> dict[str, dict]:
+    """One fresh, governed catalog per request; never cache a directory by name alone."""
+    return {
+        str(model["model_id"]): model for model in _load_models()
+        if model.get("model_id") and model_is_connectable(model)
+    }
+
+
 def _choose_model(worksheet: dict[str, Any], requested_model_id: str | None = None) -> dict[str, Any] | None:
     models = [model for model in _load_models() if _is_connectable_model(model)]
     worksheet_id = worksheet.get("id")
@@ -82,7 +93,7 @@ def _choose_model(worksheet: dict[str, Any], requested_model_id: str | None = No
     if worksheet_model_id:
         for model in models:
             if worksheet_model_id in {model.get("model_id"), model.get("group_id")}:
-                return model
+                return model if worksheet_id in {model.get("worksheet_id"), model.get("scale_id")} else None
 
     candidates = [model for model in models if model.get("worksheet_id") == worksheet_id or model.get("scale_id") == worksheet_id]
     if not candidates:
@@ -341,6 +352,31 @@ def build_assessment_profile_position(
     if not model:
         raise ProfilePositionUnavailable("这份测评暂未接入可用的既往数据聚类画像模型。")
 
+    return _profile_position_for_model(result, worksheet, model)
+
+
+def guarded_training_cluster(result: dict, worksheet: dict, model: dict) -> dict | None:
+    """A numeric research assignment alone cannot authorize a user-visible interpretation."""
+    worksheet_id = worksheet.get("id")
+    if (
+        not worksheet_id or worksheet_id != result.get("worksheet_id")
+        or worksheet_id not in {model.get("worksheet_id"), model.get("scale_id")}
+        or model.get("model_id") != result.get("profile_model_id")
+        or not model_is_connectable(model)
+    ):
+        return None
+    try:
+        current = _profile_position_for_model(result, worksheet, model)
+    except (ValueError, TypeError, ArithmeticError):
+        # Missing historical answers or a retired feature map cannot justify a plan.
+        return None
+    position = current["position"]
+    if not position["can_use_interpretation"] or str(position["cluster_id"]) != str(result.get("profile_cluster_id")):
+        return None
+    return next((item for item in current["clusters"] if item["cluster_id"] == position["cluster_id"]), None)
+
+
+def _profile_position_for_model(result: dict, worksheet: dict, model: dict) -> dict:
     features = [feature for feature in model.get("features", []) if isinstance(feature, dict)]
     if not features:
         raise ProfilePositionUnavailable("画像模型缺少可用于匹配的特征。")

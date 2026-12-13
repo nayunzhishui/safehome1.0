@@ -1,41 +1,41 @@
 """Personalized training plan endpoints built from assessments and profile clusters."""
 
-import json
-from copy import deepcopy
 from datetime import date, timedelta
-from functools import lru_cache
-from pathlib import Path
 import re
 
-from flask import Blueprint, current_app, request
+from flask import Blueprint, request
 
 from database import (
     get_connection, load_content_json, write_audit_log,
-    json_dumps, json_loads,
+    json_dumps,
     new_id, now_iso,
     row_to_dict, rows_to_dicts,
 )
 from routes.auth_utils import AuthError, auth_error_response, require_login, resolve_actor_user_id
 from routes.utils import fail, ok
-from services.content_loader import _freeze
-from services.release_gate_service import filter_and_decorate_clinical_items
+from services.assessment_profile_service import guarded_training_cluster, load_profile_catalog
+from services.training_reference_service import recommendation_catalog, visible_card_ids
 from services.participant_safeguard_service import (
     ParticipantSafeguardError,
     assert_participant_capability,
     safeguards_enforced,
 )
 from services.risk_review_service import screen_text
-from services.risk_service import check_text_risk
 from services.training_recommendation_service import (
     ADAPTIVE_STRATEGY_VERSION,
     LEGACY_STRATEGY_VERSION,
     RECOMMENDATION_STRATEGIES,
+    RecommendationReplayError,
+    TrainingRankingContext,
     create_recommendation_snapshot,
+    decode_training_scores,
+    lock_training_owner,
     evaluate_training_rules,
     flatten_card_ids,
     get_recommendation_snapshot,
+    training_permitted,
 )
-from services.training_schedule_service import assignment_schedule, current_local_day, parse_day
+from services.training_schedule_service import assignment_schedule, current_local_day, decode_assignment, parse_day
 
 
 bp = Blueprint("training_plan", __name__, url_prefix="/api/training-plan")
@@ -55,9 +55,7 @@ def _worksheet_map() -> dict[str, dict]:
 
 
 def _card_map() -> dict[str, dict]:
-    payload = load_content_json("training_cards.json")
-    visible_cards = filter_and_decorate_clinical_items(payload.get("cards", []))
-    return {item.get("id"): item for item in visible_cards if item.get("id")}
+    return recommendation_catalog()
 
 
 def _compact_cards(card_ids: list[str], cards_by_id: dict[str, dict]) -> list[dict]:
@@ -99,16 +97,9 @@ def _recent_checkin_state(user_id: str, conn=None) -> dict:
     if conn is None:
         with get_connection() as owned_conn:
             return _recent_checkin_state(user_id, owned_conn)
-    recent_rows = conn.execute(
-        """
-        SELECT card_id, completed, created_at
-        FROM checkins
-        WHERE user_id = ?
-        ORDER BY created_at DESC
-        LIMIT 20
-        """,
-        (user_id,),
-    ).fetchall()
+    has_checkin = conn.execute(
+        "SELECT 1 FROM checkins WHERE user_id = ? LIMIT 1", (user_id,)
+    ).fetchone() is not None
     completed_rows = conn.execute(
         """
         SELECT card_id, MAX(created_at) AS latest_completed_at
@@ -119,11 +110,10 @@ def _recent_checkin_state(user_id: str, conn=None) -> dict:
         """,
         (user_id,),
     ).fetchall()
-    checkins = rows_to_dicts(recent_rows)
     completed_items = rows_to_dicts(completed_rows)
     completed = [row.get("card_id") for row in completed_items if row.get("card_id")]
     return {
-        "has_recent_checkin": bool(checkins),
+        "has_recent_checkin": has_checkin,
         "last_completed_card_ids": list(dict.fromkeys(completed))[:5],
         "completed_card_ids": list(dict.fromkeys(completed)),
         "completed_at_by_card": {
@@ -131,7 +121,7 @@ def _recent_checkin_state(user_id: str, conn=None) -> dict:
             for row in completed_items
             if row.get("card_id")
         },
-        "latest_completed_at": next((row.get("created_at") for row in checkins if row.get("completed")), None),
+        "latest_completed_at": completed_items[0]["latest_completed_at"] if completed_items else None,
     }
 
 
@@ -166,8 +156,14 @@ def _deprioritize_recent_cards(
             for card_id in card_ids
             if card_id in cards_by_id
         ]
+        # Keep the displayed rank aligned with the final order, not the pre-cooldown order.
+        explanations = {entry["card_id"]: entry for entry in item.get("ranking_explanation", [])}
         normalized = {
             **item,
+            "ranking_explanation": [
+                {**explanations[cid], "rank": rank}
+                for rank, cid in enumerate(card_ids, 1) if cid in explanations
+            ],
             "card_ids": card_ids,
             "cards": cards,
             "has_fresh_card": any(card_id not in recent for card_id in card_ids),
@@ -196,7 +192,7 @@ def _latest_assignment(user_id: str, conn=None) -> dict | None:
         SELECT id, user_id, data_json, created_at, updated_at
         FROM records
         WHERE user_id = ? AND module_type = ? AND source_id = ?
-        ORDER BY updated_at DESC
+        ORDER BY updated_at DESC, id DESC
         LIMIT 1
         """,
         (user_id, ASSIGNMENT_MODULE_TYPE, ASSIGNMENT_SOURCE_ID),
@@ -204,11 +200,16 @@ def _latest_assignment(user_id: str, conn=None) -> dict | None:
     if row is None:
         return None
     item = row_to_dict(row)
-    data = json_loads(item.pop("data_json", None), {})
-    return {**item, **data}
+    data = decode_assignment(item.pop("data_json", None))
+    return {**data, **item} if data else None
 
 
-def _normalize_assignment(payload: dict) -> tuple[dict | None, tuple[str, str] | None]:
+def _normalize_assignment(payload: object) -> tuple[dict | None, tuple[str, str] | None]:
+    if not isinstance(payload, dict):
+        return None, ("validation_error", "请求正文必须是 JSON 对象。")
+    fields = ("phase", "cadence", "focus_capability", "status", "start_date", "goal_text")
+    if any(key in payload and not isinstance(payload[key], str) for key in fields):
+        return None, ("validation_error", "练习节奏和目标字段必须是文字。")
     phase = str(payload.get("phase") or "").strip()
     cadence = str(payload.get("cadence") or "").strip()
     focus_capability = str(payload.get("focus_capability", "")).strip()
@@ -223,8 +224,8 @@ def _normalize_assignment(payload: dict) -> tuple[dict | None, tuple[str, str] |
         return None, ("invalid_focus_capability", "关注能力方向不在允许范围内")
     if status not in ASSIGNMENT_STATUSES:
         return None, ("invalid_training_status", "训练计划状态不在允许范围内")
-    if not DATE_RE.match(start_date):
-        return None, ("invalid_start_date", "开始日期必须使用 YYYY-MM-DD 格式")
+    if not DATE_RE.fullmatch(start_date) or parse_day(start_date) is None:
+        return None, ("invalid_start_date", "开始日期必须是有效的 YYYY-MM-DD 日期")
     if len(goal_text) > 200:
         return None, ("training_goal_too_long", "训练目标不能超过 200 字")
     return {
@@ -239,26 +240,24 @@ def _normalize_assignment(payload: dict) -> tuple[dict | None, tuple[str, str] |
     }, None
 
 
-@lru_cache(maxsize=None)
-def _load_profile_models_cached(profile_dir: str) -> dict[str, dict]:
-    profile_path = Path(profile_dir)
-    models: dict[str, dict] = {}
-    if not profile_path.exists():
-        return models
-    for path in profile_path.glob("*.json"):
-        try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            continue
-        model_id = payload.get("model_id")
-        if model_id:
-            models[model_id] = payload
-    return _freeze(models)
-
-
 def _load_profile_models() -> dict[str, dict]:
-    profile_dir = (Path(current_app.config["CONTENT_DIR"]) / "profiles").resolve()
-    return deepcopy(_load_profile_models_cached(str(profile_dir)))
+    return load_profile_catalog()
+
+
+def _profile_inputs(conn, user_id: str, eligible: list[tuple[dict, dict]], models: dict) -> dict:
+    """Batch only eligible profile inputs; keep private answers out of the response rows."""
+    ids = [
+        row["id"] for row, _ in eligible
+        if row.get("profile_model_id") in models and row.get("profile_cluster_id") not in (None, "")
+    ]
+    if not ids:
+        return {}
+    placeholders = ", ".join("?" for _ in ids)
+    rows = conn.execute(
+        f"SELECT id, answers_json FROM assessment_results WHERE user_id = ? AND id IN ({placeholders})",
+        (user_id, *ids),
+    ).fetchall()
+    return {row["id"]: row["answers_json"] for row in rows}
 
 
 def _cluster_plan_item(row: dict, worksheet: dict, cards_by_id: dict[str, dict], models: dict[str, dict]) -> dict | None:
@@ -269,14 +268,10 @@ def _cluster_plan_item(row: dict, worksheet: dict, cards_by_id: dict[str, dict],
     model = models.get(str(model_id))
     if not model:
         return None
-    cluster = None
-    for item in model.get("clusters", []):
-        if str(item.get("cluster_id")) == str(cluster_id):
-            cluster = item
-            break
+    cluster = guarded_training_cluster(row, worksheet, model)
     if not cluster:
         return None
-    card_ids = [card_id for card_id in cluster.get("recommended_card_ids", []) if card_id in cards_by_id]
+    card_ids = visible_card_ids(cluster.get("recommended_card_ids"), cards_by_id)
     if not card_ids:
         return None
     worksheet_ref = _worksheet_ref(row, worksheet)
@@ -310,15 +305,17 @@ def _cluster_plan_item(row: dict, worksheet: dict, cards_by_id: dict[str, dict],
     }
 
 
-def _assessment_plan_items(row: dict, worksheet: dict, cards_by_id: dict[str, dict], user_id: str, conn=None, profile_models=None) -> list[dict]:
-    scores = json_loads(row.get("scores_json"), fallback={})
+def _assessment_plan_items(
+    row: dict, worksheet: dict, cards_by_id: dict[str, dict], user_id: str,
+    conn, profile_models: dict, *, scores: dict, ranking: TrainingRankingContext,
+) -> list[dict]:
     rules = evaluate_training_rules(
         str(row.get("worksheet_id")), scores, worksheet=worksheet, user_id=user_id,
-        conn=conn, profile_models=profile_models,
+        conn=conn, profile_models=profile_models, catalog=cards_by_id, ranking=ranking,
     )
     items = []
     for rule in rules:
-        card_ids = [card_id for card_id in flatten_card_ids([rule]) if card_id in cards_by_id]
+        card_ids = flatten_card_ids([rule], catalog=cards_by_id)
         if not card_ids:
             continue
         trigger_dimension = (rule.get("trigger_condition") or {}).get("dimension")
@@ -399,10 +396,31 @@ def get_training_plan():
         checkin_state = _recent_checkin_state(user_id, conn)
         latest_assignment = _latest_assignment(user_id, conn)
 
+        restricted = False
+        unreadable = False
+        eligible = []
         for row in results:
+            scores = decode_training_scores(row.get("scores_json"))
+            if scores is None:
+                unreadable = True
+                row["scores_json"] = "{}"
+                continue
+            if not training_permitted(scores.get("risk")):
+                restricted = True
+                continue
+            eligible.append((row, scores))
+        ranking = TrainingRankingContext(user_id, conn)
+        answers = _profile_inputs(conn, user_id, eligible, profile_models)
+        for row, scores in eligible:
             worksheet = worksheets.get(row.get("worksheet_id"), {})
-            plan_items.extend(_assessment_plan_items(row, worksheet, cards_by_id, user_id, conn, profile_models))
-            cluster_item = _cluster_plan_item(row, worksheet, cards_by_id, profile_models)
+            plan_items.extend(_assessment_plan_items(
+                row, worksheet, cards_by_id, user_id, conn, profile_models, scores=scores, ranking=ranking,
+            ))
+            if row["id"] not in answers:
+                continue
+            cluster_item = _cluster_plan_item(
+                {**row, "answers_json": answers[row["id"]]}, worksheet, cards_by_id, profile_models,
+            )
             if cluster_item:
                 plan_items.append(cluster_item)
 
@@ -412,6 +430,18 @@ def get_training_plan():
         empty_state = {
             "title": "先完成一次测一测",
             "description": "完成支持性测评后，这里会按结果推荐更合适的小练习。",
+            "url": "/pages/assessment/index",
+        }
+    elif not plan_items and restricted:
+        empty_state = {
+            "title": "先关注当下安全",
+            "description": "本次暂不推荐普通训练卡。可以先查看安全支持与求助入口。",
+            "url": "/pages/emergency-guide/index",
+        }
+    elif not plan_items and unreadable:
+        empty_state = {
+            "title": "暂时无法读取测评结果",
+            "description": "当前结果无法核对，暂不生成练习建议。请稍后再试。",
             "url": "/pages/assessment/index",
         }
     elif not plan_items:
@@ -454,7 +484,9 @@ def get_training_plan():
 
 @bp.post("/recommendations/replay")
 def replay_training_recommendation():
-    payload = request.get_json(silent=True) or {}
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return fail("validation_error", "请求正文必须是 JSON 对象。", status=400)
     try:
         actor = require_login(allow_legacy_admin=False)
         if actor.get("role") not in {"parent", "student"}:
@@ -468,40 +500,16 @@ def replay_training_recommendation():
     idempotency_key = str(request.headers.get("Idempotency-Key") or payload.get("idempotency_key") or "").strip()
     if not source_result_id or strategy_version not in RECOMMENDATION_STRATEGIES:
         return fail("validation_error", "请提供自己的测评结果和允许的推荐策略版本。", status=400)
-    with get_connection() as conn:
-        row = conn.execute(
-            """
-            SELECT id, worksheet_id, scores_json
-            FROM assessment_results
-            WHERE id = ? AND user_id = ?
-            """,
-            (source_result_id, user_id),
-        ).fetchone()
-        if row is None:
-            return fail("not_found", "没有找到可回放的测评结果。", status=404)
-        item = row_to_dict(row)
-        worksheet = _worksheet_map().get(item["worksheet_id"], {})
-        rules = evaluate_training_rules(
-            item["worksheet_id"],
-            item.get("scores_json") or "{}",
-            worksheet=worksheet,
-            user_id=user_id,
-            strategy_version=strategy_version,
-            conn=conn,
-            profile_models=_load_profile_models(),
+    try:
+        snapshot, status = create_recommendation_snapshot(
+            user_id, source_result_id=source_result_id, strategy_version=strategy_version,
+            idempotency_key=idempotency_key,
         )
-        try:
-            snapshot, status = create_recommendation_snapshot(
-                user_id,
-                source_result_id=source_result_id,
-                strategy_version=strategy_version,
-                rules=rules,
-                idempotency_key=idempotency_key,
-                conn=conn,
-            )
-        except ValueError as exc:
-            code = str(exc)
-            return fail(code, "推荐回放参数无效或幂等键冲突。", status=409 if code == "idempotency_conflict" else 400)
+    except RecommendationReplayError as exc:
+        if exc.status == 404:
+            # A missing source and another participant's source have the same public response.
+            return fail("not_found", "没有找到可回放的测评结果。", status=404)
+        return fail(exc.code, exc.message, status=exc.status)
     return ok(snapshot, status=status)
 
 
@@ -521,9 +529,9 @@ def get_training_recommendation_snapshot(snapshot_id: str):
 
 @bp.post("/assignment")
 def save_training_plan_assignment():
-    payload = request.get_json(silent=True) or {}
+    payload = request.get_json(silent=True)
     try:
-        user_id = resolve_actor_user_id(payload=payload)
+        user_id = resolve_actor_user_id(payload=payload if isinstance(payload, dict) else {})
     except AuthError as exc:
         return auth_error_response(exc)
     if safeguards_enforced():
@@ -536,15 +544,17 @@ def save_training_plan_assignment():
     if error:
         return fail(error[0], error[1], status=400)
 
-    risk_result = check_text_risk(assignment["goal_text"], source="training_plan_assignment")
-    timestamp = now_iso()
     with get_connection() as conn:
+        if not lock_training_owner(conn, user_id):
+            return fail("forbidden", "账号暂不可用", status=403)
+        lock = " FOR UPDATE" if getattr(conn, "provider", None) == "mysql" else ""
+        timestamp = now_iso()
         existing = conn.execute(
-            """
+            f"""
             SELECT id FROM records
             WHERE user_id = ? AND module_type = ? AND source_id = ?
-            ORDER BY updated_at DESC
-            LIMIT 1
+            ORDER BY updated_at DESC, id DESC
+            LIMIT 1{lock}
             """,
             (user_id, ASSIGNMENT_MODULE_TYPE, ASSIGNMENT_SOURCE_ID),
         ).fetchone()
@@ -589,12 +599,16 @@ def save_training_plan_assignment():
                 "has_goal_text": bool(assignment["goal_text"]),
             },
         )
+        latest_completed_at = conn.execute(
+            "SELECT MAX(created_at) AS latest FROM checkins WHERE user_id = ? AND completed = 1",
+            (user_id,),
+        ).fetchone()["latest"]
         conn.commit()
 
     response_data = {
         "id": record_id,
         "user_id": user_id,
-        **(assignment_schedule(assignment) or assignment),
+        **(assignment_schedule(assignment, latest_completed_at) or assignment),
         "updated_at": timestamp,
         "risk_level": risk_result["risk_level"],
     }

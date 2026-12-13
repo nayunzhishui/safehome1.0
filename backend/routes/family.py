@@ -300,45 +300,48 @@ def unbind():
     except AuthError as exc:
         return auth_error_response(exc)
 
-    payload = request.get_json(silent=True) or {}
-    link_id = str(payload.get("link_id") or "").strip()
+    payload = request.get_json(silent=True)
+    link_id = str(payload.get("link_id") or "").strip() if isinstance(payload, dict) else ""
+    if not link_id:
+        return fail("not_found", "没有找到对应绑定关系", status=404)
     timestamp = now_iso()
     with get_connection() as conn:
         apply_pending_schema_migrations(conn)
-        row = conn.execute("SELECT * FROM family_links WHERE id = ?", (link_id,)).fetchone()
+        mysql = getattr(conn, "provider", None) == "mysql"
+        if not mysql and not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
+        lock = " FOR UPDATE" if mysql else ""
+        row = conn.execute("SELECT * FROM family_links WHERE id = ?" + lock, (link_id,)).fetchone()
         if row is None:
             return fail("not_found", "没有找到对应绑定关系", status=404)
         if actor["role"] not in {"admin"} and actor["id"] not in {row["parent_user_id"], row["student_user_id"]}:
             return fail("forbidden", "只能撤销自己的绑定关系", status=403)
+        if row["status"] == "revoked":
+            # A delayed retry for a previous link must not undo a new cycle.
+            return ok(_public_link(row_to_dict(row)))
         conn.execute(
             "UPDATE family_links SET status = 'revoked', revoked_at = ?, updated_at = ? WHERE id = ?",
             (timestamp, timestamp, link_id),
         )
+        detached = False
         if row["student_user_id"]:
-            safeguard = conn.execute(
-                "SELECT * FROM participant_minor_safeguards WHERE user_id = ?",
-                (row["student_user_id"],),
-            ).fetchone()
-            if safeguard is not None and safeguard["guardian_user_id"] == row["parent_user_id"]:
-                conn.execute(
-                    """
-                    UPDATE participant_minor_safeguards
-                    SET guardian_user_id = NULL,
-                        guardian_consent_status = 'withdrawn',
-                        status = 'guardian_link_required',
-                        version = version + 1,
-                        updated_at = ?
-                    WHERE user_id = ?
-                    """,
-                    (timestamp, row["student_user_id"]),
-                )
+            changed = conn.execute(
+                """UPDATE participant_minor_safeguards
+                   SET guardian_user_id = NULL, guardian_consent_status = 'withdrawn',
+                       child_assent_status = CASE WHEN child_assent_status = 'assented'
+                                                  THEN 'pending' ELSE child_assent_status END,
+                       status = 'guardian_link_required', version = version + 1, updated_at = ?
+                   WHERE user_id = ? AND guardian_user_id = ?""",
+                (timestamp, row["student_user_id"], row["parent_user_id"]),
+            )
+            detached = changed.rowcount == 1
         write_audit_log(
             conn,
             action="family_unbind",
             actor_id=actor["id"],
             target_type="family_link",
             target_id=link_id,
-            metadata={"route": "/api/family/unbind", "minor_guardian_permission_revoked": True},
+            metadata={"route": "/api/family/unbind", "minor_guardian_permission_revoked": detached},
         )
         conn.commit()
         updated = conn.execute("SELECT * FROM family_links WHERE id = ?", (link_id,)).fetchone()

@@ -25,6 +25,7 @@ from services.offline_benchmark_service import (
     split_report,
     sync_registry,
 )
+from services.affect_model_benchmark_service import AffectModelDependencyError
 from services.group_network_analysis_service import NetworkAnalysisError
 from services.affect_shadow_service import (
     AffectShadowError,
@@ -52,8 +53,18 @@ bp = Blueprint("offline_benchmarks", __name__, url_prefix="/api/research/benchma
 def _response(callback):
     try:
         return ok(callback())
+    except AffectModelDependencyError:
+        return fail("benchmark_model_unavailable", "离线模型依赖不兼容或未安装，请联系管理员", status=503)
     except (OfflineBenchmarkError, NetworkAnalysisError, AffectShadowError) as exc:
         return fail(exc.code, str(exc), status=exc.status, details=exc.details or None)
+
+
+def _payload_response(callback):
+    # Validate after role checks, preserving empty bodies for optional commands.
+    payload = request.get_json(silent=True) if request.get_data() else {}
+    if not isinstance(payload, dict):
+        return fail("benchmark_input_invalid", "请求内容必须为 JSON 对象", status=400)
+    return _response(lambda: callback(payload))
 
 
 @bp.get("/config")
@@ -117,8 +128,7 @@ def network_analyze():
     actor, error = _actor("researcher", "supervisor", "admin")
     if error:
         return error
-    payload = request.get_json(silent=True) or {}
-    return _response(lambda: analyze_network_payload(actor, payload))
+    return _payload_response(lambda payload: analyze_network_payload(actor, payload))
 
 
 @bp.post("/model-versions")
@@ -126,9 +136,8 @@ def model_version_create():
     actor, error = _actor("admin")
     if error:
         return error
-    payload = request.get_json(silent=True) or {}
-    return _response(
-        lambda: register_model_version(actor, str(payload.get("code_commit") or ""))
+    return _payload_response(
+        lambda payload: register_model_version(actor, str(payload.get("code_commit") or ""))
     )
 
 
@@ -145,9 +154,8 @@ def shadow_run_create():
     actor, error = _actor("researcher", "supervisor", "admin")
     if error:
         return error
-    payload = request.get_json(silent=True) or {}
-    return _response(
-        lambda: run_shadow(actor, str(payload.get("model_version_id") or ""))
+    return _payload_response(
+        lambda payload: run_shadow(actor, str(payload.get("model_version_id") or ""))
     )
 
 
@@ -156,9 +164,8 @@ def shadow_run_replay(run_id: str):
     actor, error = _actor("researcher", "supervisor", "admin")
     if error:
         return error
-    payload = request.get_json(silent=True) or {}
-    return _response(
-        lambda: run_shadow(
+    return _payload_response(
+        lambda payload: run_shadow(
             actor,
             str(payload.get("model_version_id") or ""),
             parent_run_id=run_id,
@@ -195,9 +202,8 @@ def monitoring_drill_create():
     actor, error = _actor("supervisor", "admin")
     if error:
         return error
-    payload = request.get_json(silent=True) or {}
-    return _response(
-        lambda: run_monitor_drill(
+    return _payload_response(
+        lambda payload: run_monitor_drill(
             actor,
             str(payload.get("scenario") or ""),
             str(payload.get("model_version_id") or "") or None,
@@ -210,8 +216,7 @@ def runtime_action_create(action: str):
     actor, error = _actor("admin")
     if error:
         return error
-    payload = request.get_json(silent=True) or {}
-    return _response(lambda: apply_runtime_action(actor, action, payload))
+    return _payload_response(lambda payload: apply_runtime_action(actor, action, payload))
 
 
 @bp.get("/release-gate")
@@ -235,8 +240,7 @@ def release_gate_evidence_create():
     actor, error = _actor("admin")
     if error:
         return error
-    payload = request.get_json(silent=True) or {}
-    return _response(lambda: record_external_evidence(actor, payload))
+    return _payload_response(lambda payload: record_external_evidence(actor, payload))
 
 
 @bp.post("/cases/<case_id>/annotations")
@@ -244,8 +248,7 @@ def annotation_create(case_id: str):
     actor, error = _actor("researcher", "supervisor", "admin")
     if error:
         return error
-    payload = request.get_json(silent=True) or {}
-    return _response(lambda: save_annotation(actor, case_id, payload))
+    return _payload_response(lambda payload: save_annotation(actor, case_id, payload))
 
 
 @bp.get("/agreement")
@@ -269,8 +272,7 @@ def adjudication_create(case_id: str):
     actor, error = _actor("supervisor", "admin")
     if error:
         return error
-    payload = request.get_json(silent=True) or {}
-    return _response(lambda: adjudicate_case(actor, case_id, payload))
+    return _payload_response(lambda payload: adjudicate_case(actor, case_id, payload))
 
 
 @bp.get("/split-report")
@@ -302,7 +304,7 @@ def runs():
     actor, error = _actor("researcher", "supervisor", "admin")
     if error:
         return error
-    return _response(lambda: {"items": list_runs(actor)})
+    return _response(lambda: list_runs(actor))
 
 
 @bp.post("/runs/<run_id>/reviews")
@@ -310,8 +312,7 @@ def run_review(run_id: str):
     actor, error = _actor("supervisor", "admin")
     if error:
         return error
-    payload = request.get_json(silent=True) or {}
-    return _response(lambda: review_run(actor, run_id, payload))
+    return _payload_response(lambda payload: review_run(actor, run_id, payload))
 
 
 @bp.post("/disable")
@@ -319,5 +320,4 @@ def disable():
     actor, error = _actor("admin")
     if error:
         return error
-    payload = request.get_json(silent=True) or {}
-    return _response(lambda: disable_runtime(actor, payload))
+    return _payload_response(lambda payload: disable_runtime(actor, payload))

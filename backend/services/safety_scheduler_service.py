@@ -182,31 +182,25 @@ def _escalate_therapeutic_queue(conn, timestamp: str) -> int:
 
 
 def _scan_safety_timeouts(conn, timestamp: str) -> int:
-    rows = conn.execute(
-        """SELECT e.*, c.queue_timeout_minutes, c.status AS chain_status
-        FROM therapeutic_assessment_safety_events e
-        LEFT JOIN therapeutic_assessment_responsibility_chains c ON c.case_id = e.case_id
-        WHERE e.state IN ('needs_human_understanding', 'safety_paused', 'human_taken_over')
-        ORDER BY e.created_at, e.id"""
-    ).fetchall()
+    from services.therapeutic_assessment_safety_service import safety_alerts
+
     count = 0
-    now = _utc(timestamp)
-    for raw in rows:
-        row = row_to_dict(raw)
-        no_chain = row.get("chain_status") != "active"
-        timed_out = no_chain or _utc(row["created_at"]) + timedelta(minutes=int(row.get("queue_timeout_minutes") or 0)) <= now
-        if not timed_out:
-            continue
-        reason = "responsibility_chain_unavailable" if no_chain else "human_queue_timeout"
-        key = f"therapeutic_safety:{row['id']}:{reason}"
+    for event_id, reason in safety_alerts(conn, _utc(timestamp)):
+        key = f"therapeutic_safety:{event_id}:{reason}"
         if conn.execute("SELECT id FROM safety_scheduler_events WHERE event_key = ?", (key,)).fetchone():
             continue
-        conn.execute("UPDATE therapeutic_assessment_safety_events SET state = 'safety_paused', updated_at = ? WHERE id = ? AND state IN ('needs_human_understanding', 'human_taken_over', 'safety_paused')", (timestamp, row["id"]))
+        updated = conn.execute(
+            """UPDATE therapeutic_assessment_safety_events SET state = 'safety_paused', updated_at = ?
+               WHERE id = ? AND state IN ('needs_human_understanding', 'human_taken_over', 'safety_paused')""",
+            (timestamp, event_id),
+        )
+        if updated.rowcount != 1:
+            continue
         if conn.execute("SELECT id FROM therapeutic_assessment_runtime_control WHERE id = 'global'").fetchone():
             conn.execute("UPDATE therapeutic_assessment_runtime_control SET killed = 1, reason = ?, changed_by = 'safety_scheduler', changed_at = ? WHERE id = 'global'", (reason, timestamp))
         else:
             conn.execute("INSERT INTO therapeutic_assessment_runtime_control (id, killed, reason, changed_by, changed_at) VALUES ('global', 1, ?, 'safety_scheduler', ?)", (reason, timestamp))
-        _event(conn, key=key, source_type="therapeutic_safety", source_id=row["id"], action="kill_switch_activated", due_at=None, metadata={"reason": reason}, timestamp=timestamp)
+        _event(conn, key=key, source_type="therapeutic_safety", source_id=event_id, action="kill_switch_activated", due_at=None, metadata={"reason": reason}, timestamp=timestamp)
         count += 1
     return count
 

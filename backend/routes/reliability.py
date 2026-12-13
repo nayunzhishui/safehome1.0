@@ -60,7 +60,8 @@ def post_slo_snapshot():
     actor, error = _actor("researcher", "supervisor", "admin")
     if error:
         return error
-    payload = request.get_json(silent=True) or {}
+    # Empty requests retain defaults; explicit malformed payloads must not create evidence.
+    payload = request.get_json(silent=True) if request.is_json or request.content_length else {}
     return _response(lambda: create_slo_snapshot(actor, payload))
 
 
@@ -208,7 +209,7 @@ def post_computation_heartbeat():
 @bp.get("/computation-harness/metrics")
 def get_computation_metrics():
     actor, error = _actor("researcher", "supervisor", "admin")
-    return error or _response(computation_metrics)
+    return error or _response(lambda: computation_metrics(actor))
 
 
 @bp.get("/computation-harness/error-categories")

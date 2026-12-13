@@ -1,7 +1,7 @@
 """Emotion thermometer endpoints for lightweight daily mood tracking."""
 
 import re
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from flask import Blueprint, request
@@ -45,20 +45,42 @@ def _local_day_key(value: str) -> str:
 
 def _date_bounds(day: str, previous_days=0):
     local_day = date.fromisoformat(day)
-    start = datetime.combine(local_day - timedelta(days=previous_days), time.min, tzinfo=LOCAL_TZ)
-    end = datetime.combine(local_day, time.max, tzinfo=LOCAL_TZ)
-    return start.astimezone(timezone.utc).isoformat(), end.isoformat()
+    first = local_day - timedelta(days=previous_days)
+    # ISO strings sort by printed clock time, not by instant. Allow for
+    # historical UTC offsets on either side; the exact Beijing filter is below.
+    left = max(date.min.toordinal(), first.toordinal() - 2)
+    right = min(date.max.toordinal(), local_day.toordinal() + 1)
+    return date.fromordinal(left).isoformat(), date.fromordinal(right).isoformat() + "Z"
+
+
+def _observation_time(value) -> datetime | None:
+    try:
+        return _local_datetime(value)
+    except (ValueError, TypeError, OverflowError):
+        return None
+
+
+def _window_items(conn, user_id: str, end_day: str, days: int) -> tuple[str, list[dict]]:
+    previous = max(0, days - 1)
+    first_day = (date.fromisoformat(end_day) - timedelta(days=previous)).isoformat()
+    start, end = _date_bounds(end_day, previous_days=previous)
+    rows = conn.execute(
+        """SELECT id, user_id, intensity_level, valence_level, arousal_level,
+                  control_level, emotion_label, brief_text, created_at, updated_at
+           FROM emotion_thermometer WHERE user_id = ? AND created_at >= ? AND created_at <= ? ORDER BY created_at ASC""",
+        (user_id, start, end),
+    ).fetchall()
+    timed = []
+    for item in rows_to_dicts(rows):
+        stamp = _observation_time(item["created_at"])
+        if stamp is not None and first_day <= stamp.date().isoformat() <= end_day:
+            timed.append((stamp, item))
+    timed.sort(key=lambda pair: pair[0])
+    return first_day, [item for _, item in timed]
 
 
 def thermometer_day_items(conn, user_id, day):
-    start, end = _date_bounds(day)
-    rows = conn.execute(
-        "SELECT * FROM emotion_thermometer WHERE user_id = ? AND created_at >= ? AND created_at <= ? ORDER BY created_at ASC",
-        (user_id, start, end),
-    ).fetchall()
-    items = [item for item in rows_to_dicts(rows) if _local_day_key(str(item["created_at"])) == day]
-    items.sort(key=lambda item: _local_datetime(item["created_at"]))
-    return items
+    return _window_items(conn, user_id, day, 1)[1]
 
 
 def _normalize_level(value, minimum=1) -> int | None:
@@ -74,10 +96,13 @@ def _normalize_level(value, minimum=1) -> int | None:
 
 
 def _summary(items: list[dict]) -> dict:
-    levels = [int(item["intensity_level"]) for item in items]
-    valence_levels = [int(item["valence_level"]) for item in items if item.get("valence_level") is not None]
-    arousal_levels = [int(item["arousal_level"]) for item in items if item.get("arousal_level") is not None]
-    control_levels = [int(item["control_level"]) for item in items if item.get("control_level") is not None]
+    def values(name: str, minimum: int = 1) -> list[int]:
+        return [level for item in items if (level := _normalize_level(item.get(name), minimum)) is not None]
+
+    levels = values("intensity_level", 0)
+    valence_levels = values("valence_level")
+    arousal_levels = values("arousal_level")
+    control_levels = values("control_level")
     if not levels:
         return {
             "count": 0,
@@ -108,27 +133,26 @@ def _build_receipt(conn, user_id: str, record: dict) -> dict:
     start, end = _date_bounds(record_day.isoformat(), previous_days=7)
     rows = conn.execute(
         """
-        SELECT intensity_level, control_level, created_at
+        SELECT intensity_level, created_at
         FROM emotion_thermometer
         WHERE user_id = ? AND created_at >= ? AND created_at <= ?
         ORDER BY created_at ASC
         """,
         (user_id, start, end),
     ).fetchall()
-    today_rows = [row for row in rows if _local_datetime(str(row["created_at"])).date() == record_day]
-    previous_week_rows = [
-        row
-        for row in rows
-        if record_day - timedelta(days=7)
-        <= _local_datetime(str(row["created_at"])).date()
-        < record_day
-    ]
-
-    today_levels = [int(row["intensity_level"]) for row in today_rows]
-    week_levels = [int(row["intensity_level"]) for row in previous_week_rows]
+    today_levels, week_levels = [], []
+    for row in rows:
+        stamp = _observation_time(row["created_at"])
+        value = _normalize_level(row["intensity_level"], 0)
+        if stamp is None or value is None:
+            continue
+        if stamp.date() == record_day:
+            today_levels.append(value)
+        elif record_day - timedelta(days=7) <= stamp.date() < record_day:
+            week_levels.append(value)
     today_average = round(sum(today_levels) / len(today_levels), 1)
     week_average = round(sum(week_levels) / len(week_levels), 1) if week_levels else None
-    sequence = len(today_rows)
+    sequence = len(today_levels)
     level = int(record["intensity_level"])
 
     messages = [f"这是你今天的第 {sequence} 次记录。"]
@@ -204,7 +228,8 @@ def create_emotion_thermometer_record():
     created_at = str(payload.get("created_at") or now_iso())
     try:
         created_at = _local_datetime(created_at).astimezone(timezone.utc).isoformat()
-    except (TypeError, ValueError):
+        _date_bounds(_local_day_key(created_at), previous_days=7)
+    except (TypeError, ValueError, OverflowError):
         return fail("invalid_created_at", "created_at 必须是有效的ISO时间", status=400)
     submission_id = str(request.headers.get("Idempotency-Key") or payload.get("client_submission_id") or "").strip()
     try:
@@ -308,23 +333,11 @@ RANGE_DAYS = {"today": 1, "7d": 7, "30d": 30}
 
 
 def thermometer_range_items(conn, user_id: str, end_day: str, days: int) -> tuple[str, list[dict], list[dict]]:
-    start, end = _date_bounds(end_day, previous_days=max(0, days - 1))
-    end_local = date.fromisoformat(end_day)
-    start_local = end_local - timedelta(days=max(0, days - 1))
-    start_key = start_local.isoformat()
-    rows = conn.execute(
-        "SELECT id, user_id, intensity_level, valence_level, arousal_level, control_level, emotion_label, brief_text, created_at, updated_at FROM emotion_thermometer WHERE user_id = ? AND created_at >= ? AND created_at <= ? ORDER BY created_at ASC",
-        (user_id, start, end),
-    ).fetchall()
-    items = [
-        item
-        for item in rows_to_dicts(rows)
-        if start_key <= _local_day_key(str(item["created_at"])) <= end_day
-    ]
-    items.sort(key=lambda item: _local_datetime(item["created_at"]))
+    start_key, items = _window_items(conn, user_id, end_day, days)
     grouped: dict[str, list[dict]] = {}
     for item in items:
-        grouped.setdefault(_local_day_key(str(item["created_at"])), []).append(item)
+        if _normalize_level(item["intensity_level"], 0) is not None:
+            grouped.setdefault(_local_day_key(str(item["created_at"])), []).append(item)
     daily_series = []
     for day_key in sorted(grouped):
         day_rows = grouped[day_key]
@@ -356,11 +369,11 @@ def get_emotion_thermometer_day():
     day = request.args.get("date") or _today_key()
     if not DATE_RE.match(day):
         return fail("invalid_date", "date 必须使用 YYYY-MM-DD 格式", status=400)
-    try:
-        _date_bounds(day)
-    except ValueError:
-        return fail("invalid_date", "date 必须是有效日期", status=400)
     range_param = str(request.args.get("range") or "").strip().lower()
+    try:
+        _date_bounds(day, previous_days=RANGE_DAYS.get(range_param, 1) - 1)
+    except (ValueError, OverflowError):
+        return fail("invalid_date", "date 必须是有效日期", status=400)
     if range_param and range_param not in RANGE_DAYS:
         return fail("invalid_range", "range 仅支持 today、7d 或 30d", status=400)
     with get_connection() as conn:
@@ -405,8 +418,8 @@ def get_emotion_thermometer_trend():
     if not DATE_RE.match(day):
         return fail("invalid_date", "date 必须使用 YYYY-MM-DD 格式", status=400)
     try:
-        _date_bounds(day)
-    except ValueError:
+        _date_bounds(day, previous_days=RANGE_DAYS[range_param] - 1)
+    except (ValueError, OverflowError):
         return fail("invalid_date", "date 必须是有效日期", status=400)
     with get_connection() as conn:
         start_day, items, daily_series = thermometer_range_items(conn, user_id, day, RANGE_DAYS[range_param])

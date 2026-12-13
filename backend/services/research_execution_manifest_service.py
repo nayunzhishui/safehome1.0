@@ -11,6 +11,9 @@ from pathlib import Path
 from flask import current_app
 
 from database import json_dumps, new_id, now_iso, row_to_dict
+from services.synthetic_affect_fixture import (
+    CASE_COUNT, EMOTION_LABELS, FIXTURE_ID, FIXTURE_NAME, SyntheticFixtureError, parse_fixture,
+)
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,11 +35,18 @@ def canonical_hash(value: object) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-def _file_hash(path: Path) -> str:
+def _dependency_hash(environment: str) -> str:
+    """Fingerprint this project's declarations, not the host's installed environment."""
+    # The production Dockerfile installs only requirements-prod.txt. The local
+    # wrapper includes requirements-dev.txt, which includes the production pins.
+    production = DEPENDENCY_PATH.with_name("requirements-prod.txt")
+    files = [production]
+    if environment != "production":
+        files.extend((DEPENDENCY_PATH, DEPENDENCY_PATH.with_name("requirements-dev.txt")))
     try:
-        return hashlib.sha256(path.read_bytes()).hexdigest()
+        return canonical_hash({path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in files})
     except OSError as exc:
-        raise ResearchManifestError("source_unavailable", "服务端无法读取研究来源对象。", 503) from exc
+        raise ResearchManifestError("dependency_manifest_unavailable", "研究执行依赖清单不可用。", 503) from exc
 
 
 def load_policy() -> dict:
@@ -74,6 +84,8 @@ def register_server_source(
             409,
         )
     resolved, storage_path = _relative_content_path(source_path)
+    if source_type != "synthetic_fixture" or source_id != FIXTURE_ID or storage_path != FIXTURE_NAME:
+        raise ResearchManifestError("source_registry_conflict", "来源与已登记项目合成基准不一致。", 409)
     if source_bytes is None:
         try:
             source_bytes = resolved.read_bytes()
@@ -86,6 +98,12 @@ def register_server_source(
             "客户端或快照声明的来源指纹与服务端读取结果不一致。",
             409,
         )
+    # Check provenance before committing a retained immutable copy. Validating
+    # only at algorithm time would leave a rejected fixture in the registry.
+    try:
+        parse_fixture(source_bytes)
+    except SyntheticFixtureError as exc:
+        raise ResearchManifestError(exc.code, str(exc), exc.status) from exc
     existing = conn.execute(
         "SELECT * FROM research_source_objects WHERE source_id = ? AND server_hash = ?",
         (source_id, server_hash),
@@ -95,6 +113,8 @@ def register_server_source(
         if (
             item["status"] != "verified"
             or item["source_type"] != source_type
+            or item["storage_path"] != storage_path
+            or item["data_mode"] != "project_owned_synthetic_only"
             or bytes(item["payload_blob"]) != source_bytes
         ):
             raise ResearchManifestError("source_registry_conflict", "研究来源登记状态冲突。", 409)
@@ -141,7 +161,7 @@ def _execution_facts() -> dict:
         "execution_environment": environment,
         "execution_image_ref": image_ref or "local-process",
         "runtime_version": platform.python_version(),
-        "dependency_hash": _file_hash(DEPENDENCY_PATH),
+        "dependency_hash": _dependency_hash(environment),
     }
 
 
@@ -225,8 +245,92 @@ def prepare_execution_manifest(
     )
 
 
+def _require_contract(condition: bool) -> None:
+    if not condition:
+        raise ResearchManifestError("result_contract_rejected", "聚合结果与分析合同不一致。", 409)
+
+
+def _bounded_count(value, minimum: int, maximum: int) -> bool:
+    return type(value) is int and minimum <= value <= maximum
+
+
+def _validate_categories(rows: list, sample_size: int) -> None:
+    _require_contract(isinstance(rows, list) and len(rows) <= len(EMOTION_LABELS))
+    seen = set()
+    total = 0
+    for row in rows:
+        _require_contract(isinstance(row, dict) and set(row) == {"key", "count"})
+        key = row["key"]
+        _require_contract(isinstance(key, str) and key in EMOTION_LABELS and key not in seen)
+        _require_contract(_bounded_count(row["count"], 1, sample_size))
+        seen.add(key)
+        total += row["count"]
+    _require_contract(total <= sample_size)
+
+
+def _validate_graph(result: dict, sample_size: int, *, topology: bool) -> None:
+    minimum = result["minimum_support"]
+    _require_contract(_bounded_count(minimum, 5, 50))
+    nodes, edges = result["nodes"], result["edges"]
+    _require_contract(isinstance(nodes, list) and len(nodes) <= 40)
+    _require_contract(isinstance(edges, list) and len(edges) <= 80)
+    if result["suppressed"]:
+        _require_contract(not nodes and not edges)
+        return
+    _require_contract(sample_size >= minimum)
+    if topology:
+        _require_contract(result.get("inference_disabled") is True and result.get("quality_judgement_disabled") is True)
+    allowed = {"caregiver", "child", "supporter"} if topology else EMOTION_LABELS
+    node_count = "recorded_count" if topology else "support"
+    edge_count = "event_count" if topology else "support"
+    endpoints = set()
+    for row in nodes:
+        _require_contract(isinstance(row, dict) and set(row) == {"id", "display_name", node_count})
+        key = row["id"]
+        _require_contract(isinstance(key, str) and key in allowed and key not in endpoints)
+        _require_contract(isinstance(row["display_name"], str) and 0 < len(row["display_name"]) <= 64)
+        _require_contract(_bounded_count(row[node_count], minimum, sample_size))
+        endpoints.add(key)
+    pairs = set()
+    edge_fields = {"source", "target", edge_count}
+    if topology:
+        edge_fields.add("definition")
+    for row in edges:
+        _require_contract(isinstance(row, dict) and set(row) == edge_fields)
+        left, right = row["source"], row["target"]
+        _require_contract(isinstance(left, str) and isinstance(right, str))
+        _require_contract(left in endpoints and right in endpoints and left != right)
+        pair = (left, right) if topology else tuple(sorted((left, right)))
+        _require_contract(pair not in pairs)
+        pairs.add(pair)
+        # Semantic edges count adjacent pairs; N synthetic cases have at most N-1 pairs.
+        _require_contract(_bounded_count(row[edge_count], minimum, sample_size if topology else sample_size - 1))
+        if topology:
+            _require_contract(isinstance(row["definition"], str) and 0 < len(row["definition"]) <= 128)
+
+
+def _validate_aggregate(analysis_type: str, metrics: dict) -> None:
+    result = metrics["result"]
+    sample_size = metrics["sample_size"]
+    coverage, unknown = metrics["coverage_rate"], metrics["unknown_rate"]
+    _require_contract(_bounded_count(sample_size, 1, CASE_COUNT))
+    _require_contract(all(type(value) in (int, float) and 0 <= value <= 1 for value in (coverage, unknown)))
+    _require_contract(abs(coverage + unknown - 1) <= 1e-6)
+    _require_contract(result["fixture_id"] == FIXTURE_ID and result["data_mode"] == "project_owned_synthetic_only")
+    _require_contract(isinstance(result["catalog_version"], str) and 0 < len(result["catalog_version"]) <= 64)
+    _require_contract(metrics["quality_status"] in ("sufficient", "limited", "insufficient"))
+    _require_contract(result["suppressed"] is (metrics["quality_status"] == "insufficient"))
+    _require_contract(all(code in ("small_sample_suppressed", "high_unknown_rate") for code in metrics["warnings"]))
+    if analysis_type == "affect_aggregate":
+        _require_contract(not result["suppressed"] or not result["categories"])
+        _validate_categories(result["categories"], sample_size)
+    else:
+        _require_contract(analysis_type in ("semantic_network", "family_topology"))
+        _validate_graph(result, sample_size, topology=analysis_type == "family_topology")
+
+
 def _assert_complete_output(analysis_type: str, metrics: dict) -> None:
-    if set(metrics) != {"coverage_rate", "unknown_rate", "sample_size", "quality_status", "result", "warnings"}:
+    if not isinstance(metrics, dict) or set(metrics) != {"coverage_rate", "unknown_rate", "sample_size", "quality_status", "result", "warnings"}:
         raise ResearchManifestError("partial_output_rejected", "执行结果缺少完整受控指标。", 409)
     result = metrics.get("result")
     if not isinstance(result, dict) or not isinstance(metrics.get("warnings"), list):
@@ -249,6 +353,7 @@ def _assert_complete_output(analysis_type: str, metrics: dict) -> None:
     forbidden = set(policy["forbidden_output_fields"])
     if forbidden & set(result):
         raise ResearchManifestError("result_contract_rejected", "执行结果包含隐私或诊断字段。", 409)
+    _validate_aggregate(analysis_type, metrics)
 
 
 def _manifest_hash_payload(item: dict) -> dict:

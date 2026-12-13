@@ -30,11 +30,9 @@ def list_cards(enabled_only: bool = True, include_unapproved: bool = False) -> l
     if _is_production() and not include_unapproved and not showcase_training_cards_open() and not temporary_content_open("training_cards"):
         cards = [card for card in cards if card.get("review_status") in APPROVED_REVIEW_STATUSES]
     if _is_production():
-        synced_ids = _database_card_ids()
-        if synced_ids is not None:
-            # Cards added by a release stay hidden until the admin content sync copies
-            # them into the database that feedback and history lookups depend on.
-            cards = [card for card in cards if card.get("id") in synced_ids]
+        # A missing sync index cannot confirm availability for check-ins or feedback.
+        synced_ids = _database_card_ids() if enabled_only else _database_card_ids(enabled_only=False)
+        cards = [card for card in cards if card.get("id") in synced_ids]
     return filter_and_decorate_clinical_items(
         cards,
         allow_preview=allow_pending_clinical_preview() or include_unapproved,
@@ -51,23 +49,31 @@ def get_card(card_id: str, *, enabled_only: bool = True, include_unapproved: boo
     return None
 
 
-def _database_card_ids() -> set[str] | None:
+def _database_card_ids(*, enabled_only: bool = True) -> set[str]:
     try:
         with get_connection() as conn:
-            rows = conn.execute("SELECT id FROM training_cards").fetchall()
+            sql = "SELECT id FROM training_cards"
+            if enabled_only:
+                sql += " WHERE enabled = 1"
+            rows = conn.execute(sql).fetchall()
     except Exception:
         current_app.logger.warning("training_card_database_ids_unavailable")
-        return None
+        return set()
     return {str(row["id"]) for row in rows}
 
 
 def recommend_cards(tags: list[str] | None = None, limit: int = 3) -> list[dict]:
-    tags = [tag for tag in (tags or []) if tag]
     cards = [
         card
         for card in list_cards(enabled_only=True)
         if card.get("release_policy", "shared_choice_candidate") == "shared_choice_candidate"
     ]
+    return rank_visible_cards(cards, tags, limit)
+
+
+def rank_visible_cards(cards: list[dict], tags: list[str] | None = None, limit: int = 3) -> list[dict]:
+    """Reuse the same request's eligible card set for a fallback recommendation."""
+    tags = [tag for tag in (tags or []) if tag]
     if not tags:
         return cards[:limit]
 

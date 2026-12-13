@@ -33,6 +33,21 @@ def _response(callback):
         return fail(exc.code, str(exc), status=exc.status, details=exc.details or None)
 
 
+def _selected_version() -> str | None:
+    # Only omission selects the latest version. Invalid input must not run it.
+    if not request.is_json and not request.content_length:
+        return None
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        raise ResearchMethodologyError("methodology_version_missing", "请选择有效的研究方法版本。")
+    if "version_id" not in payload:
+        return None
+    version_id = payload["version_id"]
+    if not isinstance(version_id, str) or not version_id.strip():
+        raise ResearchMethodologyError("methodology_version_missing", "研究方法版本 ID 应为非空字符串。")
+    return version_id.strip()
+
+
 @bp.get("/public-status")
 def public_status():
     return _response(get_public_status)
@@ -75,8 +90,7 @@ def checks_run():
     actor, error = _actor("researcher", "supervisor", "admin")
     if error:
         return error
-    payload = request.get_json(silent=True) or {}
-    return _response(lambda: run_machine_checks(actor, payload.get("version_id")))
+    return _response(lambda: run_machine_checks(actor, _selected_version()))
 
 
 @bp.post("/simulations/run")
@@ -84,8 +98,7 @@ def simulations_run():
     actor, error = _actor("researcher", "supervisor", "admin")
     if error:
         return error
-    payload = request.get_json(silent=True) or {}
-    return _response(lambda: run_simulation(actor, payload.get("version_id")))
+    return _response(lambda: run_simulation(actor, _selected_version()))
 
 
 @bp.get("/evidence")
@@ -101,8 +114,7 @@ def evidence_packages():
     actor, error = _actor("supervisor", "admin")
     if error:
         return error
-    payload = request.get_json(silent=True) or {}
-    return _response(lambda: create_evidence_package(actor, payload.get("version_id")))
+    return _response(lambda: create_evidence_package(actor, _selected_version()))
 
 
 @bp.post("/disable")

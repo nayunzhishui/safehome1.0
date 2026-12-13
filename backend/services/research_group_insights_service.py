@@ -10,8 +10,9 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
-from statistics import median
+from dataclasses import dataclass, field
 
+from services.diary_aggregate_fields import UNCERTAIN_CHILD_EMOTIONS, diary_intensity, scene_labels
 from services.emotion_vocabulary_service import EmotionVocabulary, load_emotion_vocabulary
 from services.group_network_analysis_service import (
     _adjacency,
@@ -32,7 +33,6 @@ MAX_PAIRS = 8
 MAX_CENTRAL = 3
 # Weeks are cut on Beijing time so they match what participants and staff see.
 LOCAL_OFFSET = timedelta(hours=8)
-UNCERTAIN_CHILD_EMOTIONS = {"不确定", "说不清", "不知道"}
 INTENSITY_BANDS = (
     ("low", "较低（0–3）", 0, 3),
     ("middle", "中等（4–6）", 4, 6),
@@ -40,33 +40,36 @@ INTENSITY_BANDS = (
 )
 BOUNDARY_NOTICE = (
     "群体层面的描述性统计：只含明确同意研究使用的成人参与者，不含原文和个人结果；"
-    "共同出现不代表因果，不用于推断个人、评价家庭关系或诊断。"
+    "按日记入库时间选取记录、按北京时间分周，补传记录可能跨周。"
+    "情绪标签可由系统根据练习后的紧绷分自动生成，不全是本人自选。"
+    "强度范围为 0–10 分，小程序首页练习写入日记时最低记 1 分。"
+    "图表中的平均强度按日记条数汇总，周均变化也可能来自记录人群变化。"
+    "亲子情绪均来自成人记录；共同出现不代表因果，不用于推断个人、评价家庭关系或诊断。"
 )
-CONSENT_RULE = "只纳入研究同意（研究用途或去标识化研究）最新为“同意”、且两类研究同意都没有撤回的家长或成人账号。"
-# Latest research consent of either kind is "agreed", and neither kind is withdrawn.
-CONSENTED_DIARY_OWNER = """
-    EXISTS (
-        SELECT 1 FROM consent_records granted
-        WHERE granted.user_id = d.user_id
-          AND granted.consent_type IN ('anonymous_research', 'research_authorization')
-          AND granted.agreed = 1
-          AND granted.created_at = (
-              SELECT MAX(granted_latest.created_at) FROM consent_records granted_latest
-              WHERE granted_latest.user_id = granted.user_id
-                AND granted_latest.consent_type = granted.consent_type
-          )
-    )
-    AND NOT EXISTS (
-        SELECT 1 FROM consent_records withdrawn
-        WHERE withdrawn.user_id = d.user_id
-          AND withdrawn.consent_type IN ('anonymous_research', 'research_authorization')
-          AND withdrawn.agreed = 0
-          AND withdrawn.created_at = (
-              SELECT MAX(withdrawn_latest.created_at) FROM consent_records withdrawn_latest
-              WHERE withdrawn_latest.user_id = withdrawn.user_id
-                AND withdrawn_latest.consent_type = withdrawn.consent_type
-          )
-    )
+CONSENT_RULE = "仅纳入本人明确同意研究使用的家长或成人账号。按事件版本核对两类研究授权，任一最新拒绝或来源未核实均排除。"
+# Match the research export rule in privacy_request_service. Only one row per
+# subject joins the diary even if both consent types are present. A later
+# withdrawal must win even when clocks disagree; tied ambiguous events fail closed.
+CONSENTED_DIARY_OWNERS = """
+    SELECT latest.owner_id
+    FROM (
+        SELECT COALESCE(NULLIF(subject_id, ''), user_id) AS owner_id,
+               consent_type, MAX(event_version) AS last_version
+        FROM consent_records
+        WHERE consent_type IN ('anonymous_research', 'research_authorization')
+          AND COALESCE(source, '') <> 'embedded_parent_assessment'
+        GROUP BY COALESCE(NULLIF(subject_id, ''), user_id), consent_type
+    ) latest
+    JOIN consent_records c
+      ON COALESCE(NULLIF(c.subject_id, ''), c.user_id) = latest.owner_id
+     AND c.consent_type = latest.consent_type
+     AND c.event_version = latest.last_version
+     AND COALESCE(c.source, '') <> 'embedded_parent_assessment'
+    GROUP BY latest.owner_id
+    HAVING MIN(CASE WHEN c.subject_id = latest.owner_id AND c.actor_id = c.subject_id
+                     AND c.source = 'participant_self' AND c.event_type = 'self_agreed'
+                     AND c.agreed = 1 AND c.revoked_at IS NULL
+                    THEN 1 ELSE 0 END) = 1
 """
 
 
@@ -78,41 +81,28 @@ def normalize_window(value) -> int:
     return days if days in WINDOW_OPTIONS else DEFAULT_WINDOW_DAYS
 
 
-def _mean(values: list[int]) -> float | None:
-    return round(sum(values) / len(values), 1) if values else None
-
-
 def _parse_time(value) -> datetime | None:
     try:
         parsed = datetime.fromisoformat(str(value))
     except (TypeError, ValueError):
         return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc) if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
-def _usable_record(row, vocabulary: EmotionVocabulary) -> dict | None:
+def _usable_record(row, vocabulary: EmotionVocabulary, labels: dict[str, str], created_at: datetime) -> dict | None:
     """Emotions are counted by category; the main (first) one carries the intensity."""
 
     scene = str(row["scene"] or "").strip()
     emotions = vocabulary.labels(row["parent_emotion"], "parent")
     emotion = emotions[0] if emotions else ""
-    created_at = _parse_time(row["created_at"])
-    try:
-        intensity = int(row["parent_emotion_intensity"])
-    except (TypeError, ValueError):
-        return None
-    if not scene or not emotion or created_at is None or not 0 <= intensity <= 10:
+    intensity = diary_intensity(row["parent_emotion_intensity"])
+    if not scene or not emotion or intensity is None:
         return None
     child_emotion = vocabulary.primary_label(row["child_emotion"], "child")
-    try:
-        child_intensity = int(row["child_emotion_intensity"])
-    except (TypeError, ValueError):
-        child_intensity = None
-    if child_intensity is not None and not 0 <= child_intensity <= 10:
-        child_intensity = None
+    child_intensity = diary_intensity(row["child_emotion_intensity"])
     return {
         "user": str(row["user_id"]),
-        "scene": scene,
+        "scene": labels.get(scene, "其他未分类场景"),
         "emotion": emotion,
         "emotions": emotions,
         "intensity": intensity,
@@ -122,29 +112,107 @@ def _usable_record(row, vocabulary: EmotionVocabulary) -> dict | None:
     }
 
 
-def _category_rows(records: list[dict], key: str, participant_total: int) -> tuple[list[dict], dict]:
-    groups: defaultdict[str, list[dict]] = defaultdict(list)
-    for record in records:
-        groups[record[key]].append(record)
-    rows: list[dict] = []
-    hidden_categories = 0
-    hidden_records = 0
-    for label, items in groups.items():
-        participants = len({item["user"] for item in items})
+@dataclass(slots=True)
+class _Cell:
+    count: int = 0
+    total: int = 0
+    people: set[str] = field(default_factory=set)
+
+    def add(self, user: str, value: int) -> None:
+        self.count += 1
+        self.total += value
+        self.people.add(user)
+
+    def mean(self) -> float:
+        return round(self.total / self.count, 1)
+
+
+class _Window:
+    """Summarize rows on arrival rather than retaining a second diary collection.
+
+    Only preclassified labels reach the cells. A missing child rating is not a
+    zero, and the support set for a pair differs from the set with a rating.
+    All IDs stay inside this request for distinct-person counts.
+    """
+
+    def __init__(self, midpoint: datetime | None = None):
+        self.midpoint = midpoint
+        self.count = 0
+        self.person_counts = defaultdict(int)
+        self.person_totals = defaultdict(int)
+        self.by_emotion = defaultdict(_Cell)
+        self.by_scene = defaultdict(_Cell)
+        self.by_week = defaultdict(_Cell)
+        self.week_start = {}
+        self.by_intensity = [_Cell() for _ in range(11)]
+        self.by_scene_emotion = defaultdict(_Cell)
+        self.paired = defaultdict(_Cell)
+        self.rated = defaultdict(_Cell)
+        self.earlier = defaultdict(set)
+        self.later = defaultdict(set)
+
+    def add(self, record: dict) -> None:
+        user, value, stamp = record["user"], record["intensity"], record["created_at"]
+        emotion, scene = record["emotion"], record.get("scene")
+        self.count += 1
+        self.person_counts[user] += 1
+        self.person_totals[user] += value
+        self.by_emotion[emotion].add(user, value)
+        self.by_intensity[value].add(user, value)
+        if scene:
+            self.by_scene[scene].add(user, value)
+            self.by_scene_emotion[scene, emotion].add(user, value)
+        local_day = (stamp + LOCAL_OFFSET).date()
+        if local_day not in self.week_start:
+            self.week_start[local_day] = local_day - timedelta(days=local_day.weekday())
+        self.by_week[self.week_start[local_day]].add(user, value)
+        if record["child_emotion"]:
+            pair = (emotion, record["child_emotion"])
+            self.paired[pair].add(user, value)
+            if record["child_intensity"] is not None:
+                self.rated[pair].add(user, record["child_intensity"])
+        period = self.earlier if self.midpoint and stamp < self.midpoint else self.later
+        period[user].update(record.get("emotions") or [emotion])
+
+    @classmethod
+    def collect(cls, records, midpoint: datetime | None = None):
+        if isinstance(records, cls):
+            return records
+        result = cls(midpoint)
+        for record in records:
+            result.add(record)
+        return result
+
+    def median(self) -> float | int:
+        # The eleven integer levels give exact ranks without sorting the diaries.
+        def at(index: int) -> int:
+            for value, cell in enumerate(self.by_intensity):
+                index -= cell.count
+                if index < 0:
+                    return value
+            raise ValueError("No intensity at rank")
+
+        middle = self.count // 2
+        return at(middle) if self.count % 2 else (at(middle - 1) + at(middle)) / 2
+
+
+def _category_rows(groups, total: int, participant_total: int) -> tuple[list[dict], dict]:
+    rows = []
+    hidden_categories = hidden_records = 0
+    for label, cell in groups.items():
+        participants = len(cell.people)
         if participants < MINIMUM_CELL_PARTICIPANTS:
             hidden_categories += 1
-            hidden_records += len(items)
+            hidden_records += cell.count
             continue
-        rows.append(
-            {
-                "label": label,
-                "record_count": len(items),
-                "participant_count": participants,
-                "record_share": round(len(items) / len(records), 3),
-                "participant_share": round(participants / participant_total, 3),
-                "average_intensity": _mean([item["intensity"] for item in items]),
-            }
-        )
+        rows.append({
+            "label": label,
+            "record_count": cell.count,
+            "participant_count": participants,
+            "record_share": round(cell.count / total, 3),
+            "participant_share": round(participants / participant_total, 3),
+            "average_intensity": cell.mean(),
+        })
     rows.sort(key=lambda item: (-item["participant_count"], -item["record_count"], item["label"]))
     return rows[:MAX_LABELS], {
         "hidden_category_count": hidden_categories,
@@ -153,36 +221,35 @@ def _category_rows(records: list[dict], key: str, participant_total: int) -> tup
     }
 
 
-def _intensity_bands(records: list[dict]) -> list[dict]:
+def _intensity_bands(records) -> list[dict]:
+    window = _Window.collect(records)
     bands = []
     for key, label, low, high in INTENSITY_BANDS:
-        count = sum(1 for item in records if low <= item["intensity"] <= high)
-        bands.append({"key": key, "label": label, "record_count": count, "record_share": round(count / len(records), 3)})
+        cells = window.by_intensity[low:high + 1]
+        count = sum(cell.count for cell in cells)
+        # Only merge distinct support for small cells. A full-sized cell is
+        # already sufficient. Omitting one band would reveal it by subtraction.
+        if count and all(len(cell.people) < MINIMUM_CELL_PARTICIPANTS for cell in cells):
+            if len(set().union(*(cell.people for cell in cells))) < MINIMUM_CELL_PARTICIPANTS:
+                return []
+        bands.append({"key": key, "label": label, "record_count": count, "record_share": round(count / window.count, 3)})
     return bands
 
 
-def _weekly_trend(records: list[dict]) -> dict:
-    weeks: defaultdict[str, list[dict]] = defaultdict(list)
-    for record in records:
-        local_day = (record["created_at"] + LOCAL_OFFSET).date()
-        week_start = local_day - timedelta(days=local_day.weekday())
-        weeks[week_start.isoformat()].append(record)
+def _weekly_trend(window: _Window) -> dict:
     items = []
     suppressed = 0
-    for week_start in sorted(weeks):
-        week_records = weeks[week_start]
-        participants = len({item["user"] for item in week_records})
+    for week_start, cell in sorted(window.by_week.items()):
+        participants = len(cell.people)
         if participants < MINIMUM_WEEK_PARTICIPANTS:
             suppressed += 1
             continue
-        items.append(
-            {
-                "week_start": week_start,
-                "participant_count": participants,
-                "record_count": len(week_records),
-                "average_intensity": _mean([item["intensity"] for item in week_records]),
-            }
-        )
+        items.append({
+            "week_start": week_start.isoformat(),
+            "participant_count": participants,
+            "record_count": cell.count,
+            "average_intensity": cell.mean(),
+        })
     return {
         "method": "beijing_calendar_weeks",
         "minimum_week_participants": MINIMUM_WEEK_PARTICIPANTS,
@@ -191,69 +258,59 @@ def _weekly_trend(records: list[dict]) -> dict:
     }
 
 
-def _parent_child_pairs(records: list[dict]) -> dict:
-    paired = [item for item in records if item["child_emotion"]]
-    groups: defaultdict[tuple[str, str], list[dict]] = defaultdict(list)
-    parent_totals: Counter[str] = Counter()
-    for item in paired:
-        groups[(item["emotion"], item["child_emotion"])].append(item)
-        parent_totals[item["emotion"]] += 1
+def _parent_child_pairs(records) -> dict:
+    window = _Window.collect(records)
+    parent_totals = Counter()
+    for (emotion, _), cell in window.paired.items():
+        parent_totals[emotion] += cell.count
     rows = []
     hidden = 0
-    for (emotion, child_emotion), items in groups.items():
-        participants = len({item["user"] for item in items})
+    for (emotion, child_emotion), cell in window.paired.items():
+        participants = len(cell.people)
         if participants < MINIMUM_CELL_PARTICIPANTS:
             hidden += 1
             continue
-        child_values = [item["child_intensity"] for item in items if item["child_intensity"] is not None]
-        rows.append(
-            {
-                "parent_emotion": emotion,
-                "child_emotion": child_emotion,
-                "record_count": len(items),
-                "participant_count": participants,
-                "share_of_parent_emotion": round(len(items) / parent_totals[emotion], 3),
-                "average_parent_intensity": _mean([item["intensity"] for item in items]),
-                "average_child_intensity": _mean(child_values),
-            }
-        )
+        rated = window.rated.get((emotion, child_emotion))
+        child_mean = rated.mean() if rated and len(rated.people) >= MINIMUM_CELL_PARTICIPANTS else None
+        rows.append({
+            "parent_emotion": emotion,
+            "child_emotion": child_emotion,
+            "record_count": cell.count,
+            "participant_count": participants,
+            "share_of_parent_emotion": round(cell.count / parent_totals[emotion], 3),
+            "average_parent_intensity": cell.mean(),
+            "average_child_intensity": child_mean,
+        })
     rows.sort(key=lambda item: (-item["participant_count"], -item["record_count"], item["parent_emotion"], item["child_emotion"]))
     return {
         "method": "parent_child_emotion_cooccurrence",
-        "paired_record_count": len(paired),
+        "paired_record_count": sum(parent_totals.values()),
         "pairs": rows[:MAX_PAIRS],
         "hidden_pair_count": hidden,
         "causal_interpretation_allowed": False,
     }
 
 
-def _scene_emotion_links(records: list[dict]) -> dict:
-    scene_totals = Counter(item["scene"] for item in records)
-    emotion_totals = Counter(item["emotion"] for item in records)
-    groups: defaultdict[tuple[str, str], list[dict]] = defaultdict(list)
-    for item in records:
-        groups[(item["scene"], item["emotion"])].append(item)
+def _scene_emotion_links(window: _Window) -> dict:
     links = []
     hidden = 0
-    for (scene, emotion), items in groups.items():
-        participants = len({item["user"] for item in items})
+    for (scene, emotion), cell in window.by_scene_emotion.items():
+        participants = len(cell.people)
         if participants < MINIMUM_CELL_PARTICIPANTS:
             hidden += 1
             continue
-        share_in_scene = len(items) / scene_totals[scene]
-        share_overall = emotion_totals[emotion] / len(records)
-        links.append(
-            {
-                "scene": scene,
-                "emotion": emotion,
-                "record_count": len(items),
-                "participant_count": participants,
-                "share_in_scene": round(share_in_scene, 3),
-                "share_overall": round(share_overall, 3),
-                "lift": round(share_in_scene / share_overall, 2),
-                "average_intensity": _mean([item["intensity"] for item in items]),
-            }
-        )
+        share_in_scene = cell.count / window.by_scene[scene].count
+        share_overall = window.by_emotion[emotion].count / window.count
+        links.append({
+            "scene": scene,
+            "emotion": emotion,
+            "record_count": cell.count,
+            "participant_count": participants,
+            "share_in_scene": round(share_in_scene, 3),
+            "share_overall": round(share_overall, 3),
+            "lift": round(share_in_scene / share_overall, 2),
+            "average_intensity": cell.mean(),
+        })
     links.sort(key=lambda item: (-item["participant_count"], -item["lift"], item["scene"], item["emotion"]))
     return {
         "method": "scene_emotion_cooccurrence",
@@ -261,14 +318,6 @@ def _scene_emotion_links(records: list[dict]) -> dict:
         "hidden_link_count": hidden,
         "omitted_link_count": max(0, len(links) - MAX_LINKS),
     }
-
-
-def _emotion_sets(records: list[dict]) -> dict[str, set[str]]:
-    # Every chosen emotion category counts toward the participant's set, not only the main one.
-    sets: defaultdict[str, set[str]] = defaultdict(set)
-    for item in records:
-        sets[item["user"]].update(item.get("emotions") or [item["emotion"]])
-    return sets
 
 
 def _pair_weights(emotion_sets: dict[str, set[str]], nodes: set[str]) -> Counter[tuple[str, str]]:
@@ -281,10 +330,14 @@ def _pair_weights(emotion_sets: dict[str, set[str]], nodes: set[str]) -> Counter
     return weights
 
 
-def _emotion_network(records: list[dict], window_start: datetime, window_days: int) -> dict:
-    """Emotions are linked when the same participant recorded both within the window."""
-
-    emotion_sets = _emotion_sets(records)
+def _emotion_network(records, window_start: datetime, window_days: int) -> dict:
+    """Each person contributes at most once per link within a given period."""
+    midpoint = window_start + timedelta(days=window_days / 2)
+    window = _Window.collect(records, midpoint)
+    emotion_sets = {}
+    for user in window.person_counts:
+        first, second = window.earlier.get(user), window.later.get(user)
+        emotion_sets[user] = first | second if first and second else first or second
     node_support = Counter(emotion for emotions in emotion_sets.values() for emotion in emotions)
     nodes = {emotion for emotion, support in node_support.items() if support >= MINIMUM_CELL_PARTICIPANTS}
     weights = _pair_weights(emotion_sets, nodes)
@@ -307,10 +360,13 @@ def _emotion_network(records: list[dict], window_start: datetime, window_days: i
         if strength[emotion]
     ][:MAX_CENTRAL]
 
-    midpoint = window_start + timedelta(days=window_days / 2)
-    earlier = _pair_weights(_emotion_sets([item for item in records if item["created_at"] < midpoint]), nodes)
-    later = _pair_weights(_emotion_sets([item for item in records if item["created_at"] >= midpoint]), nodes)
-    persistent = sum(1 for edge in edges if earlier[(edge["source"], edge["target"])] and later[(edge["source"], edge["target"])])
+    earlier = _pair_weights(window.earlier, nodes)
+    later = _pair_weights(window.later, nodes)
+    persistent = sum(
+        1 for edge in edges
+        if earlier[(edge["source"], edge["target"])] >= MINIMUM_CELL_PARTICIPANTS
+        and later[(edge["source"], edge["target"])] >= MINIMUM_CELL_PARTICIPANTS
+    )
 
     return {
         "method": "participant_level_emotion_cooccurrence",
@@ -338,14 +394,23 @@ def _emotion_network(records: list[dict], window_start: datetime, window_days: i
     }
 
 
-def _summary_text(participants: int, usable: int, emotions: list[dict], network: dict, window_days: int) -> str:
-    parts = [f"近 {window_days} 天，{participants} 位参与者留下 {usable} 条可汇总的情绪记录。"]
+def _summary_text(window: _Window, emotions: list[dict], network: dict, window_days: int) -> str:
+    # Keep the established participant-balanced comparison without exporting individual means.
+    counts = window.person_counts
+    balanced = sum(window.person_totals[user] / count for user, count in counts.items()) / len(counts)
+    parts = [
+        f"近 {window_days} 天，{len(counts)} 位参与者留下 {window.count} 条可用日记。",
+        f"先算每人的平均强度，再按人等权汇总，均值为 {balanced:.1f} 分。",
+    ]
     if emotions:
         top = emotions[0]
-        parts.append(f"最多人记录的情绪是“{top['label']}”（{top['participant_count']} 人）。")
+        parts.append(f"{top['participant_count']} 人的日记中出现过“{top['label']}”这一主要情绪标签。")
     if network["strongest_links"]:
         link = network["strongest_links"][0]
-        parts.append(f"最常被同一人一起记录的是“{link['emotion_a']}”和“{link['emotion_b']}”（{link['participant_count']} 人）。")
+        parts.append(
+            f"{link['participant_count']} 人的日记中同时出现过“{link['emotion_a']}”和“{link['emotion_b']}”，"
+            "不一定在同一条日记中。"
+        )
     return "".join(parts)
 
 
@@ -359,26 +424,39 @@ def build_group_insights(
     now: datetime | None = None,
 ) -> dict:
     current = now or datetime.now(timezone.utc)
+    current = current.astimezone(timezone.utc) if current.tzinfo else current.replace(tzinfo=timezone.utc)
     window_days = normalize_window(window_days)
     window_start = current - timedelta(days=window_days)
+    vocabulary = load_emotion_vocabulary()
+    labels = scene_labels()
+    # ISO strings may use differing offsets. Bound the date scan, then apply
+    # exact instants in UTC, including the start and excluding future records.
     rows = conn.execute(
         f"""
         SELECT d.user_id, d.scene, d.parent_emotion, d.parent_emotion_intensity,
                d.child_emotion, d.child_emotion_intensity, d.created_at
         FROM emotion_diaries d
         JOIN users u ON u.id = d.user_id
-        WHERE d.created_at >= ?
+        JOIN ({CONSENTED_DIARY_OWNERS}) eligible ON eligible.owner_id = d.user_id
+        WHERE d.created_at >= ? AND d.created_at < ?
           AND u.role IN ('parent', 'adult')
           AND COALESCE(u.status, 'active') != 'deleted'
-          AND ({CONSENTED_DIARY_OWNER})
           AND ({scope_clause})
-        ORDER BY d.created_at ASC
         """,
-        (window_start.isoformat(), *scope_params),
-    ).fetchall()
-    vocabulary = load_emotion_vocabulary()
-    records = [record for record in (_usable_record(row, vocabulary) for row in rows) if record is not None]
-    participants = len({record["user"] for record in records})
+        ((window_start.date() - timedelta(days=1)).isoformat(),
+         (current.date() + timedelta(days=2)).isoformat(), *scope_params),
+    )
+    window = _Window(window_start + timedelta(days=window_days / 2))
+    record_count = 0
+    for row in rows:
+        created_at = _parse_time(row["created_at"])
+        if created_at is None or not window_start <= created_at <= current:
+            continue
+        record_count += 1
+        record = _usable_record(row, vocabulary, labels, created_at)
+        if record is not None:
+            window.add(record)
+    participants = len(window.person_counts)
     base = {
         "schema": "safehome.research-group-insights.v1",
         "generated_at": current.isoformat(),
@@ -408,33 +486,32 @@ def build_group_insights(
             ),
         }
 
-    intensities = [record["intensity"] for record in records]
-    emotions, emotion_hidden = _category_rows(records, "emotion", participants)
-    scenes, scene_hidden = _category_rows(records, "scene", participants)
-    network = _emotion_network(records, window_start, window_days)
+    emotions, emotion_hidden = _category_rows(window.by_emotion, window.count, participants)
+    scenes, scene_hidden = _category_rows(window.by_scene, window.count, participants)
+    network = _emotion_network(window, window_start, window_days)
     return {
         **base,
         "availability": "available",
         "participant_count": participants,
         "participant_count_band": None,
-        "record_count": len(rows),
-        "usable_record_count": len(records),
-        "excluded_record_count": len(rows) - len(records),
-        "summary_text": _summary_text(participants, len(records), emotions, network, window_days),
+        "record_count": record_count,
+        "usable_record_count": window.count,
+        "excluded_record_count": record_count - window.count,
+        "summary_text": _summary_text(window, emotions, network, window_days),
         "affect": {
             "method": "self_recorded_emotion_labels",
-            "average_intensity": _mean(intensities),
-            "median_intensity": median(intensities),
-            "intensity_bands": _intensity_bands(records),
+            "average_intensity": round(sum(window.person_totals.values()) / window.count, 1),
+            "median_intensity": window.median(),
+            "intensity_bands": _intensity_bands(window),
             "emotions": emotions,
             "emotion_hidden": emotion_hidden,
             "scenes": scenes,
             "scene_hidden": scene_hidden,
-            "weekly_trend": _weekly_trend(records),
-            "parent_child": _parent_child_pairs(records),
+            "weekly_trend": _weekly_trend(window),
+            "parent_child": _parent_child_pairs(window),
         },
         "network": {
-            "scene_emotion": _scene_emotion_links(records),
+            "scene_emotion": _scene_emotion_links(window),
             "emotion_cooccurrence": network,
         },
     }

@@ -67,9 +67,11 @@ def _seed(app):
                 )
                 conn.execute(
                     """INSERT INTO consent_records
-                       (id, user_id, consent_type, consent_version, agreed, agreed_at, created_at)
-                       VALUES (?, ?, 'research_authorization', 'research-v1', 1, ?, ?)""",
-                    (f"consent-f18-{suffix}", user_id, now, now),
+                       (id, user_id, subject_id, actor_id, source, event_type,
+                        consent_type, consent_version, agreed, agreed_at, created_at)
+                       VALUES (?, ?, ?, ?, 'participant_self', 'self_agreed',
+                               'research_authorization', 'research-v1', 1, ?, ?)""",
+                    (f"consent-f18-{suffix}", user_id, user_id, user_id, now, now),
                 )
             conn.execute(
                 """INSERT INTO research_scope_assignments

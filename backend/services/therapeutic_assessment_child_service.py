@@ -15,6 +15,14 @@ from database import (
     row_to_dict,
     write_audit_log,
 )
+from services.therapeutic_assessment_safeguard_inputs import (
+    EVIDENCE_FIELDS,
+    case_consent_current,
+    case_for_update,
+    evidence_refs,
+    expected_version,
+    has_evidence_refs,
+)
 from services.therapeutic_assessment_service import (
     FORMAL_ROLES,
     REVIEW_ROLES,
@@ -23,7 +31,9 @@ from services.therapeutic_assessment_service import (
     _assert_researcher,
     _case_row,
     _event,
+    _formal_actor,
     _idempotency,
+    _operation_receipt,
 )
 
 
@@ -109,21 +119,26 @@ def _source_permissions() -> dict:
     return {name: dict(default) for name in policy()["source_domains"]}
 
 
-def _status(item: dict) -> str:
+def _status(item: dict, case: dict) -> str:
     if item["child_assent_status"] in {"refused", "withdrawn"}:
         return "blocked_child_refusal"
-    if item["guardian_consent_status"] != "active" or item["child_assent_status"] != "assented":
-        return "blocked_pending_child_safeguards"
-    if not all(
-        str(item.get(name) or "").strip()
-        for name in ("t3_evidence_ref", "ethics_evidence_ref", "pilot_evidence_ref")
+    if (
+        not case_consent_current(case)
+        or item["guardian_consent_status"] != "active"
+        or item["child_assent_status"] != "assented"
     ):
+        return "blocked_pending_child_safeguards"
+    if not has_evidence_refs(item):
         return "blocked_external_gates"
     return "specialist_review_ready"
 
 
-def _present(item: dict, actor: dict) -> dict:
+def _present(item: dict, actor: dict, case: dict) -> dict:
     result = dict(item)
+    # On read, an exit or missing evidence can block a prior ready result,
+    # but can never approve a record that was not ready.
+    if result["status"] == "specialist_review_ready":
+        result["status"] = _status(result, case)
     result["source_permissions"] = json_loads(
         result.pop("source_permissions_json"), {}
     )
@@ -133,7 +148,7 @@ def _present(item: dict, actor: dict) -> dict:
     result["child_private_material_auto_shared"] = False
     result["boundary_notice"] = policy()["boundary_notice"]
     if str(actor.get("role") or "") not in FORMAL_ROLES:
-        for name in ("t3_evidence_ref", "ethics_evidence_ref", "pilot_evidence_ref"):
+        for name in (*EVIDENCE_FIELDS, "last_actor_id", "created_by", "idempotency_key"):
             result.pop(name, None)
     return result
 
@@ -144,6 +159,7 @@ def initialize(
     payload: dict,
     idempotency_key: str,
 ) -> tuple[dict, int]:
+    actor = _formal_actor(actor)
     if str(actor.get("role") or "") not in REVIEW_ROLES:
         raise TherapeuticAssessmentError(
             "forbidden",
@@ -151,13 +167,14 @@ def initialize(
             403,
         )
     key = _idempotency(idempotency_key)
-    guardian_id = str(payload.get("guardian_user_id") or "").strip()
-    child_id = str(payload.get("child_user_id") or "").strip()
-    expected = payload.get("expected_case_version")
-    if not guardian_id or not child_id or not isinstance(expected, int):
+    expected = expected_version(payload, "expected_case_version")
+    guardian_id = payload.get("guardian_user_id")
+    child_id = payload.get("child_user_id")
+    if not all(isinstance(value, str) and value.strip() for value in (guardian_id, child_id)):
         raise TherapeuticAssessmentError("validation_error", "监护人、儿童和case版本不能为空。")
+    guardian_id, child_id = guardian_id.strip(), child_id.strip()
     with get_connection() as conn:
-        case = _case_row(conn, case_id)
+        case = case_for_update(conn, actor, case_id)
         _assert_researcher(conn, actor, case)
         existing = conn.execute(
             """SELECT * FROM therapeutic_assessment_child_safeguards
@@ -166,13 +183,17 @@ def initialize(
         ).fetchone()
         if existing is not None:
             item = row_to_dict(existing)
-            if item["case_id"] != case_id:
+            if (
+                item["case_id"] != case_id
+                or item["guardian_user_id"] != guardian_id
+                or item["child_user_id"] != child_id
+            ):
                 raise TherapeuticAssessmentError(
                     "idempotency_conflict",
                     "该幂等键已用于其它记录。",
                     409,
                 )
-            return _present(item, actor), 200
+            return _present(item, actor, case), 200
         if conn.execute(
             "SELECT 1 FROM therapeutic_assessment_child_safeguards WHERE case_id = ?",
             (case_id,),
@@ -246,8 +267,7 @@ def initialize(
             case_id,
             {"policy_version": policy()["version"]},
         )
-        conn.commit()
-        return _present(_row(conn, case_id), actor), 201
+        return _present(_row(conn, case_id), actor, case), 201
 
 
 def update_decision(
@@ -256,53 +276,41 @@ def update_decision(
     payload: dict,
     idempotency_key: str,
 ) -> dict:
+    actor = _formal_actor(actor)
     key = _idempotency(idempotency_key)
+    expected = expected_version(payload)
     action = str(payload.get("action") or "")
-    expected = payload.get("expected_version")
-    if not isinstance(expected, int):
-        raise TherapeuticAssessmentError("validation_error", "expected_version无效。")
     with get_connection() as conn:
-        case = _case_row(conn, case_id)
+        case = case_for_update(conn, actor, case_id)
         item = _row(conn, case_id)
         _assert_visible(conn, actor, case, item)
-        replay = conn.execute(
-            """SELECT 1 FROM therapeutic_assessment_events
-            WHERE actor_id = ? AND idempotency_key = ? AND case_id = ?""",
-            (str(actor["id"]), key, case_id),
-        ).fetchone()
-        if replay:
-            return _present(item, actor)
-        if int(item["version"]) != expected:
-            raise TherapeuticAssessmentError(
-                "version_conflict",
-                "保护记录已更新，请刷新后重试。",
-                409,
-            )
         actor_id = str(actor["id"])
-        updates: dict[str, str] = {}
         if action in GUARDIAN_ACTIONS:
-            if actor_id != str(item["guardian_user_id"]):
+            if actor.get("role") != "parent" or actor_id != str(item["guardian_user_id"]):
                 raise TherapeuticAssessmentError(
                     "forbidden",
                     "儿童账号不能代替监护人作出同意。",
                     403,
                 )
-            updates["guardian_consent_status"] = GUARDIAN_ACTIONS[action]
+            column, value = "guardian_consent_status", GUARDIAN_ACTIONS[action]
         elif action in CHILD_ACTIONS:
-            if actor_id != str(item["child_user_id"]):
+            if actor.get("role") != "student" or actor_id != str(item["child_user_id"]):
                 raise TherapeuticAssessmentError(
                     "forbidden",
                     "监护人不能代替儿童同意或拒绝。",
                     403,
                 )
-            updates["child_assent_status"] = CHILD_ACTIONS[action]
+            column, value = "child_assent_status", CHILD_ACTIONS[action]
         else:
             raise TherapeuticAssessmentError("validation_error", "不支持的决定动作。")
-        candidate = {**item, **updates}
-        status = _status(candidate)
+        if _operation_receipt(conn, actor, key, case, f"child_safeguard_{action}", before=expected) is not None:
+            if item[column] != value:
+                raise TherapeuticAssessmentError("idempotency_conflict", "原决定已变化，请重新读取。", 409)
+            return _present(item, actor, case)
+        if int(item["version"]) != expected:
+            raise TherapeuticAssessmentError("version_conflict", "保护记录已更新，请刷新后重试。", 409)
+        status = _status({**item, column: value}, case)
         timestamp = now_iso()
-        column = next(iter(updates))
-        value = updates[column]
         cursor = conn.execute(
             f"""UPDATE therapeutic_assessment_child_safeguards
             SET {column} = ?, status = ?, version = version + 1,
@@ -334,8 +342,7 @@ def update_decision(
             case_id,
             {"action": action, "status": status},
         )
-        conn.commit()
-        return _present(_row(conn, case_id), actor)
+        return _present(_row(conn, case_id), actor, case)
 
 
 def update_gates(
@@ -344,6 +351,7 @@ def update_gates(
     payload: dict,
     idempotency_key: str,
 ) -> dict:
+    actor = _formal_actor(actor)
     if str(actor.get("role") or "") not in REVIEW_ROLES:
         raise TherapeuticAssessmentError(
             "forbidden",
@@ -351,34 +359,25 @@ def update_gates(
             403,
         )
     key = _idempotency(idempotency_key)
-    expected = payload.get("expected_version")
-    refs = {
-        name: str(payload.get(name) or "").strip()[:500]
-        for name in ("t3_evidence_ref", "ethics_evidence_ref", "pilot_evidence_ref")
-    }
-    if not isinstance(expected, int) or not all(refs.values()):
-        raise TherapeuticAssessmentError("validation_error", "T3、伦理、试点证据和版本不能为空。")
+    expected = expected_version(payload)
+    refs = evidence_refs(payload)
     with get_connection() as conn:
-        case = _case_row(conn, case_id)
+        case = case_for_update(conn, actor, case_id)
         _assert_researcher(conn, actor, case)
         item = _row(conn, case_id)
-        replay = conn.execute(
-            """SELECT 1 FROM therapeutic_assessment_events
-            WHERE actor_id = ? AND idempotency_key = ? AND case_id = ?""",
-            (str(actor["id"]), key, case_id),
-        ).fetchone()
-        if replay:
-            return _present(item, actor)
+        if _operation_receipt(conn, actor, key, case, "child_safeguard_gates_recorded", before=expected) is not None:
+            if any(item.get(name) != ref for name, ref in refs.items()):
+                raise TherapeuticAssessmentError("idempotency_conflict", "原保护证据已变化，请重新读取。", 409)
+            return _present(item, actor, case)
         if int(item["version"]) != expected:
             raise TherapeuticAssessmentError(
                 "version_conflict",
                 "保护记录已更新，请刷新后重试。",
                 409,
             )
-        candidate = {**item, **refs}
-        status = _status(candidate)
+        status = _status({**item, **refs}, case)
         timestamp = now_iso()
-        conn.execute(
+        changed = conn.execute(
             """UPDATE therapeutic_assessment_child_safeguards
             SET t3_evidence_ref = ?, ethics_evidence_ref = ?, pilot_evidence_ref = ?,
                 status = ?, version = version + 1, last_actor_id = ?, updated_at = ?
@@ -394,6 +393,8 @@ def update_gates(
                 expected,
             ),
         )
+        if changed.rowcount != 1:
+            raise TherapeuticAssessmentError("version_conflict", "保护记录已更新，请刷新后重试。", 409)
         _event(
             conn,
             case_id,
@@ -412,11 +413,11 @@ def update_gates(
             case_id,
             {"status": status, "evidence_refs_recorded": True},
         )
-        conn.commit()
-        return _present(_row(conn, case_id), actor)
+        return _present(_row(conn, case_id), actor, case)
 
 
 def get_safeguard(actor: dict, case_id: str) -> dict:
+    actor = _formal_actor(actor)
     with get_connection() as conn:
         case = _case_row(conn, case_id)
         item = _row(conn, case_id)
@@ -430,4 +431,4 @@ def get_safeguard(actor: dict, case_id: str) -> dict:
             {"status": item["status"]},
         )
         conn.commit()
-        return _present(item, actor)
+        return _present(item, actor, case)

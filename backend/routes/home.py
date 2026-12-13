@@ -31,7 +31,7 @@ def get_home_bootstrap():
         peers = count_peers_by_scene(conn=conn)
         safety = get_user_safety_state(user_id, conn=conn)
         unread_messages_count = int(conn.execute(
-            "SELECT COUNT(*) AS count FROM messages WHERE user_id = ? AND status = 'unread'",
+            "SELECT COUNT(*) AS count FROM messages WHERE user_id = ? AND status = 'unread' AND withdrawn_at IS NULL",
             (user_id,),
         ).fetchone()["count"]) if user_id else 0
     return ok({

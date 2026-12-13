@@ -7,11 +7,16 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from database import get_connection, json_loads, new_id, now_iso, row_to_dict
+from database import connection_scope, get_connection, new_id, now_iso, row_to_dict
+from services.research_access_service import ResearchAccessError
+from services.research_analysis_service import visible_analysis_rates
 from services.reliability_service import (
     ALLOWED_REASON_CODES,
     ReliabilityError,
+    _get_job,
+    _integer_field,
     _record_job_action,
+    _require_object,
     create_job,
 )
 
@@ -51,14 +56,8 @@ def _job_dict(row) -> dict:
     return item
 
 
-def _job(conn, job_id: str):
-    row = conn.execute("SELECT * FROM reliable_jobs WHERE id = ?", (job_id,)).fetchone()
-    if row is None:
-        raise ReliabilityError("not_found", "没有找到该计算任务。", 404)
-    return row
-
-
 def dispatch(actor: dict, payload: dict) -> tuple[dict, bool]:
+    _require_object(payload)
     keys = {str(key) for key in payload}
     sensitive = sorted(keys & SENSITIVE_KEYS)
     if sensitive:
@@ -79,94 +78,76 @@ def dispatch(actor: dict, payload: dict) -> tuple[dict, bool]:
     capability_item = registry["capabilities"].get(capability)
     if not capability_item:
         raise ReliabilityError("validation_error", "计算能力未登记。")
-    max_attempts = int(payload.get("max_attempts") or 3)
+    max_attempts = _integer_field(payload, "max_attempts", 3)
     if max_attempts < 1 or max_attempts > int(registry["resource_limits"]["max_attempts"]):
         raise ReliabilityError("resource_limit_exceeded", "最大尝试次数超过资源上限。")
     job_payload = {
         "job_type": capability_item["job_type"],
-        "source_type": str(payload.get("source_type") or ""),
-        "source_id": str(payload.get("source_id") or ""),
-        "idempotency_key": str(payload.get("idempotency_key") or ""),
+        "source_type": payload.get("source_type"),
+        "source_id": payload.get("source_id"),
+        "idempotency_key": payload.get("idempotency_key"),
         "max_attempts": max_attempts,
     }
-    return create_job(actor, job_payload)
+    # Never merge request metadata into this policy. The shared lease
+    # endpoint must distinguish these jobs from older generic queue entries.
+    limits = registry["resource_limits"]
+    return create_job(actor, job_payload, harness_policy={
+        "execution_contract": registry["schema"],
+        "job_type": capability_item["job_type"],
+        "lease_seconds_min": limits["lease_seconds_min"],
+        "lease_seconds_max": limits["lease_seconds_max"],
+    })
+
+
+def _transition(actor: dict, job_id: str, action: str, reason: str | None = None) -> dict:
+    allowed, target = {
+        "cancel": ({"pending", "retrying", "leased", "suspended"}, "canceled"),
+        "freeze": ({"pending", "retrying", "leased"}, "suspended"),
+        "resume": ({"suspended"}, "pending"),
+    }[action]
+    with connection_scope() as conn:
+        item = _get_job(conn, job_id, lock=True)
+        before = item["status"]
+        if before not in allowed:
+            raise ReliabilityError("job_state_conflict", "当前任务状态不允许此操作。", 409)
+        timestamp = now_iso()
+        available_at = timestamp if action == "resume" else item["available_at"]
+        changed = conn.execute(
+            """UPDATE reliable_jobs SET status = ?, available_at = ?, lease_owner = NULL,
+               lease_expires_at = NULL, updated_at = ? WHERE id = ? AND status = ?""",
+            (target, available_at, timestamp, job_id, before),
+        )
+        if changed.rowcount != 1:
+            raise ReliabilityError("job_state_conflict", "任务状态已变化，请重新读取。", 409)
+        _record_job_action(
+            conn, job_id, actor["id"], action, before, target,
+            metadata={"reason_code": reason} if reason else None,
+        )
+        return _job_dict(_get_job(conn, job_id))
 
 
 def cancel(actor: dict, job_id: str) -> dict:
-    timestamp = now_iso()
-    with get_connection() as conn:
-        row = _job(conn, job_id)
-        item = row_to_dict(row)
-        before = str(item["status"])
-        if before not in {"pending", "retrying", "leased", "suspended"}:
-            raise ReliabilityError("job_state_conflict", "该任务当前不能取消。", 409)
-        conn.execute(
-            """UPDATE reliable_jobs SET status = 'canceled', lease_owner = NULL,
-               lease_expires_at = NULL, updated_at = ? WHERE id = ?""",
-            (timestamp, job_id),
-        )
-        _record_job_action(conn, job_id, actor["id"], "cancel", before, "canceled")
-        conn.commit()
-        return _job_dict(_job(conn, job_id))
+    return _transition(actor, job_id, "cancel")
 
 
 def freeze(actor: dict, job_id: str, payload: dict) -> dict:
+    _require_object(payload)
     reason = str(payload.get("reason_code") or "")
     if reason not in ALLOWED_REASON_CODES:
         raise ReliabilityError("validation_error", "需要选择受控冻结原因。")
-    timestamp = now_iso()
-    with get_connection() as conn:
-        row = _job(conn, job_id)
-        item = row_to_dict(row)
-        before = str(item["status"])
-        if before not in {"pending", "retrying", "leased"}:
-            raise ReliabilityError("job_state_conflict", "该任务当前不能冻结。", 409)
-        conn.execute(
-            """UPDATE reliable_jobs SET status = 'suspended', lease_owner = NULL,
-               lease_expires_at = NULL, updated_at = ? WHERE id = ?""",
-            (timestamp, job_id),
-        )
-        _record_job_action(
-            conn,
-            job_id,
-            actor["id"],
-            "freeze",
-            before,
-            "suspended",
-            metadata={"reason_code": reason},
-        )
-        conn.commit()
-        return _job_dict(_job(conn, job_id))
+    return _transition(actor, job_id, "freeze", reason)
 
 
 def resume(actor: dict, job_id: str, payload: dict) -> dict:
+    _require_object(payload)
     reason = str(payload.get("reason_code") or "")
     if reason not in ALLOWED_REASON_CODES:
         raise ReliabilityError("validation_error", "需要选择受控恢复原因。")
-    timestamp = now_iso()
-    with get_connection() as conn:
-        row = _job(conn, job_id)
-        if str(row["status"]) != "suspended":
-            raise ReliabilityError("job_state_conflict", "只有冻结任务可以恢复。", 409)
-        conn.execute(
-            """UPDATE reliable_jobs SET status = 'pending', available_at = ?,
-               lease_owner = NULL, lease_expires_at = NULL, updated_at = ? WHERE id = ?""",
-            (timestamp, timestamp, job_id),
-        )
-        _record_job_action(
-            conn,
-            job_id,
-            actor["id"],
-            "resume",
-            "suspended",
-            "pending",
-            metadata={"reason_code": reason},
-        )
-        conn.commit()
-        return _job_dict(_job(conn, job_id))
+    return _transition(actor, job_id, "resume", reason)
 
 
 def heartbeat(payload: dict) -> dict:
+    _require_object(payload)
     unknown = set(payload) - {"worker_id", "capacity", "active_jobs"}
     if unknown:
         raise ReliabilityError(
@@ -174,12 +155,12 @@ def heartbeat(payload: dict) -> dict:
             "worker心跳只接受容量元数据。",
             details={"unknown_fields": sorted(unknown)},
         )
-    worker_id = str(payload.get("worker_id") or "")
-    capacity = int(payload.get("capacity") or 0)
-    active_jobs = int(payload.get("active_jobs") or 0)
+    worker_id = payload.get("worker_id")
+    capacity = _integer_field(payload, "capacity", 0)
+    active_jobs = _integer_field(payload, "active_jobs", 0)
     limits = contract()["resource_limits"]
     if (
-        len(worker_id) < 4
+        not isinstance(worker_id, str) or len(worker_id.strip()) < 4
         or capacity < 1
         or capacity > int(limits["heartbeat_capacity_max"])
         or active_jobs < 0
@@ -224,59 +205,49 @@ def _duration_ms(start: str | None, end: str | None) -> float:
         return 0.0
 
 
-def metrics() -> dict:
+def metrics(actor: dict) -> dict:
     job_types = tuple(item["job_type"] for item in contract()["capabilities"].values())
     placeholders = ",".join("?" for _ in job_types)
-    with get_connection() as conn:
-        jobs = [
-            row_to_dict(row)
-            for row in conn.execute(
-                f"SELECT * FROM reliable_jobs WHERE job_type IN ({placeholders})",
-                job_types,
-            ).fetchall()
-        ]
-        actions = [
-            row_to_dict(row)
-            for row in conn.execute(
-                f"""SELECT a.* FROM reliable_job_actions a
-                    JOIN reliable_jobs j ON j.id = a.job_id
-                    WHERE j.job_type IN ({placeholders}) AND a.action IN ('claim', 'reclaim')""",
-                job_types,
-            ).fetchall()
-        ]
-        artifacts = [
-            row_to_dict(row)
-            for row in conn.execute(
-                "SELECT metrics_json FROM research_analysis_artifacts WHERE deleted_at IS NULL"
-            ).fetchall()
-        ]
+    formal = {"id": actor["id"], "role": actor.get("original_role") or actor["role"]}
+    with connection_scope() as conn:
+        if getattr(conn, "provider", "sqlite") == "sqlite":
+            conn.execute("BEGIN")
+        try:
+            coverage, abstention = visible_analysis_rates(conn, formal)
+        except ResearchAccessError as exc:
+            raise ReliabilityError(exc.code, exc.message, exc.status) from exc
+        # System health counters remain aggregate. Never project source IDs,
+        # raw job payloads or worker references into this dashboard.
+        status_rows = conn.execute(
+            f"""SELECT status, COUNT(*) AS total FROM reliable_jobs
+                WHERE job_type IN ({placeholders}) GROUP BY status""",
+            job_types,
+        ).fetchall()
+        counts = {row["status"]: int(row["total"]) for row in status_rows}
+        total = sum(counts.values())
+        failures = counts.get("retrying", 0) + counts.get("dead_letter", 0)
+        throughput = counts.get("completed", 0)
+        actions = conn.execute(
+            f"""SELECT j.created_at AS enqueued, a.created_at AS claimed
+                FROM reliable_job_actions a JOIN reliable_jobs j ON j.id = a.job_id
+                WHERE j.job_type IN ({placeholders}) AND a.action IN ('claim', 'reclaim')""",
+            job_types,
+        )
+        total_ms = 0.0
+        count = 0
+        for row in actions:
+            total_ms += _duration_ms(row["enqueued"], row["claimed"])
+            count += 1
         backlog_row = conn.execute(
             """SELECT COUNT(*) AS count FROM research_work_items
                WHERE status IN ('open', 'claimed', 'processing', 'waiting', 'dead_letter')"""
         ).fetchone()
-    total = len(jobs)
-    failures = sum(item["status"] in {"retrying", "dead_letter"} for item in jobs)
-    throughput = sum(item["status"] == "completed" for item in jobs)
-    created = {item["id"]: item["created_at"] for item in jobs}
-    queue_durations = [
-        _duration_ms(created.get(item["job_id"]), item["created_at"])
-        for item in actions
-        if item["job_id"] in created
-    ]
-    coverage_values: list[float] = []
-    abstention_values: list[float] = []
-    for artifact in artifacts:
-        value = json_loads(artifact.get("metrics_json"), {})
-        if isinstance(value.get("coverage_rate"), (int, float)):
-            coverage_values.append(float(value["coverage_rate"]))
-        if isinstance(value.get("unknown_rate"), (int, float)):
-            abstention_values.append(float(value["unknown_rate"]))
     return {
         "throughput": throughput,
-        "queue_duration_ms": round(sum(queue_durations) / len(queue_durations), 2) if queue_durations else 0.0,
+        "queue_duration_ms": round(total_ms / count, 2) if count else 0.0,
         "failure_rate": round(failures / total, 4) if total else 0.0,
-        "coverage_rate": round(sum(coverage_values) / len(coverage_values), 4) if coverage_values else 0.0,
-        "abstention_rate": round(sum(abstention_values) / len(abstention_values), 4) if abstention_values else 0.0,
+        "coverage_rate": coverage,
+        "abstention_rate": abstention,
         "cost_microunits": 0,
         "human_backlog": int(backlog_row["count"] if backlog_row else 0),
         "production_observation": False,

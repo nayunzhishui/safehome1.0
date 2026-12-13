@@ -22,10 +22,12 @@ from database import (
     rows_to_dicts,
     write_audit_log,
 )
-from services.affect_model_benchmark_service import (
-    compare_affect_candidates,
-    synthetic_case_partition,
-    triage_text,
+from services.affect_model_benchmark_service import evaluate_shadow_candidate
+from services.offline_benchmark_service import (
+    ANNOTATION_DATASET_ID,
+    load_synthetic_affect_dataset,
+    lock_benchmark_runtime,
+    require_benchmark_enabled,
 )
 
 
@@ -47,45 +49,47 @@ class AffectShadowError(ValueError):
         self.details = details or {}
 
 
-def _read_json(path: Path) -> dict:
+def _read_asset(path: Path) -> tuple[dict, str]:
+    """Hash the very same bytes that will be parsed and evaluated."""
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        raw = path.read_bytes()
+        payload = json.loads(raw.decode("utf-8"))
+        if not isinstance(payload, dict):
+            raise ValueError("expected asset object")
+        return payload, hashlib.sha256(raw).hexdigest()
+    except (OSError, ValueError, RecursionError) as exc:
         raise AffectShadowError(
             "shadow_asset_invalid", f"影子执行制品不可用：{path.name}", 503
         ) from exc
 
 
 def _content_json(filename: str) -> dict:
-    return _read_json(Path(current_app.config["CONTENT_DIR"]) / filename)
+    return _read_asset(Path(current_app.config["CONTENT_DIR"]) / filename)[0]
 
 
-def _sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def _asset_snapshot(code_commit: str) -> dict:
+def _load_assets(code_commit: str) -> tuple[dict, dict, dict, dict]:
     if not COMMIT_PATTERN.fullmatch(str(code_commit or "").lower()):
         raise AffectShadowError(
             "code_commit_required", "模型注册必须提供40位Git commit哈希"
         )
     content_dir = Path(current_app.config["CONTENT_DIR"])
     registry_path = content_dir / "affect_model_candidate_registry.json"
-    dataset_path = content_dir / "synthetic_affect_benchmark_240.json"
     lexicon_path = PROJECT_ROOT / "config" / "affect-emotion-terms.json"
     if not lexicon_path.exists():
         lexicon_path = (
             PROJECT_ROOT / "analysis" / "text_analysis" / "dictionaries" / "emotion_terms.json"
         )
-    registry = _read_json(registry_path)
-    dataset = _read_json(dataset_path)
-    lexicon_hash = _sha256(lexicon_path)
+    registry, registry_hash = _read_asset(registry_path)
+    dataset = load_synthetic_affect_dataset()
+    lexicon, lexicon_hash = _read_asset(lexicon_path)
+    if registry.get("dataset_id") != ANNOTATION_DATASET_ID or registry.get("production_replacement_allowed") is not False:
+        raise AffectShadowError("shadow_asset_invalid", "模型登记仅允许当前合成基准", 409)
     threshold_hash = hashlib.sha256(
         json_dumps(registry["abstention_policy"]).encode("utf-8")
     ).hexdigest()
     snapshot = {
         "registry_version": registry["version"],
-        "registry_hash": _sha256(registry_path),
+        "registry_hash": registry_hash,
         "lexicon_hash": lexicon_hash,
         "threshold_hash": threshold_hash,
         "feature_version": registry["feature_contract"]["version"],
@@ -97,7 +101,7 @@ def _asset_snapshot(code_commit: str) -> dict:
     snapshot["asset_manifest_hash"] = hashlib.sha256(
         json_dumps(snapshot).encode("utf-8")
     ).hexdigest()
-    return snapshot
+    return snapshot, registry, dataset, lexicon
 
 
 def _decode_version(row) -> dict:
@@ -114,9 +118,9 @@ def _decode_run(row) -> dict:
 
 
 def register_model_version(actor: dict, code_commit: str) -> dict:
+    require_benchmark_enabled()
     policy = _content_json("affect_shadow_execution_policy.json")
-    registry = _content_json("affect_model_candidate_registry.json")
-    snapshot = _asset_snapshot(code_commit)
+    snapshot, registry, _, _ = _load_assets(code_commit)
     candidate = next(
         (
             item
@@ -132,6 +136,7 @@ def register_model_version(actor: dict, code_commit: str) -> dict:
     timestamp = now_iso()
     model_id = new_id("omv")
     with get_connection() as conn:
+        require_benchmark_enabled(lock_benchmark_runtime(conn))
         existing = conn.execute(
             "SELECT * FROM offline_model_versions "
             "WHERE candidate_id = ? AND model_version = ? AND asset_manifest_hash = ?",
@@ -196,8 +201,7 @@ def list_model_versions() -> dict:
     }
 
 
-def _assert_assets_unchanged(model: dict) -> dict:
-    snapshot = _asset_snapshot(model["code_commit"])
+def _assert_assets_unchanged(model: dict, snapshot: dict) -> None:
     comparisons = {
         "registry_version": model["registry_version"],
         "lexicon_hash": model["lexicon_hash"],
@@ -219,23 +223,48 @@ def _assert_assets_unchanged(model: dict) -> dict:
             409,
             {"drift_fields": drift},
         )
-    return snapshot
 
 
-def _dictionary_terms() -> dict[str, list[str]]:
-    lexicon_path = PROJECT_ROOT / "config" / "affect-emotion-terms.json"
-    if not lexicon_path.exists():
-        lexicon_path = (
-            PROJECT_ROOT / "analysis" / "text_analysis" / "dictionaries" / "emotion_terms.json"
-        )
-    payload = _read_json(lexicon_path)
+def _dictionary_terms(payload: dict) -> dict[str, list[str]]:
     terms: dict[str, list[str]] = {}
     for item in payload["terms"]:
         terms.setdefault(str(item["category"]), []).append(str(item["word"]))
     return terms
 
 
+def read_model_control(conn) -> dict:
+    row = conn.execute("SELECT * FROM offline_model_runtime_controls WHERE id = 'global'").fetchone()
+    if row:
+        return row_to_dict(row)
+    return {
+        "id": "global",
+        "mode": "shadow",
+        "active_model_version_id": None,
+        "active_threshold_hash": None,
+        "version": 0,
+        "reason": "initial_shadow_default",
+        "changed_by": "system",
+        "changed_at": None,
+    }
+
+
+def _check_shadow_runtime(conn, model, *, expected_version=None) -> int:
+    control = read_model_control(conn)
+    if control["mode"] != "shadow":
+        raise AffectShadowError("shadow_runtime_inactive", "模型运行已停用或只读降级，仍可查阅历史结果", 409)
+    version = int(control["version"])
+    if expected_version is not None and version != expected_version:
+        raise AffectShadowError("shadow_runtime_changed", "计算期间运行配置已更改，请重新核验", 409)
+    if (
+        control.get("active_model_version_id") not in (None, model["id"])
+        or control.get("active_threshold_hash") not in (None, model["threshold_hash"])
+    ):
+        raise AffectShadowError("shadow_runtime_mismatch", "仅允许使用当前登记的模型与阈值", 409)
+    return version
+
+
 def run_shadow(actor: dict, model_version_id: str, parent_run_id: str | None = None) -> dict:
+    require_benchmark_enabled()
     with get_connection() as conn:
         row = conn.execute(
             "SELECT * FROM offline_model_versions WHERE id = ?", (model_version_id,)
@@ -256,41 +285,28 @@ def run_shadow(actor: dict, model_version_id: str, parent_run_id: str | None = N
                     "回放必须使用父运行登记的模型版本",
                     409,
                 )
-    if not row:
-        raise AffectShadowError("model_version_not_found", "模型版本不存在", 404)
-    model = _decode_version(row)
-    _assert_assets_unchanged(model)
+        if not row:
+            raise AffectShadowError("model_version_not_found", "模型版本不存在", 404)
+        model = _decode_version(row)
+        runtime_version = _check_shadow_runtime(conn, model)
+    snapshot, registry, dataset, lexicon = _load_assets(model["code_commit"])
+    _assert_assets_unchanged(model, snapshot)
     policy = _content_json("affect_shadow_execution_policy.json")
-    dataset = _content_json("synthetic_affect_benchmark_240.json")
-    if dataset.get("contains_real_data") is not False:
-        raise AffectShadowError("real_data_forbidden", "影子执行只允许项目自有合成数据", 403)
-    registry = _content_json("affect_model_candidate_registry.json")
-    terms = _dictionary_terms()
-    metrics = compare_affect_candidates(dataset["cases"], terms, registry)
-    test_cases = [
-        case
-        for case in dataset["cases"]
-        if synthetic_case_partition(case)[1] == "test"
-    ]
-    queue = []
-    queued_ids: set[str] = set()
-    for case in test_cases:
-        triage = triage_text(case["text"], terms, registry)
-        if triage["needs_human_review"]:
-            queue.append({"case_id": case["id"], "reason": triage["reason"]})
-            queued_ids.add(case["id"])
-    selected = next(
-        item
-        for item in metrics["candidates"]
-        if item["candidate_id"] == model["candidate_id"]
+    if (
+        policy.get("active_candidate_id") != model["candidate_id"]
+        or policy.get("allowed_data_classes") != ["synthetic"]
+        or any(policy.get(key) is not False for key in (
+            "participant_effect_allowed", "feedback_write_allowed",
+            "training_card_write_allowed", "raw_text_persistence_allowed",
+        ))
+    ):
+        raise AffectShadowError("shadow_policy_mismatch", "影子运行策略已变更，需重新核验", 409)
+    selected, queue = evaluate_shadow_candidate(
+        dataset["cases"], _dictionary_terms(lexicon), registry, model["candidate_id"]
     )
     expected_unknown = int(selected["metrics"]["unknown_count"])
-    for case in test_cases:
-        if len(queue) >= expected_unknown:
-            break
-        if case["id"] not in queued_ids:
-            queue.append({"case_id": case["id"], "reason": "low_model_confidence"})
-            queued_ids.add(case["id"])
+    if len(queue) != expected_unknown:
+        raise AffectShadowError("shadow_queue_mismatch", "复核队列与模型弃答数量不匹配，未保存", 409)
     sample_count = int(selected["metrics"]["sample_count"])
     known_count = max(0, sample_count - expected_unknown)
     unknown_rate = round(expected_unknown / sample_count, 4) if sample_count else 0.0
@@ -334,11 +350,14 @@ def run_shadow(actor: dict, model_version_id: str, parent_run_id: str | None = N
                 "model_version_id": model_version_id,
                 "input_snapshot_hash": dataset["case_hash"],
                 "result": result,
+                "review_queue": queue,
                 "parent_run_id": parent_run_id,
             }
         ).encode("utf-8")
     ).hexdigest()
     with get_connection() as conn:
+        require_benchmark_enabled(lock_benchmark_runtime(conn))
+        _check_shadow_runtime(conn, model, expected_version=runtime_version)
         conn.execute(
             "INSERT INTO offline_model_shadow_runs "
             "(id, model_version_id, parent_run_id, input_snapshot_hash, result_json, "

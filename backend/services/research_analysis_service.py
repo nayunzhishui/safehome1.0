@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from datetime import datetime, timedelta, timezone
+from itertools import groupby
+from operator import itemgetter
 
 from flask import current_app
 
@@ -15,9 +18,9 @@ from database import (
     new_id,
     now_iso,
     row_to_dict,
-    rows_to_dicts,
     write_audit_log,
 )
+from services.consent_service import is_verified_participant_event
 from services.research_access_service import assert_capability, has_object_scope, require_object_scope
 from services.research_execution_manifest_service import (
     ResearchManifestError,
@@ -50,6 +53,10 @@ PARAMETER_KEYS = {
 METRIC_KEYS = {"coverage_rate", "unknown_rate", "sample_size", "quality_status", "result", "warnings"}
 FORBIDDEN_KEYS = {"text", "raw_text", "content", "body", "prompt", "answer", "diagnosis", "label"}
 BOUNDARY_NOTICE = "结果仅供授权研究者查看，是聚合研究线索，不构成诊断、人格标签、治疗结论或个体自动决策。"
+SYNTHETIC_NOTICE = (
+    "项目自有合成数据，仅供算法演示。类别相邻与家庭结构均为模拟，非语义证据、非参与者观测。"
+    + BOUNDARY_NOTICE
+)
 
 
 class ResearchAnalysisError(Exception):
@@ -67,6 +74,28 @@ def _now() -> datetime:
 
 def _iso(value: datetime) -> str:
     return value.isoformat()
+
+
+def _integer_option(payload: dict, key: str, default: int) -> int:
+    if not isinstance(payload, dict):
+        raise ResearchAnalysisError("validation_error", "请求体应为对象。")
+    value = payload.get(key, default)
+    if isinstance(value, str) and len(value.strip()) <= 10 and value.strip().isdecimal():
+        value = int(value)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ResearchAnalysisError("validation_error", f"{key} 必须是整数。")
+    return value
+
+
+def _control_code(payload: dict, key: str, default: str) -> str:
+    code = payload.get(key, default)
+    if not isinstance(code, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_.:-]{0,63}", code):
+        raise ResearchAnalysisError("validation_error", f"{key} 应为简短的状态代码。")
+    return code
+
+
+def _is_sha256(value: str) -> bool:
+    return isinstance(value, str) and len(value) == 64 and all(char in "0123456789abcdefABCDEF" for char in value)
 
 
 def _hash(value: object) -> str:
@@ -87,22 +116,100 @@ def _expand(item: dict | None) -> dict | None:
     return result
 
 
-def _latest_research_consent(conn, user_id: str) -> dict | None:
-    rows = rows_to_dicts(
-        conn.execute(
-            """SELECT * FROM consent_records
-               WHERE user_id = ? AND consent_type IN ('research_authorization', 'anonymous_research')
-               ORDER BY created_at DESC""",
-            (user_id,),
-        ).fetchall()
+def _utc_timestamp(raw: str) -> datetime | None:
+    """Do not infer a timezone for historical records with an unknown clock."""
+    if not isinstance(raw, str):
+        return None
+    try:
+        value = datetime.fromisoformat(raw)
+        return value.astimezone(timezone.utc) if value.tzinfo is not None else None
+    except (ValueError, OverflowError):
+        return None
+
+
+def _confirmed_refusal(current: list[dict]) -> bool:
+    """Only a clear refusal can change the persistent lifecycle of a snapshot."""
+    refusals = [item for item in current if item["agreed"] == 0 or item["revoked_at"]]
+    if not refusals:
+        return False
+    if len(refusals) == len(current):
+        return True
+    # Before subject IDs were mandatory a legacy opt-out and a formal event
+    # could share a version. A later, dated withdrawal remains effective;
+    # any ambiguous tie blocks use without turning it into a recorded withdrawal.
+    other_times = [_utc_timestamp(item["created_at"]) for item in current if item["agreed"] != 0 and not item["revoked_at"]]
+    if None in other_times:
+        return False
+    latest_other = max(other_times)
+    return any(
+        (withdrawn := _utc_timestamp(item["revoked_at"])) is not None and withdrawn > latest_other
+        for item in refusals
     )
-    latest: dict[str, dict] = {}
-    for item in rows:
-        latest.setdefault(str(item["consent_type"]), item)
-    for key in ("research_authorization", "anonymous_research"):
-        if key in latest and bool(latest[key]["agreed"]):
-            return latest[key]
+
+
+def _research_grants(conn, enrollment_ids: tuple[str, ...]) -> dict:
+    """Current decisions per enrollment and subject. Missing proof is not withdrawal."""
+    if not enrollment_ids:
+        return {}
+    placeholders = ", ".join("?" for _ in enrollment_ids)
+    rows = conn.execute(
+        f"""SELECT e.id AS enrollment_id, e.user_id, e.status AS pilot_status, u.status AS user_status,
+                   c.id, c.subject_id, c.actor_id, c.source, c.event_type, c.consent_type,
+                   c.event_version, c.consent_version, c.agreed, c.revoked_at, c.created_at
+            FROM relationship_pilot_enrollments e JOIN users u ON u.id = e.user_id
+            LEFT JOIN consent_records c ON COALESCE(NULLIF(c.subject_id, ''), c.user_id) = u.id
+              AND c.consent_type IN ('research_authorization', 'anonymous_research')
+              AND COALESCE(c.source, '') <> 'embedded_parent_assessment'
+            WHERE e.id IN ({placeholders})
+            ORDER BY e.id, c.event_version DESC, c.created_at DESC, c.id DESC""",
+        enrollment_ids,
+    )
+    grants = {}
+    identity = itemgetter("enrollment_id", "user_id", "user_status", "pilot_status")
+    for (enrollment_id, user_id, user_status, pilot_status), events in groupby(rows, key=identity):
+        key = (enrollment_id, user_id)
+        current: dict[str, list[dict]] = {}
+        for row in events:
+            kind = row["consent_type"]
+            if kind:
+                batch = current.setdefault(kind, [])
+                if not batch or batch[0]["event_version"] == row["event_version"]:
+                    batch.append(dict(row))
+        if user_status == "deleted" or pilot_status == "withdrawn" or any(
+            _confirmed_refusal(batch) for batch in current.values()
+        ):
+            grants[key] = ("revoked", {})
+            continue
+        latest = {kind: batch[0] for kind, batch in current.items() if len(batch) == 1}
+        if (pilot_status not in ("active", "enrolled", "completed") or not latest or len(latest) != len(current)
+                or any(item["agreed"] != 1 or item["event_type"] != "self_agreed"
+                       or not is_verified_participant_event(item, user_id) for item in latest.values())):
+            grants[key] = ("unverified", {})
+        else:
+            grants[key] = ("verified", latest)
+    return grants
+
+
+def _latest_research_consent(conn, user_id: str, enrollment_id: str) -> dict | None:
+    _, events = _research_grants(conn, (enrollment_id,)).get((enrollment_id, user_id), ("unverified", {}))
+    consent = events.get("research_authorization") or events.get("anonymous_research")
+    if consent:
+        granted_at = _utc_timestamp(consent["created_at"])
+        if granted_at is not None and granted_at <= _now():
+            return consent
     return None
+
+
+def _snapshot_digest(user_id: str, purpose: str, consent: dict, refs: list[dict], *, legacy=False) -> str:
+    payload = {
+        "participant_user_id": user_id,
+        "purpose_code": purpose,
+        "consent_version": consent["consent_version"],
+        "source_refs": sorted(refs, key=lambda item: (item["source_type"], item["source_id"])),
+    }
+    if not legacy:
+        payload.update(consent_type=consent["consent_type"], consent_event_id=consent["id"])
+    return _hash(payload)
 
 
 def _enrollment(conn, enrollment_id: str, participant_user_id: str) -> dict:
@@ -203,6 +310,13 @@ def _assert_job_executor(actor: dict, item: dict, snapshot: dict) -> None:
     assert_capability(actor, "research.analysis.operate")
 
 
+def _check_transition(cursor, *, leased: bool = False) -> None:
+    if cursor.rowcount != 1:
+        if leased:
+            raise ResearchAnalysisError("job_lease_conflict", "执行租约已过期或发生变化。", 409)
+        raise ResearchAnalysisError("job_state_conflict", "任务状态已变化，请刷新后重试。", 409)
+
+
 def _event(
     conn,
     job_id: str,
@@ -232,57 +346,142 @@ def _event(
     )
 
 
-def _freeze_invalid_snapshot(conn, snapshot: dict) -> None:
-    now = _now()
-    status = str(snapshot["authorization_status"])
-    if status != "active":
-        raise ResearchAnalysisError("analysis_suspended", "数据授权已失效，分析任务已冻结。", 409)
-    if datetime.fromisoformat(str(snapshot["expires_at"])) <= now:
-        timestamp = _iso(now)
-        conn.execute(
-            "UPDATE research_analysis_snapshots SET authorization_status = 'expired', suspended_at = ? WHERE id = ?",
-            (timestamp, snapshot["id"]),
-        )
-        conn.execute(
-            """UPDATE research_analysis_jobs SET status = 'expired', expired_at = ?, updated_at = ?
-               WHERE snapshot_id = ? AND status IN ('queued', 'failed', 'suspended')""",
-            (timestamp, timestamp, snapshot["id"]),
-        )
-        conn.execute(
-            "UPDATE research_analysis_artifacts SET status = 'suspended', suspended_at = ? WHERE snapshot_id = ? AND status = 'active'",
-            (timestamp, snapshot["id"]),
-        )
-        conn.commit()
-        raise ResearchAnalysisError("analysis_expired", "数据快照已过期，任务和派生结果已冻结。", 409)
-    if _is_synthetic_snapshot(snapshot):
+def _binding_status(snapshot: dict, grant: tuple, refs: list[dict]) -> str:
+    status, events = grant
+    if status != "verified":
+        return status
+    consent = events.get(snapshot["consent_type"])
+    if not consent or consent["consent_version"] != snapshot["consent_version"]:
+        # A verified replacement type/version invalidates this binding, while
+        # missing evidence for the entire enrollment was handled above.
+        return "superseded"
+    granted = _utc_timestamp(consent["created_at"])
+    created = _utc_timestamp(snapshot["created_at"])
+    if granted is None or created is None:
+        return "unverified_clock"
+    if granted > created:
+        return "superseded"
+    if (not 1 <= len(refs) <= 500 or len(refs) != snapshot["source_count"]
+            or not isinstance(snapshot["purpose_code"], str)
+            or any(ref["source_type"] not in SOURCE_TYPES or not isinstance(ref["source_id"], str)
+                   or not ref["source_id"] or not isinstance(ref["source_version"], str)
+                   or not _is_sha256(ref["source_hash"]) for ref in refs)):
+        return "unverified_sources"
+
+    args = snapshot["participant_user_id"], snapshot["purpose_code"], consent, refs
+    if snapshot["snapshot_hash"] == _snapshot_digest(*args):
+        return "current"
+    # Pre-event-binding snapshots must match the exact previous payload as well
+    # as today's authorization. Never rewrite them or upgrade their evidence.
+    if snapshot["snapshot_hash"] == _snapshot_digest(*args, legacy=True):
+        return "legacy"
+    return "unverified_binding"
+
+
+def _snapshot_checks(conn, snapshots: list[dict], now: datetime) -> dict[str, str]:
+    """Resolve one bounded page without reading participant content or mutating jobs."""
+    checks = {}
+    pending = {}
+    for snapshot in snapshots:
+        sid = snapshot["id"]
+        expires = _utc_timestamp(snapshot["expires_at"])
+        if snapshot["authorization_status"] != "active" or snapshot.get("suspended_at") or snapshot.get("deleted_at"):
+            checks[sid] = "inactive"
+        elif expires is None:
+            checks[sid] = "invalid_expiry"
+        elif expires <= now:
+            checks[sid] = "expired"
+        elif _is_synthetic_snapshot(snapshot):
+            checks[sid] = "synthetic"
+        else:
+            pending[sid] = snapshot
+    if not pending:
+        return checks
+
+    grants = _research_grants(conn, tuple(dict.fromkeys(s["enrollment_id"] for s in pending.values())))
+    links = {sid: [] for sid in pending}
+    placeholders = ", ".join("?" for _ in pending)
+    for row in conn.execute(
+        f"""SELECT snapshot_id, source_type, source_id, source_version, source_hash
+            FROM research_analysis_snapshot_links WHERE snapshot_id IN ({placeholders})""",
+        tuple(pending),
+    ):
+        refs = links[row["snapshot_id"]]
+        if len(refs) <= 500:  # Keep the first excess row to reject invalid oversized sets.
+            refs.append({
+                "source_type": row["source_type"], "source_id": row["source_id"],
+                "source_version": row["source_version"] or "", "source_hash": row["source_hash"],
+            })
+    for sid, snapshot in pending.items():
+        key = (snapshot["enrollment_id"], snapshot["participant_user_id"])
+        checks[sid] = _binding_status(snapshot, grants.get(key, ("unverified", {})), links[sid])
+    return checks
+
+
+_VALID_SNAPSHOT_CHECKS = {"current", "legacy", "synthetic"}
+_TRANSITIONS = {"expired", "revoked", "superseded"}
+
+
+def _apply_snapshot_transition(conn, snapshot_id: str, now: datetime, check: str) -> None:
+    """Keep confirmed lifecycle changes distinct from unavailable or damaged proof."""
+    if check not in _TRANSITIONS:
         return
-    consent = _latest_research_consent(conn, str(snapshot["participant_user_id"]))
-    if not consent or str(consent["consent_version"]) != str(snapshot["consent_version"]):
-        timestamp = _iso(now)
+    timestamp = _iso(now)
+    status = "expired" if check == "expired" else "suspended"
+    transition = conn.execute(
+        """UPDATE research_analysis_snapshots SET authorization_status = ?, suspended_at = ?
+           WHERE id = ? AND authorization_status = 'active' AND suspended_at IS NULL AND deleted_at IS NULL""",
+        (status, timestamp, snapshot_id),
+    )
+    if transition.rowcount != 1:
+        # Another transaction already ended this snapshot's active lifetime.
+        return
+    if check == "expired":
         conn.execute(
-            "UPDATE research_analysis_snapshots SET authorization_status = 'suspended', suspended_at = ? WHERE id = ?",
-            (timestamp, snapshot["id"]),
+            """UPDATE research_analysis_jobs SET status = 'expired', expired_at = ?, updated_at = ?,
+                   lease_owner = NULL, lease_expires_at = NULL
+               WHERE snapshot_id = ? AND status IN ('queued', 'running', 'failed', 'suspended')""",
+            (timestamp, timestamp, snapshot_id),
         )
+    else:
         conn.execute(
             """UPDATE research_analysis_jobs SET status = 'suspended', suspended_at = ?, updated_at = ?,
-               lease_owner = NULL, lease_expires_at = NULL
+                   lease_owner = NULL, lease_expires_at = NULL
                WHERE snapshot_id = ? AND status NOT IN ('canceled', 'expired')""",
-            (timestamp, timestamp, snapshot["id"]),
+            (timestamp, timestamp, snapshot_id),
         )
-        conn.execute(
-            "UPDATE research_analysis_artifacts SET status = 'suspended', suspended_at = ? WHERE snapshot_id = ? AND status = 'active'",
-            (timestamp, snapshot["id"]),
-        )
-        conn.commit()
+    conn.execute(
+        """UPDATE research_analysis_artifacts SET status = 'suspended', suspended_at = ?
+           WHERE snapshot_id = ? AND status = 'active'""",
+        (timestamp, snapshot_id),
+    )
+    conn.commit()
+
+
+def _freeze_invalid_snapshot(conn, snapshot: dict) -> str:
+    now = _now()
+    check = _snapshot_checks(conn, [snapshot], now)[snapshot["id"]]
+    if check in _VALID_SNAPSHOT_CHECKS:
+        return check
+    _apply_snapshot_transition(conn, snapshot["id"], now, check)
+    if check == "inactive":
+        raise ResearchAnalysisError("analysis_suspended", "数据授权已失效，分析任务已冻结。", 409)
+    if check == "invalid_expiry":
+        raise ResearchAnalysisError("analysis_suspended", "无法核实数据快照有效期。", 409)
+    if check == "expired":
+        raise ResearchAnalysisError("analysis_expired", "数据快照已过期，任务和派生结果已冻结。", 409)
+    if check in {"revoked", "superseded"}:
         raise ResearchAnalysisError(
-            "research_authorization_invalid",
-            "研究授权已撤回或版本已变化，任务和派生结果已冻结。",
-            409,
+            "research_authorization_invalid", "研究授权已撤回或发生变化，任务和派生结果已冻结。", 409,
         )
+    raise ResearchAnalysisError(
+        "research_authorization_invalid", "无法核实当前授权与数据快照的一致性，请重新核对或创建快照。", 409,
+    )
 
 
 def create_snapshot(actor: dict, payload: dict) -> tuple[dict, int]:
     assert_capability(actor, "research.analysis.create")
+    expires_in_days = _integer_option(payload, "expires_in_days", 30)
     allowed = {"participant_user_id", "enrollment_id", "purpose_code", "expires_in_days", "source_refs"}
     unknown = set(payload) - allowed
     if unknown:
@@ -291,21 +490,25 @@ def create_snapshot(actor: dict, payload: dict) -> tuple[dict, int]:
     enrollment_id = str(payload.get("enrollment_id") or "").strip()
     purpose_code = str(payload.get("purpose_code") or "").strip()
     refs = payload.get("source_refs")
-    expires_in_days = int(payload.get("expires_in_days") or 30)
     purposes = {"affect_research", "semantic_network_research", "family_topology_research"}
     if not participant_user_id or not enrollment_id or purpose_code not in purposes:
         raise ResearchAnalysisError("validation_error", "参与者、报名记录或研究用途无效。")
     if not isinstance(refs, list) or not refs or len(refs) > 500 or expires_in_days not in range(1, 91):
         raise ResearchAnalysisError("validation_error", "来源引用或有效期无效。")
     normalized: list[dict] = []
+    seen: set[tuple[str, str]] = set()
     for ref in refs:
         if not isinstance(ref, dict) or set(ref) - {"source_type", "source_id", "source_version", "source_hash"}:
             raise ResearchAnalysisError("validation_error", "来源只允许类型、ID、版本和内容指纹。")
         source_type = str(ref.get("source_type") or "")
-        source_id = str(ref.get("source_id") or "")
+        source_id = str(ref.get("source_id") or "").strip()
         source_hash = str(ref.get("source_hash") or "")
-        if source_type not in SOURCE_TYPES or not source_id or len(source_hash) != 64:
+        if source_type not in SOURCE_TYPES or not source_id or not _is_sha256(source_hash):
             raise ResearchAnalysisError("validation_error", "来源引用类型、ID或SHA256无效。")
+        key = (source_type, source_id)
+        if key in seen:
+            raise ResearchAnalysisError("validation_error", "同一快照的来源引用不能重复。")
+        seen.add(key)
         normalized.append(
             {
                 "source_type": source_type,
@@ -317,19 +520,12 @@ def create_snapshot(actor: dict, payload: dict) -> tuple[dict, int]:
     with get_connection() as conn:
         enrollment = _enrollment(conn, enrollment_id, participant_user_id)
         require_object_scope(conn, actor, enrollment, "research.analysis.create")
-        consent = _latest_research_consent(conn, participant_user_id)
+        consent = _latest_research_consent(conn, participant_user_id, enrollment_id)
         if not consent:
             raise ResearchAnalysisError("research_authorization_required", "参与者尚未授权该研究用途。", 409)
         timestamp = now_iso()
         snapshot_id = new_id("analysis_snapshot")
-        snapshot_hash = _hash(
-            {
-                "participant_user_id": participant_user_id,
-                "purpose_code": purpose_code,
-                "consent_version": consent["consent_version"],
-                "source_refs": sorted(normalized, key=lambda item: (item["source_type"], item["source_id"])),
-            }
-        )
+        snapshot_hash = _snapshot_digest(participant_user_id, purpose_code, consent, normalized)
         expires_at = _iso(_now() + timedelta(days=expires_in_days))
         conn.execute(
             """INSERT INTO research_analysis_snapshots
@@ -379,8 +575,24 @@ def create_snapshot(actor: dict, payload: dict) -> tuple[dict, int]:
     return {**result, "raw_text_included": False}, 201
 
 
+def _lock_enqueue(conn, actor: dict) -> None:
+    # Same lock order as work-item actions: actor first, audit chain last.
+    if getattr(conn, "provider", None) == "mysql":
+        conn.execute("SELECT id FROM users WHERE id = ? FOR UPDATE", (actor["id"],)).fetchone()
+    elif not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+
+
 def enqueue_job(actor: dict, payload: dict, idempotency_key: str) -> tuple[dict, int]:
     assert_capability(actor, "research.analysis.create")
+    with get_connection() as conn:
+        _lock_enqueue(conn, actor)
+        return _enqueue_locked(conn, actor, payload, idempotency_key)
+
+
+def _enqueue_locked(conn, actor: dict, payload: dict, idempotency_key: str) -> tuple[dict, int]:
+    """Persist one job and its event/audit in the caller's transaction."""
+    max_attempts = _integer_option(payload, "max_attempts", 3)
     allowed = {"snapshot_id", "analysis_type", "analysis_version", "resource_hash", "parameters", "max_attempts"}
     unknown = set(payload) - allowed
     if unknown:
@@ -393,70 +605,278 @@ def enqueue_job(actor: dict, payload: dict, idempotency_key: str) -> tuple[dict,
     analysis_type = str(payload.get("analysis_type") or "")
     analysis_version = str(payload.get("analysis_version") or "")
     resource_hash = str(payload.get("resource_hash") or "")
-    parameters = payload.get("parameters") or {}
-    max_attempts = int(payload.get("max_attempts") or 3)
+    parameters = payload.get("parameters", {})
+    if not isinstance(parameters, dict):
+        raise ResearchAnalysisError("validation_error", "分析参数必须是对象。")
     _assert_safe_shape(parameters, PARAMETER_KEYS)
+    # The generic job framework also supports non-synthetic analysis plans with
+    # their own minimum count. Never coerce a synthetic sample size or seed.
+    for key, lower, upper in (
+        ("synthetic_sample_size", 1, 240),
+        ("minimum_count", 5 if "synthetic_sample_size" in parameters else 1, 50),
+        ("random_seed", -(2**31), 2**31 - 1),
+    ):
+        if key in parameters:
+            value = parameters[key]
+            if type(value) is not int or not lower <= value <= upper:
+                raise ResearchAnalysisError("validation_error", f"{key} 超出允许的整数范围。")
     if (
         len(idempotency_key) < 4
         or analysis_type not in ANALYSIS_TYPES
         or not analysis_version
-        or len(resource_hash) != 64
+        or not _is_sha256(resource_hash)
         or max_attempts not in range(1, 11)
     ):
         raise ResearchAnalysisError("validation_error", "幂等键、分析类型、版本、资源SHA256或重试次数无效。")
-    with get_connection() as conn:
-        snapshot = _snapshot(conn, snapshot_id)
-        _require_snapshot_scope(conn, actor, snapshot, "research.analysis.create")
-        _freeze_invalid_snapshot(conn, snapshot)
-        existing = conn.execute(
-            "SELECT * FROM research_analysis_jobs WHERE created_by = ? AND idempotency_key = ?",
-            (actor["id"], idempotency_key),
-        ).fetchone()
-        if existing:
-            conn.commit()
-            return _expand(row_to_dict(existing)), 200
-        timestamp = now_iso()
-        job_id = new_id("analysis_job")
-        conn.execute(
-            """INSERT INTO research_analysis_jobs
-               (id, snapshot_id, analysis_type, analysis_version, resource_hash, parameters_json,
-                idempotency_key, status, attempt_count, max_attempts, available_at, shadow_mode,
-                created_by, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', 0, ?, ?, 1, ?, ?, ?)""",
-            (
-                job_id,
-                snapshot_id,
-                analysis_type,
-                analysis_version,
-                resource_hash.lower(),
-                json_dumps(parameters),
-                idempotency_key,
-                max_attempts,
-                timestamp,
-                actor["id"],
-                timestamp,
-                timestamp,
-            ),
-        )
-        _event(
-            conn,
+    snapshot = _snapshot(conn, snapshot_id)
+    _require_snapshot_scope(conn, actor, snapshot, "research.analysis.create")
+    _freeze_invalid_snapshot(conn, snapshot)
+    existing = conn.execute(
+        "SELECT * FROM research_analysis_jobs WHERE created_by = ? AND idempotency_key = ?",
+        (actor["id"], idempotency_key),
+    ).fetchone()
+    if existing:
+        # A retry key identifies one immutable request, not every job by the actor.
+        if (
+            existing["snapshot_id"] != snapshot_id
+            or existing["analysis_type"] != analysis_type
+            or existing["analysis_version"] != analysis_version
+            or existing["resource_hash"] != resource_hash.lower()
+            or int(existing["max_attempts"]) != max_attempts
+            or _hash(json_loads(existing["parameters_json"], {})) != _hash(parameters)
+        ):
+            raise ResearchAnalysisError("idempotency_conflict", "该幂等键已用于其他分析任务。", 409)
+        return _job_receipt(conn, row_to_dict(existing)), 200
+    timestamp = now_iso()
+    job_id = new_id("analysis_job")
+    conn.execute(
+        """INSERT INTO research_analysis_jobs
+           (id, snapshot_id, analysis_type, analysis_version, resource_hash, parameters_json,
+            idempotency_key, status, attempt_count, max_attempts, available_at, shadow_mode,
+            created_by, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', 0, ?, ?, 1, ?, ?, ?)""",
+        (
             job_id,
+            snapshot_id,
+            analysis_type,
+            analysis_version,
+            resource_hash.lower(),
+            json_dumps(parameters),
+            idempotency_key,
+            max_attempts,
+            timestamp,
             actor["id"],
-            "enqueue",
-            "none",
-            "queued",
-            metadata={"analysis_type": analysis_type, "raw_text_included": False},
+            timestamp,
+            timestamp,
+        ),
+    )
+    _event(
+        conn,
+        job_id,
+        actor["id"],
+        "enqueue",
+        "none",
+        "queued",
+        metadata={"analysis_type": analysis_type, "raw_text_included": False},
+    )
+    write_audit_log(
+        conn,
+        "research_analysis_job_enqueued",
+        actor["id"],
+        "research_analysis_job",
+        job_id,
+        {"analysis_type": analysis_type, "snapshot_id": snapshot_id, "shadow_mode": True},
+    )
+    return _expand(_job(conn, job_id)), 201
+
+
+def _artifact_hash(job_id: str, snapshot_hash: str, version: str, manifest_hash: str, metrics: dict) -> str:
+    return _hash(
+        {
+            "job_id": job_id,
+            "snapshot_hash": snapshot_hash,
+            "analysis_version": version,
+            "execution_manifest_hash": manifest_hash,
+            "metrics": metrics,
+        }
+    )
+
+
+def _visible_artifacts(conn, job_ids: list[str]) -> dict[str, dict]:
+    """Project only results still bound to authorized, successful jobs on this page."""
+    if not job_ids:
+        return {}
+    placeholders = ", ".join("?" for _ in job_ids)
+    rows = conn.execute(
+        f"""SELECT a.*, s.snapshot_hash, m.manifest_hash
+            FROM research_analysis_artifacts a
+            JOIN research_analysis_jobs j
+              ON j.id = a.job_id AND j.result_artifact_id = a.id AND j.status = 'succeeded'
+             AND j.snapshot_id = a.snapshot_id AND j.analysis_version = a.analysis_version
+             AND j.analysis_type = a.analysis_type
+            JOIN research_analysis_snapshots s
+              ON s.id = j.snapshot_id AND s.authorization_status = 'active'
+             AND s.deleted_at IS NULL AND s.suspended_at IS NULL
+            JOIN research_execution_manifests m
+              ON m.id = a.execution_manifest_id AND m.job_id = j.id AND m.status = 'consumed'
+             AND m.input_snapshot_hash = s.snapshot_hash AND m.algorithm_version = j.analysis_version
+             AND m.source_hash = j.resource_hash
+            WHERE a.job_id IN ({placeholders}) AND a.status = 'active'
+              AND a.visibility = 'researcher_only' AND a.deleted_at IS NULL AND a.suspended_at IS NULL""",
+        tuple(job_ids),
+    ).fetchall()
+    results = {}
+    for row in rows:
+        try:
+            artifact = _expand(row_to_dict(row))
+        except (ValueError, RecursionError):
+            # One corrupt retained row must not block other authorized results.
+            continue
+        metrics = artifact["metrics"]
+        if not isinstance(metrics, dict) or metrics.get("quality_status") != artifact["quality_status"]:
+            continue
+        digest = _artifact_hash(
+            artifact["job_id"], artifact.pop("snapshot_hash"), artifact["analysis_version"],
+            artifact.pop("manifest_hash"), metrics,
         )
-        write_audit_log(
-            conn,
-            "research_analysis_job_enqueued",
-            actor["id"],
-            "research_analysis_job",
-            job_id,
-            {"analysis_type": analysis_type, "snapshot_id": snapshot_id, "shadow_mode": True},
+        if digest == artifact["artifact_hash"]:
+            results[artifact["job_id"]] = artifact
+    return results
+
+
+def _matches_artifact(item: dict, artifact: dict | None) -> bool:
+    return bool(
+        artifact and item["status"] == "succeeded"
+        and item["snapshot_id"] == artifact["snapshot_id"]
+        and item["result_artifact_id"] == artifact["id"]
+    )
+
+
+def _job_receipt(conn, item: dict) -> dict:
+    """Keep the historical artifact reference private unless it is still usable."""
+    receipt = _expand(item)
+    if receipt["result_artifact_id"]:
+        artifact = _visible_artifacts(conn, [receipt["id"]]).get(receipt["id"])
+        if not _matches_artifact(receipt, artifact):
+            receipt["result_artifact_id"] = None
+    return receipt
+
+
+def _attach_artifact(item: dict, artifact: dict | None) -> None:
+    # The web workbench uses the ID (not the metrics) to enable its export button.
+    if not _matches_artifact(item, artifact):
+        artifact = None
+        item["result_artifact_id"] = None
+    item["artifact"] = artifact
+
+
+def _snapshot_visibility(
+    conn, actor: dict, *, read_only: bool = False, snapshot_ids: tuple[str, ...] | None = None
+) -> dict[str, bool]:
+    """Only scoped snapshots are keys; False keeps history visible but hides all results."""
+    if snapshot_ids is None:
+        condition = "s.id IN (SELECT snapshot_id FROM research_analysis_jobs)"
+        params = ()
+    elif snapshot_ids:
+        condition = f"s.id IN ({', '.join('?' for _ in snapshot_ids)})"
+        params = snapshot_ids
+    else:
+        return {}
+    snapshots = conn.execute(
+        f"""SELECT s.id, s.enrollment_id, s.participant_user_id, s.consent_type, s.consent_version,
+                   s.authorization_status, s.created_at, s.expires_at, s.suspended_at, s.deleted_at,
+                   s.purpose_code, s.source_count, s.snapshot_hash, e.id AS matched_enrollment
+            FROM research_analysis_snapshots s
+            LEFT JOIN relationship_pilot_enrollments e
+              ON e.id = s.enrollment_id AND e.user_id = s.participant_user_id
+            WHERE {condition}""",
+        params,
+    ).fetchall()
+    scoped = []
+    scope = {}
+    for row in snapshots:
+        snapshot = row_to_dict(row)
+        if not _is_synthetic_snapshot(snapshot):
+            enrollment_id = snapshot["matched_enrollment"]
+            if not enrollment_id:
+                continue
+            if enrollment_id not in scope:
+                enrollment = {"id": enrollment_id, "user_id": snapshot["participant_user_id"]}
+                scope[enrollment_id] = has_object_scope(conn, actor, enrollment)
+            if not scope[enrollment_id]:
+                continue
+        scoped.append(snapshot)
+    visibility = {}
+    for index in range(0, len(scoped), 100):
+        page = scoped[index:index + 100]
+        now = _now()
+        checks = _snapshot_checks(conn, page, now)
+        for snapshot in page:
+            sid = snapshot["id"]
+            check = checks[sid]
+            visibility[sid] = check in _VALID_SNAPSHOT_CHECKS
+            if not read_only:
+                _apply_snapshot_transition(conn, sid, now, check)
+    return visibility
+
+
+def visible_analysis_rates(conn, actor: dict) -> tuple[float, float]:
+    """Mean of the same verified artifacts the caller may currently open.
+
+    Only rate pairs leave the analysis service. Keyset pages bound memory even
+    when the operating history is long, and telemetry never changes a job.
+    """
+    assert_capability(actor, "research.analysis.read")
+    total_coverage = total_unknown = 0.0
+    count = 0
+    cursor = ""
+    while True:
+        page = conn.execute(
+            """SELECT id, snapshot_id FROM research_analysis_jobs
+               WHERE status = 'succeeded' AND result_artifact_id IS NOT NULL AND id > ?
+               ORDER BY id LIMIT 100""",
+            (cursor,),
+        ).fetchall()
+        if not page:
+            break
+        cursor = page[-1]["id"]
+        links = {row["id"]: row["snapshot_id"] for row in page}
+        visible = _snapshot_visibility(
+            conn, actor, read_only=True, snapshot_ids=tuple(dict.fromkeys(links.values())),
         )
-        conn.commit()
-        return _expand(_job(conn, job_id)), 201
+        authorized = [job_id for job_id, sid in links.items() if visible.get(sid)]
+        for job_id, artifact in _visible_artifacts(conn, authorized).items():
+            if links[job_id] != artifact["snapshot_id"]:
+                continue
+            values = artifact["metrics"]
+            coverage, unknown = values.get("coverage_rate"), values.get("unknown_rate")
+            if not all(type(rate) in (int, float) and 0 <= rate <= 1 for rate in (coverage, unknown)):
+                continue
+            total_coverage += coverage
+            total_unknown += unknown
+            count += 1
+    if not count:
+        return 0.0, 0.0
+    return round(total_coverage / count, 4), round(total_unknown / count, 4)
+
+
+def _job_page(conn, page: dict[str, str], visibility: dict[str, bool]) -> list[dict]:
+    if not page:
+        return []
+    placeholders = ", ".join("?" for _ in page)
+    rows = conn.execute(
+        f"SELECT * FROM research_analysis_jobs WHERE id IN ({placeholders})",
+        tuple(page),
+    ).fetchall()
+    # Keep the original sort order; skip jobs that changed snapshots between reads.
+    jobs = {row["id"]: row for row in rows if page[row["id"]] == row["snapshot_id"]}
+    items = [_expand(row_to_dict(jobs[key])) for key in page if key in jobs]
+    artifacts = _visible_artifacts(conn, [
+        item["id"] for item in items if visibility[item["snapshot_id"]] and item["status"] == "succeeded"
+    ])
+    for item in items:
+        _attach_artifact(item, artifacts.get(item["id"]))
+    return items
 
 
 def list_jobs(actor: dict, status: str = "", limit: int = 50, offset: int = 0) -> dict:
@@ -469,42 +889,29 @@ def list_jobs(actor: dict, status: str = "", limit: int = 50, offset: int = 0) -
     counts["total"] = 0
     total = 0
     with get_connection() as conn:
+        visibility = _snapshot_visibility(conn, actor)
+        # Count only after revocations/expiry have frozen every affected job. Never
+        # load parameters or result metrics for jobs outside the requested page.
         rows = conn.execute(
-            "SELECT * FROM research_analysis_jobs ORDER BY created_at DESC, id DESC",
+            "SELECT id, snapshot_id, status FROM research_analysis_jobs ORDER BY created_at DESC, id DESC",
         ).fetchall()
-        items = []
+        page = {}
         for row in rows:
-            item = _expand(row_to_dict(row))
-            # 逐项按对象范围过滤：researcher/supervisor 只能看到被授权参与者的任务，
-            # admin 全量可见；避免列表接口泄漏他人任务参数与指标。
-            try:
-                snapshot = _snapshot(conn, str(item["snapshot_id"]))
-                if not _is_synthetic_snapshot(snapshot):
-                    enrollment = _enrollment(conn, str(snapshot["enrollment_id"]), str(snapshot["participant_user_id"]))
-                    if not has_object_scope(conn, actor, enrollment):
-                        continue
-            except ResearchAnalysisError:
+            if row["snapshot_id"] not in visibility:
                 continue
-            snapshot_valid = True
-            try:
-                _freeze_invalid_snapshot(conn, snapshot)
-            except ResearchAnalysisError:
-                item = _expand(_job(conn, item["id"]))
-                snapshot_valid = False
+            state = row["status"]
             counts["total"] += 1
-            counts[item["status"]] = counts.get(item["status"], 0) + 1
-            if status and item["status"] != status:
+            counts[state] = counts.get(state, 0) + 1
+            if status and state != status:
                 continue
             total += 1
-            if total <= offset or len(items) >= limit:
-                continue
-            artifact = conn.execute(
-                "SELECT * FROM research_analysis_artifacts WHERE job_id = ?",
-                (item["id"],),
-            ).fetchone()
-            item["artifact"] = _expand(row_to_dict(artifact)) if snapshot_valid and artifact and artifact["status"] == "active" else None
-            items.append(item)
-    return {"items": items, "count": len(items), "total": total, "counts": counts, "offset": offset, "raw_text_included": False, "boundary_notice": BOUNDARY_NOTICE}
+            if total > offset and len(page) < limit:
+                page[row["id"]] = row["snapshot_id"]
+        items = _job_page(conn, page, visibility)
+    return {
+        "items": items, "count": len(items), "total": total, "counts": counts, "offset": offset,
+        "raw_text_included": False, "boundary_notice": BOUNDARY_NOTICE,
+    }
 
 
 def get_job(actor: dict, job_id: str) -> dict:
@@ -513,13 +920,12 @@ def get_job(actor: dict, job_id: str) -> dict:
         item = _job(conn, job_id)
         snapshot = _snapshot(conn, str(item["snapshot_id"]))
         _require_snapshot_scope(conn, actor, snapshot, "research.analysis.read")
-        snapshot_valid = True
-        try:
-            _freeze_invalid_snapshot(conn, snapshot)
-        except ResearchAnalysisError:
-            conn.commit()
+        now = _now()
+        check = _snapshot_checks(conn, [snapshot], now)[snapshot["id"]]
+        snapshot_valid = check in _VALID_SNAPSHOT_CHECKS
+        if check in _TRANSITIONS:
+            _apply_snapshot_transition(conn, snapshot["id"], now, check)
             item = _job(conn, job_id)
-            snapshot_valid = False
         events = [
             _expand(row_to_dict(row))
             for row in conn.execute(
@@ -527,23 +933,20 @@ def get_job(actor: dict, job_id: str) -> dict:
                 (job_id,),
             ).fetchall()
         ]
-        artifact = conn.execute(
-            "SELECT * FROM research_analysis_artifacts WHERE job_id = ?",
-            (job_id,),
-        ).fetchone()
+        artifact = _visible_artifacts(conn, [job_id]).get(job_id) if snapshot_valid else None
+        _attach_artifact(item, artifact)
         write_audit_log(
             conn,
             "research_analysis_job_viewed",
             actor["id"],
             "research_analysis_job",
             job_id,
-            {"status": item["status"]},
+            {"status": item["status"], "snapshot_check": check},
         )
         conn.commit()
     return {
         **_expand(item),
         "events": events,
-        "artifact": _expand(row_to_dict(artifact)) if snapshot_valid and artifact and artifact["status"] == "active" else None,
         "raw_text_included": False,
         "boundary_notice": BOUNDARY_NOTICE,
     }
@@ -557,41 +960,43 @@ def claim_job(actor: dict, job_id: str, payload: dict) -> dict:
 def _claim_job(actor: dict, job_id: str, payload: dict) -> dict:
     if not current_app.config.get("RESEARCH_ANALYSIS_JOB_EXECUTION_ENABLED", False):
         raise ResearchAnalysisError("analysis_execution_disabled", "当前环境未开启在线分析执行器。", 503)
-    lease_seconds = max(30, min(int(payload.get("lease_seconds") or 300), 3600))
-    force_due = payload.get("force_due") is True
-    now = _now()
+    lease_seconds = max(30, min(_integer_option(payload, "lease_seconds", 300), 3600))
+    force_due = payload.get("force_due", False)
+    if not isinstance(force_due, bool):
+        raise ResearchAnalysisError("validation_error", "force_due 必须为布尔值。")
     with get_connection() as conn:
         item = _job(conn, job_id)
         snapshot = _snapshot(conn, str(item["snapshot_id"]))
         _assert_job_executor(actor, item, snapshot)
         _freeze_invalid_snapshot(conn, snapshot)
+        now = _now()
         prior_status = str(item["status"])
         prior_lease = item.get("lease_expires_at")
+        deadline = _utc_timestamp(prior_lease)
         reclaimed = False
         if item.get("dead_lettered_at"):
             raise ResearchAnalysisError("job_state_conflict", "该任务当前不能领取。", 409)
         if prior_status in {"queued", "failed"}:
-            if not force_due and datetime.fromisoformat(str(item["available_at"])) > now:
+            available = _utc_timestamp(item.get("available_at"))
+            if available is None or prior_lease is not None:
+                raise ResearchAnalysisError("job_state_conflict", "任务调度信息无效，请核对后再领取。", 409)
+            if not force_due and available > now:
                 raise ResearchAnalysisError("job_not_due", "该任务尚未到重试时间。", 409)
-        elif prior_status == "running" and prior_lease and datetime.fromisoformat(str(prior_lease)) < now:
+        elif prior_status == "running" and deadline is not None and deadline <= now:
             # 执行器崩溃或超时后租约过期，允许安全重领，避免任务永久卡在 running。
             reclaimed = True
         else:
             raise ResearchAnalysisError("job_state_conflict", "该任务当前不能领取。", 409)
         expires_at = _iso(now + timedelta(seconds=lease_seconds))
-        # 乐观锁同时绑定 prior_status 与 prior_lease，防止两个执行器同时新领或同时重领。
-        if prior_lease is None:
-            updated = conn.execute(
-                """UPDATE research_analysis_jobs SET status = 'running', lease_owner = ?, lease_expires_at = ?, updated_at = ?
-                   WHERE id = ? AND status = ? AND lease_expires_at IS NULL""",
-                (actor["id"], expires_at, _iso(now), job_id, prior_status),
-            )
-        else:
-            updated = conn.execute(
-                """UPDATE research_analysis_jobs SET status = 'running', lease_owner = ?, lease_expires_at = ?, updated_at = ?
-                   WHERE id = ? AND status = ? AND lease_expires_at = ?""",
-                (actor["id"], expires_at, _iso(now), job_id, prior_status, prior_lease),
-            )
+        # Bind the exact schedule as well as the state. A concurrent retry
+        # can change the backoff while leaving status and lease unchanged.
+        updated = conn.execute(
+            """UPDATE research_analysis_jobs SET status = 'running', lease_owner = ?, lease_expires_at = ?, updated_at = ?
+               WHERE id = ? AND status = ? AND updated_at = ? AND available_at = ? AND dead_lettered_at IS NULL
+                 AND (lease_expires_at = ? OR (lease_expires_at IS NULL AND ? IS NULL))""",
+            (actor["id"], expires_at, _iso(now), job_id, prior_status, item["updated_at"],
+             item["available_at"], prior_lease, prior_lease),
+        )
         if updated.rowcount != 1:
             raise ResearchAnalysisError("job_lease_conflict", "任务已被其他执行器领取。", 409)
         _event(
@@ -603,8 +1008,9 @@ def _claim_job(actor: dict, job_id: str, payload: dict) -> dict:
             "running",
             metadata={"lease_seconds": lease_seconds, "reclaimed_expired_lease": reclaimed},
         )
+        claimed = _expand(_job(conn, job_id))
         conn.commit()
-        return _expand(_job(conn, job_id))
+        return claimed
 
 
 def complete_job(
@@ -624,8 +1030,11 @@ def _complete_job(
     payload: dict,
     *,
     execution_manifest_id: str | None = None,
+    expected_lease: str | None = None,
 ) -> dict:
-    metrics = payload.get("metrics") or {}
+    metrics = payload.get("metrics", {})
+    if not isinstance(metrics, dict):
+        raise ResearchAnalysisError("validation_error", "结果指标应为对象。")
     _assert_safe_shape(metrics, METRIC_KEYS)
     if not execution_manifest_id:
         raise ResearchAnalysisError(
@@ -638,23 +1047,21 @@ def _complete_job(
     sample_size = metrics.get("sample_size")
     quality = str(metrics.get("quality_status") or "")
     if (
-        not isinstance(coverage, (int, float))
+        type(coverage) not in (int, float)
         or not 0 <= coverage <= 1
-        or not isinstance(unknown, (int, float))
+        or type(unknown) not in (int, float)
         or not 0 <= unknown <= 1
-        or not isinstance(sample_size, int)
+        or type(sample_size) is not int
         or sample_size < 0
         or quality not in {"sufficient", "limited", "insufficient"}
     ):
         raise ResearchAnalysisError("validation_error", "结果必须包含合法覆盖率、未知率、样本量和质量状态。")
-    timestamp = now_iso()
     with get_connection() as conn:
         item = _job(conn, job_id)
         snapshot = _snapshot(conn, str(item["snapshot_id"]))
         _assert_job_executor(actor, item, snapshot)
         _freeze_invalid_snapshot(conn, snapshot)
-        if item["status"] != "running" or item["lease_owner"] != actor["id"]:
-            raise ResearchAnalysisError("job_lease_conflict", "只有当前租约持有人可以完成任务。", 409)
+        _checked_lease_time(item, actor, expected_lease)
         try:
             execution_manifest = validate_completion_manifest(
                 conn,
@@ -665,15 +1072,22 @@ def _complete_job(
         except ResearchManifestError as exc:
             raise ResearchAnalysisError(exc.code, exc.message, exc.status, exc.details) from exc
         artifact_id = new_id("analysis_artifact")
-        artifact_hash = _hash(
-            {
-                "job_id": job_id,
-                "snapshot_hash": snapshot["snapshot_hash"],
-                "analysis_version": item["analysis_version"],
-                "execution_manifest_hash": execution_manifest["manifest_hash"],
-                "metrics": metrics,
-            }
+        artifact_hash = _artifact_hash(
+            job_id, snapshot["snapshot_hash"], item["analysis_version"], execution_manifest["manifest_hash"], metrics,
         )
+        # Recheck the absolute deadline after validation. Identity in the
+        # conditional UPDATE uses the exact stored spelling of the lease.
+        timestamp = _iso(_checked_lease_time(item, actor, expected_lease))
+        # Claim the transition before creating the artifact. Both writes and
+        # manifest consumption roll back together if any later step fails.
+        changed = conn.execute(
+            """UPDATE research_analysis_jobs SET status = 'succeeded', result_artifact_id = ?, completed_at = ?,
+               lease_owner = NULL, lease_expires_at = NULL, updated_at = ?
+               WHERE id = ? AND status = 'running' AND lease_owner = ?
+                 AND lease_expires_at = ? AND updated_at = ?""",
+            (artifact_id, timestamp, timestamp, job_id, actor["id"], item["lease_expires_at"], item["updated_at"]),
+        )
+        _check_transition(changed, leased=True)
         conn.execute(
             """INSERT INTO research_analysis_artifacts
                (id, job_id, execution_manifest_id, snapshot_id, analysis_type, analysis_version, metrics_json, artifact_hash,
@@ -689,7 +1103,7 @@ def _complete_job(
                 json_dumps(metrics),
                 artifact_hash,
                 quality,
-                BOUNDARY_NOTICE,
+                SYNTHETIC_NOTICE if metrics["result"].get("data_mode") == "project_owned_synthetic_only" else BOUNDARY_NOTICE,
                 actor["id"],
                 timestamp,
             ),
@@ -698,11 +1112,6 @@ def _complete_job(
             consume_completion_manifest(conn, execution_manifest_id, artifact_id)
         except ResearchManifestError as exc:
             raise ResearchAnalysisError(exc.code, exc.message, exc.status, exc.details) from exc
-        conn.execute(
-            """UPDATE research_analysis_jobs SET status = 'succeeded', result_artifact_id = ?, completed_at = ?,
-               lease_owner = NULL, lease_expires_at = NULL, updated_at = ? WHERE id = ?""",
-            (artifact_id, timestamp, timestamp, job_id),
-        )
         _event(
             conn,
             job_id,
@@ -729,8 +1138,28 @@ def _complete_job(
                 "raw_text_included": False,
             },
         )
+        result = metrics["result"]
+        if result.get("data_mode") == "project_owned_synthetic_only":
+            write_audit_log(
+                conn,
+                "research_analysis_synthetic_executed",
+                actor["id"],
+                "research_analysis_job",
+                job_id,
+                {
+                    "analysis_type": item["analysis_type"],
+                    "analysis_version": item["analysis_version"],
+                    "sample_size": sample_size,
+                    "small_sample_suppressed": result["suppressed"],
+                    "execution_manifest_id": execution_manifest_id,
+                    "manifest_hash": execution_manifest["manifest_hash"],
+                    "reproducibility_status": execution_manifest["reproducibility_status"],
+                    "real_participant_data_used": False,
+                },
+            )
+        completed = _expand(_job(conn, job_id))
         conn.commit()
-        return _expand(_job(conn, job_id))
+        return completed
 
 
 def fail_job(actor: dict, job_id: str, payload: dict) -> dict:
@@ -738,22 +1167,37 @@ def fail_job(actor: dict, job_id: str, payload: dict) -> dict:
     return _fail_job(actor, job_id, payload)
 
 
-def _fail_job(actor: dict, job_id: str, payload: dict) -> dict:
-    error_code = str(payload.get("error_code") or "analysis_failed")[:64]
+def _checked_lease_time(item: dict, actor: dict, expected_lease: str | None) -> datetime:
+    # The deadline identifies an attempt, not just an account. Comparing stored
+    # ISO strings directly would reverse time order for some timezone offsets.
     now = _now()
+    deadline = _utc_timestamp(item.get("lease_expires_at"))
+    if (
+        item["status"] != "running"
+        or item["lease_owner"] != actor["id"]
+        or deadline is None or deadline <= now
+        or (expected_lease is not None and item["lease_expires_at"] != expected_lease)
+    ):
+        raise ResearchAnalysisError("job_lease_conflict", "执行租约已过期或发生变化。", 409)
+    return now
+
+
+def _fail_job(actor: dict, job_id: str, payload: dict, *, expected_lease: str | None = None) -> dict:
+    error_code = _control_code(payload, "error_code", "analysis_failed")
     with get_connection() as conn:
         item = _job(conn, job_id)
         snapshot = _snapshot(conn, str(item["snapshot_id"]))
         _assert_job_executor(actor, item, snapshot)
-        if item["status"] != "running" or item["lease_owner"] != actor["id"]:
-            raise ResearchAnalysisError("job_lease_conflict", "只有当前租约持有人可以记录失败。", 409)
+        _freeze_invalid_snapshot(conn, snapshot)
+        now = _checked_lease_time(item, actor, expected_lease)
         attempts = int(item["attempt_count"] or 0) + 1
         dead = attempts >= int(item["max_attempts"] or 3)
         backoff = min(3600, 60 * (2 ** max(0, attempts - 1)))
-        conn.execute(
+        changed = conn.execute(
             """UPDATE research_analysis_jobs SET status = 'failed', attempt_count = ?, available_at = ?,
                lease_owner = NULL, lease_expires_at = NULL, last_error_code = ?, dead_lettered_at = ?,
-               updated_at = ? WHERE id = ?""",
+               updated_at = ? WHERE id = ? AND status = 'running' AND lease_owner = ?
+                 AND lease_expires_at = ? AND updated_at = ?""",
             (
                 attempts,
                 _iso(now + timedelta(seconds=backoff)),
@@ -761,8 +1205,12 @@ def _fail_job(actor: dict, job_id: str, payload: dict) -> dict:
                 _iso(now) if dead else None,
                 _iso(now),
                 job_id,
+                actor["id"],
+                item["lease_expires_at"],
+                item["updated_at"],
             ),
         )
+        _check_transition(changed, leased=True)
         _event(
             conn,
             job_id,
@@ -794,15 +1242,18 @@ def cancel_job(actor: dict, job_id: str) -> dict:
             raise ResearchAnalysisError("job_state_conflict", "该任务当前不能取消。", 409)
         if actor["role"] != "admin" and str(item["created_by"]) != str(actor["id"]):
             raise ResearchAnalysisError("forbidden", "只能取消本人创建的分析任务。", 403)
-        conn.execute(
+        changed = conn.execute(
             """UPDATE research_analysis_jobs SET status = 'canceled', canceled_at = ?,
-               lease_owner = NULL, lease_expires_at = NULL, updated_at = ? WHERE id = ?""",
-            (timestamp, timestamp, job_id),
+               lease_owner = NULL, lease_expires_at = NULL, updated_at = ?
+               WHERE id = ? AND status = ? AND updated_at = ?""",
+            (timestamp, timestamp, job_id, item["status"], item["updated_at"]),
         )
+        _check_transition(changed)
         _event(conn, job_id, actor["id"], "cancel", item["status"], "canceled")
         write_audit_log(conn, "research_analysis_job_canceled", actor["id"], "research_analysis_job", job_id, {})
+        receipt = _job_receipt(conn, _job(conn, job_id))
         conn.commit()
-        return _expand(_job(conn, job_id))
+        return receipt
 
 
 def recover_job(actor: dict, job_id: str, payload: dict) -> dict:
@@ -817,12 +1268,18 @@ def recover_job(actor: dict, job_id: str, payload: dict) -> dict:
         _freeze_invalid_snapshot(conn, snapshot)
         if item["status"] not in {"failed", "suspended"}:
             raise ResearchAnalysisError("job_state_conflict", "只有失败或已冻结任务可以人工恢复。", 409)
-        conn.execute(
+        # Each job has one immutable artifact slot, even after retention deletion.
+        if item["result_artifact_id"] or conn.execute(
+            "SELECT 1 FROM research_analysis_artifacts WHERE job_id = ?", (job_id,),
+        ).fetchone():
+            raise ResearchAnalysisError("job_state_conflict", "已产出结果的任务不能重跑，请新建任务。", 409)
+        changed = conn.execute(
             """UPDATE research_analysis_jobs SET status = 'queued', attempt_count = 0, available_at = ?,
                dead_lettered_at = NULL, last_error_code = NULL, suspended_at = NULL, updated_at = ?
-               WHERE id = ?""",
-            (timestamp, timestamp, job_id),
+               WHERE id = ? AND status = ? AND updated_at = ?""",
+            (timestamp, timestamp, job_id, item["status"], item["updated_at"]),
         )
+        _check_transition(changed)
         _event(conn, job_id, actor["id"], "recover", item["status"], "queued", metadata={"reason_code": reason})
         write_audit_log(
             conn,
@@ -838,17 +1295,19 @@ def recover_job(actor: dict, job_id: str, payload: dict) -> dict:
 
 def suspend_job(actor: dict, job_id: str, payload: dict) -> dict:
     assert_capability(actor, "research.analysis.operate")
-    reason = str(payload.get("reason_code") or "resource_disabled")[:64]
+    reason = _control_code(payload, "reason_code", "resource_disabled")
     timestamp = now_iso()
     with get_connection() as conn:
         item = _job(conn, job_id)
         if item["status"] in {"canceled", "expired"}:
             raise ResearchAnalysisError("job_state_conflict", "终止任务不能再冻结。", 409)
-        conn.execute(
+        changed = conn.execute(
             """UPDATE research_analysis_jobs SET status = 'suspended', suspended_at = ?,
-               lease_owner = NULL, lease_expires_at = NULL, updated_at = ? WHERE id = ?""",
-            (timestamp, timestamp, job_id),
+               lease_owner = NULL, lease_expires_at = NULL, updated_at = ?
+               WHERE id = ? AND status = ? AND updated_at = ?""",
+            (timestamp, timestamp, job_id, item["status"], item["updated_at"]),
         )
+        _check_transition(changed)
         conn.execute(
             "UPDATE research_analysis_artifacts SET status = 'suspended', suspended_at = ? WHERE job_id = ? AND status = 'active'",
             (timestamp, job_id),
@@ -870,35 +1329,36 @@ def suspend_job(actor: dict, job_id: str, payload: dict) -> dict:
             job_id,
             {"reason_code": reason},
         )
+        receipt = _job_receipt(conn, _job(conn, job_id))
         conn.commit()
-        return _expand(_job(conn, job_id))
+        return receipt
 
 
 def get_artifact(actor: dict, artifact_id: str) -> dict:
     assert_capability(actor, "research.analysis.read")
     with get_connection() as conn:
         row = conn.execute(
-            "SELECT * FROM research_analysis_artifacts WHERE id = ?",
+            "SELECT job_id, snapshot_id FROM research_analysis_artifacts WHERE id = ?",
             (artifact_id,),
         ).fetchone()
         if not row:
             raise ResearchAnalysisError("not_found", "没有找到分析结果。", 404)
-        item = row_to_dict(row)
-        snapshot = _snapshot(conn, str(item["snapshot_id"]))
+        snapshot = _snapshot(conn, str(row["snapshot_id"]))
         _require_snapshot_scope(conn, actor, snapshot, "research.analysis.read")
-        _freeze_invalid_snapshot(conn, snapshot)
-        if item["status"] != "active":
-            raise ResearchAnalysisError("artifact_unavailable", "该派生结果已冻结或删除。", 410)
+        check = _freeze_invalid_snapshot(conn, snapshot)
+        item = _visible_artifacts(conn, [row["job_id"]]).get(row["job_id"])
+        if not item or item["id"] != artifact_id or item["snapshot_id"] != snapshot["id"]:
+            raise ResearchAnalysisError("artifact_unavailable", "该派生结果已冻结、删除或验证失败。", 410)
         write_audit_log(
             conn,
             "research_analysis_artifact_viewed",
             actor["id"],
             "research_analysis_artifact",
             artifact_id,
-            {"quality_status": item["quality_status"]},
+            {"quality_status": item["quality_status"], "snapshot_check": check},
         )
         conn.commit()
-    return {**_expand(item), "raw_text_included": False}
+    return {**item, "raw_text_included": False}
 
 
 def delete_artifact(actor: dict, artifact_id: str, payload: dict) -> dict:

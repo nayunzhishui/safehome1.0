@@ -14,6 +14,7 @@ add one TextSource entry here and its label in the mini program export panel.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from ipaddress import IPv6Address
 import re
 from typing import Callable
 
@@ -53,12 +54,18 @@ TEXT_SOURCES: dict[str, TextSource] = {
 ASSESSMENT_TEXT_SOURCE = "assessment_answers"
 
 _PII_PATTERNS = (
-    ("phone", re.compile(r"(?<!\d)1[3-9]\d{9}(?!\d)"), "[手机号已去标识]"),
+    (
+        "phone",
+        re.compile(
+            r"(?<!\d)(?:(?:\+?86|0086)[ \-]?)?[1１][3-9３-９]\d[ \-]?\d{4}[ \-]?\d{4}(?!\d)"
+        ),
+        "[手机号已去标识]",
+    ),
     (
         "email",
         re.compile(
             r"(?i)(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}"
-            r"(?![A-Z0-9._%+-])"
+            r"(?![A-Z0-9_%+-])"
         ),
         "[邮箱已去标识]",
     ),
@@ -83,13 +90,36 @@ _PII_PATTERNS = (
 )
 
 
+_IPV6_CANDIDATE = re.compile(r"(?<![0-9A-Fa-f:])[0-9A-Fa-f:]{2,39}(?:\.\d{1,3}){0,3}(?![0-9A-Fa-f:])")
+
+
 def mask_identifiers(text: object) -> tuple[str, int]:
     masked = str(text or "")
     total = 0
+
+    def redact_ipv6(match: re.Match) -> str:
+        nonlocal total
+        candidate = match.group()
+        if candidate.count(":") < 2 or not candidate.strip(":"):
+            return candidate
+        try:
+            IPv6Address(candidate)
+        except ValueError:
+            return candidate
+        total += 1
+        return "[网络地址已去标识]"
+
+    if masked.count(":") >= 2:
+        masked = _IPV6_CANDIDATE.sub(redact_ipv6, masked)
     for _category, pattern, replacement in _PII_PATTERNS:
         masked, count = pattern.subn(replacement, masked)
         total += count
     return masked, total
+
+
+def mask_context_value(value: object) -> tuple[object, int]:
+    """Context fields may contain typed text. Preserve missing and numeric values."""
+    return mask_identifiers(value) if isinstance(value, str) else (value, 0)
 
 
 def is_text_source(key: str) -> bool:
@@ -110,10 +140,15 @@ def record_text_rows(source: TextSource, rows, anonymize: Callable[[str], str]) 
                 masked += count
         if not any(texts.values()):
             continue
+        context = {}
+        for field in source.context_fields:
+            if field in row:
+                context[field], count = mask_context_value(row[field])
+                masked += count
         export.append({
             "record_id": row["id"],
             "anonymous_id": anonymize(str(row["user_id"])),
-            **{field: row.get(field) for field in source.context_fields if field in row},
+            **context,
             **texts,
             "identifiers_masked": masked,
             "created_at": row.get("created_at"),
@@ -127,8 +162,14 @@ def assessment_text_rows(rows, lookup: WorksheetLookup, anonymize: Callable[[str
     for raw in rows:
         row = dict(raw)
         worksheet = result_worksheet(row, lookup)
+        # A missing option match can also mean unknown or retired data. It is
+        # not evidence that the participant answered a typed question.
+        typed = {
+            question["id"] for question in worksheet.get("questions") or []
+            if isinstance(question, dict) and question.get("id") and not question.get("options")
+        }
         for item in answered_items(row, worksheet, include_free_text=True):
-            if item["answer_value"] != "":
+            if item["question_id"] not in typed or item["answer_value"] != "":
                 continue
             text, masked = mask_identifiers(item["answer_label"])
             if not text.strip():

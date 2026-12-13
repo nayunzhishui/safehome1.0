@@ -2,26 +2,92 @@
 
 from __future__ import annotations
 
-import json
+import math
 from contextlib import nullcontext
+from functools import cached_property
 from copy import deepcopy
-from functools import lru_cache
-from pathlib import Path
 from typing import Any
 
-from flask import current_app, has_app_context
-
-from config import Config
 from database import get_connection, json_dumps, json_loads, load_content_json, new_id, now_iso, row_to_dict, write_audit_log
 from services.assessment_dimension_guide_service import dimension_thresholds
-from services.content_loader import _freeze
-from services.release_gate_service import filter_and_decorate_clinical_items
+from services.assessment_profile_service import load_profile_catalog
+from services.training_reference_service import (
+    recommendation_catalog, visible_card_ids, visible_reasons, visible_rules,
+)
 
 
 EVALUATIONS_FOR_RECOMMENDATION = {"matches", "partly_matches", "does_not_match", "uncomfortable"}
 LEGACY_STRATEGY_VERSION = "legacy_rule_order_v1"
 ADAPTIVE_STRATEGY_VERSION = "feedback_adaptive_v2"
 RECOMMENDATION_STRATEGIES = {LEGACY_STRATEGY_VERSION, ADAPTIVE_STRATEGY_VERSION}
+
+
+class RecommendationReplayError(ValueError):
+    def __init__(self, code: str, message: str, status: int = 400) -> None:
+        super().__init__(code)
+        self.code, self.message, self.status = code, message, status
+
+
+def lock_training_owner(conn, user_id: str) -> bool:
+    """Serialize a first assignment or receipt even though no child row exists yet."""
+    mysql = getattr(conn, "provider", None) == "mysql"
+    if not mysql and not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    lock = " FOR UPDATE" if mysql else ""
+    account = conn.execute(f"SELECT status FROM users WHERE id = ?{lock}", (user_id,)).fetchone()
+    return account is not None and account["status"] == "active"
+
+
+def decode_training_scores(raw) -> dict | None:
+    """Do not convert unreadable evidence into a new low-risk score."""
+    try:
+        scores = json_loads(raw) if isinstance(raw, str) else raw
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(scores, dict) or not isinstance(scores.get("dimensions", []), list):
+        return None
+    for item in scores.get("dimensions", []):
+        if not isinstance(item, dict):
+            return None
+        score = item.get("score")
+        if isinstance(score, bool) or (isinstance(score, float) and not math.isfinite(score)):
+            return None
+    return scores
+
+
+def training_permitted(risk: dict | None) -> bool:
+    """Legacy results may lack a decision; explicit restrictions always win."""
+    return risk is None or (
+        isinstance(risk, dict)
+        and risk.get("risk_level") != "high"
+        and risk.get("risk_tier") != "high"
+        and not risk.get("needs_confirmation")
+        and risk.get("allow_recommended_training_cards", True) is True
+    )
+
+
+class TrainingRankingContext:
+    """Request-local inputs, shared by one participant's assessment rows only."""
+
+    def __init__(self, user_id: str, conn=None):
+        self.user_id = user_id
+        self.conn = conn
+
+    @cached_property
+    def automatic_strategy(self) -> str:
+        from services.reliability_service import fully_released_for_user
+
+        try:
+            with nullcontext(self.conn) if self.conn is not None else get_connection() as conn:
+                enabled = fully_released_for_user(conn, "training_feedback_adaptive_ranking", self.user_id)
+        except Exception:
+            # No reliable release decision: preserve the non-adaptive baseline.
+            return LEGACY_STRATEGY_VERSION
+        return ADAPTIVE_STRATEGY_VERSION if enabled else LEGACY_STRATEGY_VERSION
+
+    @cached_property
+    def feedback(self) -> dict:
+        return _load_card_feedback(self.user_id, conn=self.conn)
 
 
 def evaluate_training_rules(
@@ -33,16 +99,15 @@ def evaluate_training_rules(
     strategy_version: str | None = None,
     conn=None,
     profile_models: dict | None = None,
+    catalog: dict | None = None,
+    ranking: TrainingRankingContext | None = None,
 ) -> list[dict]:
     """Return assessment training rules whose dimension conditions match scores."""
 
-    if risk_result and risk_result.get("risk_level") == "high":
+    if not training_permitted(risk_result):
         return []
-    if isinstance(scores_json, str):
-        scores = json_loads(scores_json, {}) or {}
-    else:
-        scores = scores_json or {}
-    if (scores.get("risk") or {}).get("risk_level") == "high":
+    scores = decode_training_scores(scores_json)
+    if scores is None or not training_permitted(scores.get("risk")):
         return []
 
     dim_map = {
@@ -58,45 +123,35 @@ def evaluate_training_rules(
             continue
         if _evaluate_condition(condition, dim_map, model, worksheet, worksheet_id):
             matched.append(rule)
+    if not matched:
+        return []
+    matched = visible_rules(matched, recommendation_catalog() if catalog is None else catalog)
     if not user_id:
         return [_with_strategy_metadata(rule, LEGACY_STRATEGY_VERSION, cold_start=True) for rule in matched]
-    selected_strategy = strategy_version
-    if not selected_strategy:
-        adaptive_enabled = _adaptive_strategy_enabled(conn) if conn is not None else _adaptive_strategy_enabled()
-        selected_strategy = ADAPTIVE_STRATEGY_VERSION if adaptive_enabled else LEGACY_STRATEGY_VERSION
-    if selected_strategy not in RECOMMENDATION_STRATEGIES:
-        selected_strategy = LEGACY_STRATEGY_VERSION
-    if selected_strategy == LEGACY_STRATEGY_VERSION:
+    if not matched:
+        return []
+    if ranking is None or ranking.user_id != user_id or ranking.conn is not conn:
+        ranking = TrainingRankingContext(user_id, conn)
+    # Explicit version comparison is separate from the live automatic strategy.
+    selected_strategy = strategy_version or ranking.automatic_strategy
+    if selected_strategy != ADAPTIVE_STRATEGY_VERSION:
         return [_with_strategy_metadata(rule, LEGACY_STRATEGY_VERSION) for rule in matched]
-    return _apply_user_feedback(matched, user_id, conn=conn)
+    return _apply_user_feedback(matched, ranking.feedback)
 
 
-def flatten_card_ids(rules: list[dict]) -> list[str]:
-    try:
-        visible_cards = filter_and_decorate_clinical_items(
-            load_content_json("training_cards.json").get("cards", [])
-        )
-        cards = {
-            card.get("id"): card
-            for card in visible_cards
-            if isinstance(card, dict) and card.get("id")
-        }
-    except FileNotFoundError:
-        cards = {}
-    ids: list[str] = []
-    for rule in rules:
-        for card_id in rule.get("recommended_card_ids", []):
-            if card_id not in cards:
-                continue
-            card = cards[card_id]
-            is_allowed = card.get("release_policy", "shared_choice_candidate") == "shared_choice_candidate"
-            if card_id and is_allowed and card_id not in ids:
-                ids.append(card_id)
-    return ids
+def flatten_card_ids(rules: list[dict], *, catalog: dict | None = None) -> list[str]:
+    if not rules:
+        return []
+    if catalog is None:
+        catalog = recommendation_catalog()
+    ids = [
+        cid for rule in rules if isinstance(rule, dict)
+        for cid in visible_card_ids(rule.get("recommended_card_ids"), catalog)
+    ]
+    return list(dict.fromkeys(ids))
 
 
-def _apply_user_feedback(rules: list[dict], user_id: str, conn=None) -> list[dict]:
-    feedback = _load_card_feedback(user_id, conn=conn)
+def _apply_user_feedback(rules: list[dict], feedback: dict) -> list[dict]:
     if not feedback:
         return [_with_strategy_metadata(rule, ADAPTIVE_STRATEGY_VERSION, cold_start=True) for rule in rules]
     adjusted = []
@@ -157,53 +212,63 @@ def _with_strategy_metadata(rule: dict, strategy_version: str, *, cold_start: bo
     return cloned
 
 
-def _adaptive_strategy_enabled(conn=None) -> bool:
-    try:
-        from services.reliability_service import list_feature_flags
-
-        flag = next(
-            (item for item in (list_feature_flags(conn) if conn is not None else list_feature_flags())
-             if item.get("flag_name") == "training_feedback_adaptive_ranking"),
-            None,
-        )
-        return bool(flag and flag.get("enabled") and int(flag.get("rollout_percent") or 0) > 0)
-    except Exception:
-        return False
-
-
 def create_recommendation_snapshot(
     user_id: str,
     *,
     source_result_id: str,
     strategy_version: str,
-    rules: list[dict],
+    rules: list[dict] | None = None,
+    source_scores: dict | None = None,
     idempotency_key: str,
     conn=None,
 ) -> tuple[dict, int]:
     if strategy_version not in RECOMMENDATION_STRATEGIES:
-        raise ValueError("invalid_recommendation_strategy")
+        raise RecommendationReplayError("invalid_recommendation_strategy", "推荐回放参数无效。")
     idempotency_key = str(idempotency_key or "").strip()
     if not idempotency_key or len(idempotency_key) > 120:
-        raise ValueError("invalid_idempotency_key")
-    card_ids = flatten_card_ids(rules)
-    reasons = [
-        {
-            "recommendation_reason": rule.get("recommendation_reason"),
-            "ranking_explanation": rule.get("ranking_explanation") or [],
-            "replacement_card_ids": rule.get("replacement_card_ids") or [],
-        }
-        for rule in rules
-    ]
+        raise RecommendationReplayError("invalid_idempotency_key", "推荐回放参数无效。")
     with nullcontext(conn) if conn is not None else get_connection() as conn:
+        if not lock_training_owner(conn, user_id):
+            raise RecommendationReplayError("forbidden", "账号暂不可用", 403)
+        lock = " FOR UPDATE" if getattr(conn, "provider", None) == "mysql" else ""
+        source = conn.execute(
+            f"SELECT worksheet_id, scores_json FROM assessment_results WHERE id = ? AND user_id = ?{lock}",
+            (source_result_id, user_id),
+        ).fetchone()
+        if source is None:
+            raise RecommendationReplayError("not_found", "没有找到可回放的测评结果。", 404)
+        scores = decode_training_scores(source["scores_json"])
+        if scores is None:
+            raise RecommendationReplayError("validation_error", "测评结果不可用于推荐回放。")
+        permitted = training_permitted(scores.get("risk"))
+        if source_scores is not None:
+            permitted = permitted and training_permitted(source_scores.get("risk"))
         existing = conn.execute(
-            "SELECT * FROM recommendation_snapshots WHERE user_id = ? AND idempotency_key = ?",
+            f"SELECT * FROM recommendation_snapshots WHERE user_id = ? AND idempotency_key = ?{lock}",
             (user_id, idempotency_key),
         ).fetchone()
+        if existing and (existing["source_result_id"] != source_result_id or existing["strategy_version"] != strategy_version):
+            raise RecommendationReplayError("idempotency_conflict", "推荐回放参数无效或幂等键冲突。", 409)
+        catalog = recommendation_catalog() if permitted else {}
         if existing:
-            item = row_to_dict(existing)
-            if item.get("source_result_id") != source_result_id or item.get("strategy_version") != strategy_version:
-                raise ValueError("idempotency_conflict")
-            return _public_snapshot(item, already_recorded=True), 200
+            return _public_snapshot(row_to_dict(existing), catalog=catalog, already_recorded=True), 200
+
+        if rules is None and catalog:
+            worksheet_id = source["worksheet_id"]
+            rules = evaluate_training_rules(
+                worksheet_id, scores, worksheet=_find_worksheet_in_content(worksheet_id), user_id=user_id,
+                strategy_version=strategy_version, conn=conn, catalog=catalog,
+            )
+        rules = visible_rules(rules or [], catalog)
+        card_ids = flatten_card_ids(rules, catalog=catalog)
+        reasons = [
+            {
+                "recommendation_reason": rule.get("recommendation_reason"),
+                "ranking_explanation": rule.get("ranking_explanation") or [],
+                "replacement_card_ids": rule.get("replacement_card_ids") or [],
+            }
+            for rule in rules
+        ]
         snapshot_id = new_id("recommendation-snapshot")
         timestamp = now_iso()
         previous_strategy = LEGACY_STRATEGY_VERSION if strategy_version == ADAPTIVE_STRATEGY_VERSION else None
@@ -234,29 +299,45 @@ def create_recommendation_snapshot(
             snapshot_id,
             {"strategy_version": strategy_version, "source_result_id": source_result_id, "card_count": len(card_ids)},
         )
-        conn.commit()
         item = row_to_dict(conn.execute("SELECT * FROM recommendation_snapshots WHERE id = ?", (snapshot_id,)).fetchone())
-    return _public_snapshot(item), 201
+        conn.commit()
+    return _public_snapshot(item, catalog=catalog), 201
 
 
 def get_recommendation_snapshot(user_id: str, snapshot_id: str) -> dict | None:
     with get_connection() as conn:
         row = conn.execute(
-            "SELECT * FROM recommendation_snapshots WHERE id = ? AND user_id = ?",
+            """SELECT s.*, r.scores_json AS source_scores_json
+               FROM recommendation_snapshots s
+               JOIN assessment_results r ON r.id = s.source_result_id AND r.user_id = s.user_id
+               WHERE s.id = ? AND s.user_id = ?""",
             (snapshot_id, user_id),
         ).fetchone()
-    return _public_snapshot(row_to_dict(row)) if row else None
+    if not row:
+        return None
+    scores = decode_training_scores(row["source_scores_json"])
+    permitted = scores is not None and training_permitted(scores.get("risk"))
+    return _public_snapshot(row_to_dict(row), catalog=recommendation_catalog() if permitted else {})
 
 
-def _public_snapshot(item: dict, *, already_recorded: bool = False) -> dict:
+def _receipt_list(value) -> list:
+    try:
+        items = json_loads(value, [])
+    except (TypeError, ValueError):
+        return []
+    return items if isinstance(items, list) else []
+
+
+def _public_snapshot(item: dict, *, catalog: dict, already_recorded: bool = False) -> dict:
+    ids = visible_card_ids(_receipt_list(item.get("recommended_card_ids_json")), catalog) if catalog else []
     result = {
         "id": item.get("id"),
         "user_id": item.get("user_id"),
         "source_result_id": item.get("source_result_id"),
         "strategy_version": item.get("strategy_version"),
         "previous_strategy_version": item.get("previous_strategy_version"),
-        "recommended_card_ids": json_loads(item.get("recommended_card_ids_json"), []),
-        "reasons": json_loads(item.get("reasons_json"), []),
+        "recommended_card_ids": ids,
+        "reasons": visible_reasons(_receipt_list(item.get("reasons_json")), ids) if ids else [],
         "status": item.get("status"),
         "created_at": item.get("created_at"),
         "rollback_available": item.get("strategy_version") != LEGACY_STRATEGY_VERSION,
@@ -291,7 +372,7 @@ def _load_card_feedback(user_id: str, conn=None) -> dict[str, dict[str, int]]:
             SELECT card_id, completed, helpfulness_rating, skip_reason
             FROM checkins
             WHERE user_id = ?
-            ORDER BY created_at DESC
+            ORDER BY created_at DESC, id DESC
             LIMIT 50
             """,
             (user_id,),
@@ -301,7 +382,8 @@ def _load_card_feedback(user_id: str, conn=None) -> dict[str, dict[str, int]]:
             SELECT source_id AS card_id, evaluation
             FROM feedback_ledger
             WHERE user_id = ? AND source_type = 'training_recommendation' AND status = 'active'
-            ORDER BY created_at DESC
+              AND COALESCE(participant_status, '') != 'withdrawn' AND withdrawn_at IS NULL
+            ORDER BY created_at DESC, id DESC
             LIMIT 50
             """,
             (user_id,),
@@ -431,23 +513,13 @@ def _find_worksheet_in_content(worksheet_id: str) -> dict | None:
     return None
 
 
-@lru_cache(maxsize=None)
-def _profile_payloads_cached(directory: str) -> tuple:
-    payloads = []
-    for path in sorted(Path(directory).glob("*.json")):
-        try:
-            payloads.append(json.loads(path.read_text(encoding="utf-8")))
-        except (OSError, json.JSONDecodeError):
-            continue
-    return tuple(_freeze(payload) for payload in payloads)
-
-
 def _find_profile_model(worksheet_id: str, worksheet: dict | None = None, profile_models: dict | None = None) -> dict | None:
     model_id = (worksheet or {}).get("profile_model_id")
-    content_dir = current_app.config["CONTENT_DIR"] if has_app_context() else Config.CONTENT_DIR
-    payloads = profile_models.values() if profile_models is not None else _profile_payloads_cached(str((Path(content_dir) / "profiles").resolve()))
+    payloads = (load_profile_catalog() if profile_models is None else profile_models).values()
     candidates: list[dict[str, Any]] = []
     for payload in payloads:
+        if worksheet_id not in {payload.get("worksheet_id"), payload.get("scale_id")}:
+            continue
         if model_id and model_id in {payload.get("model_id"), payload.get("group_id")}:
             return deepcopy(payload)
         if payload.get("worksheet_id") == worksheet_id:

@@ -22,10 +22,29 @@ def _subject_hash(subject_ref: str) -> str:
     return hmac.new(secret, subject_ref.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
+_PRIVATE_FIELDS = {
+    "raw_text", "free_text", "text", "body", "message", "content", "model_input",
+    "phone", "email", "wechat_openid", "openid", "unionid",
+    "subject_ref", "participant_id", "user_id",
+}
+
+
+def _check_metadata(value: Any) -> None:
+    """Apply the metadata-only field rule to nested records and collections too."""
+    if isinstance(value, dict):
+        for key, child in value.items():
+            if not isinstance(key, str) or key.strip().casefold() in _PRIVATE_FIELDS:
+                raise LineageError("raw_sensitive_data_forbidden", "数据集注册表只允许元数据，不得写入原始高敏内容")
+            _check_metadata(child)
+    elif isinstance(value, (list, tuple)):
+        for child in value:
+            _check_metadata(child)
+
+
 def register_dataset(metadata: dict[str, Any]) -> dict[str, Any]:
-    forbidden = {"raw_text", "model_input", "phone", "email", "wechat_openid"}
-    if forbidden & set(metadata):
-        raise LineageError("raw_sensitive_data_forbidden", "数据集注册表只允许元数据，不得写入原始高敏内容")
+    if not isinstance(metadata, dict):
+        raise LineageError("required_field_missing", "数据集注册信息必须是对象")
+    _check_metadata(metadata)
     required = {
         "id",
         "dataset_key",
@@ -36,13 +55,15 @@ def register_dataset(metadata: dict[str, Any]) -> dict[str, Any]:
         "rights_status",
         "purpose",
     }
-    missing = [field for field in required if not metadata.get(field)]
+    missing = [field for field in required if not metadata.get(field) or not str(metadata[field]).strip()]
     if missing:
         raise LineageError("required_field_missing", f"缺少字段：{','.join(sorted(missing))}")
     allowed = required | {"retention_until", "metadata"}
     unknown = set(metadata) - allowed
     if unknown:
-        raise LineageError("unknown_fields", f"未知字段：{','.join(sorted(unknown))}")
+        raise LineageError("unknown_fields", "数据集注册信息包含未登记字段")
+    if metadata.get("metadata") is not None and not isinstance(metadata["metadata"], (dict, list)):
+        raise LineageError("metadata_invalid", "数据集元数据必须是对象或对象集合")
     timestamp = now_iso()
     with get_connection() as conn:
         conn.execute(

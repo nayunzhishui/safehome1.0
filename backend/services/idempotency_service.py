@@ -103,6 +103,51 @@ def canonical_request_hash(
     return hashlib.sha256(_canonical_json(envelope).encode("utf-8")).hexdigest()
 
 
+# Only these participant writes cache the original response as a record snapshot.
+# Other workflows (orders, supervision) have independent receipt/state rules.
+_PARTICIPANT_RECEIPT_TABLES = {
+    "goal": "goals",
+    "diary": "emotion_diaries",
+    "checkin": "checkins",
+    "assessment_result": "assessment_results",
+    "parent_assessment": "parent_assessment_submissions",
+    "emotion_thermometer": "emotion_thermometer",
+}
+
+
+def _receipt_projection(resource_type: str) -> str:
+    table = _PARTICIPANT_RECEIPT_TABLES.get(resource_type)
+    if table is None:
+        return "receipt.response_json"
+    # A retained submission key prevents recreation after erasure. It does not
+    # authorize reading a snapshot if the source is missing or changed owners.
+    # NULL uses the existing owner-scoped legacy lookup / state conflict path.
+    return f"""CASE WHEN EXISTS (
+        SELECT 1 FROM {table} src
+        WHERE src.id = receipt.resource_id AND src.user_id = receipt.actor_id
+    ) THEN receipt.response_json END AS response_json"""
+
+
+def _decode_receipt(existing, resource_type: str) -> dict | None:
+    if resource_type not in _PARTICIPANT_RECEIPT_TABLES:
+        return json.loads(existing["response_json"]) if existing["response_json"] else None
+    if existing["resource_type"] != resource_type:
+        raise IdempotencyConflictError("原提交的记录类型不一致。")
+    if existing["response_json"] is None:
+        return None
+    try:
+        response = json.loads(existing["response_json"])
+    except (ValueError, TypeError) as exc:
+        raise IdempotencyConflictError("原提交回执不可用。") from exc
+    if (
+        not isinstance(response, dict)
+        or response.get("id") != existing["resource_id"]
+        or response.get("user_id", existing["actor_id"]) != existing["actor_id"]
+    ):
+        raise IdempotencyConflictError("原提交回执与记录不匹配。")
+    return response
+
+
 def reserve_idempotency(
     conn,
     *,
@@ -161,9 +206,12 @@ def reserve_idempotency(
         if not _is_integrity_error(exc):
             raise
         existing = conn.execute(
-            """
-            SELECT * FROM core_idempotency_records
-            WHERE actor_id = ? AND endpoint = ? AND idempotency_key = ?
+            f"""
+            SELECT receipt.id, receipt.actor_id, receipt.endpoint, receipt.idempotency_key,
+                   receipt.request_hash, receipt.resource_type, receipt.resource_id,
+                   receipt.response_status, {_receipt_projection(resource_type)}
+            FROM core_idempotency_records receipt
+            WHERE receipt.actor_id = ? AND receipt.endpoint = ? AND receipt.idempotency_key = ?
             """,
             (str(actor_id), str(endpoint), key),
         ).fetchone()
@@ -181,7 +229,7 @@ def reserve_idempotency(
             str(existing["resource_type"]),
             str(existing["resource_id"]),
             int(existing["response_status"]) if existing["response_status"] is not None else None,
-            json.loads(existing["response_json"]) if existing["response_json"] else None,
+            _decode_receipt(existing, resource_type),
         )
 
 

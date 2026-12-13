@@ -56,7 +56,16 @@ def _same_contract(
     purpose: str,
     processor: str,
     text_hash: str | None,
+    evidence_ref: str | None,
 ) -> bool:
+    # A new family link requires its own affirmative guardian decision, even
+    # when the same guardian and child reconnect under the same policy.
+    if source == "guardian_flow" and (
+        latest.get("evidence_ref") != evidence_ref
+        or latest.get("event_type") != ("guardian_agreed" if agreed else "guardian_withdrawn")
+        or (agreed and latest.get("revoked_at") is not None)
+    ):
+        return False
     return (
         latest.get("actor_id") == actor_id
         and latest.get("subject_id") == subject_id
@@ -110,6 +119,7 @@ def append_consent_event(
         purpose=purpose,
         processor=processor,
         text_hash=text_hash,
+        evidence_ref=evidence_ref,
     ):
         return latest, False
     if expected_latest_id and (not latest or latest.get("id") != expected_latest_id):
@@ -174,6 +184,7 @@ def append_consent_event(
             purpose=purpose,
             processor=processor,
             text_hash=text_hash,
+            evidence_ref=evidence_ref,
         ):
             return concurrent, False
         raise ConsentError(

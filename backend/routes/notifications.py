@@ -33,9 +33,11 @@ def get_notification_config():
 
 @bp.post("/consent")
 def save_notification_consent():
-    payload = request.get_json(silent=True) or {}
+    payload = request.get_json(silent=True)
     try:
-        user_id = resolve_actor_user_id(payload=payload)
+        user_id = resolve_actor_user_id(payload=payload if isinstance(payload, dict) else {})
+        if not isinstance(payload, dict) or not all(isinstance(payload.get(key), str) for key in ("template_id", "decision")):
+            raise NotificationError("validation_error", "请提供模板标识和订阅决定。")
         preference = record_consent(
             user_id,
             str(payload.get("template_id") or ""),
@@ -58,9 +60,10 @@ def run_due():
             require_role("admin")
         except AuthError as exc:
             return auth_error_response(exc)
-    payload = request.get_json(silent=True) or {}
-    dry_run = payload.get("dry_run", True) is not False
+    payload = request.get_json(silent=True) if request.get_data() else {}
     try:
-        return ok(run_due_notifications(dry_run=dry_run))
+        if not isinstance(payload, dict) or not isinstance(payload.get("dry_run", True), bool):
+            raise NotificationError("validation_error", "dry_run 必须为布尔值。")
+        return ok(run_due_notifications(dry_run=payload.get("dry_run", True)))
     except NotificationError as exc:
         return _notification_error(exc)

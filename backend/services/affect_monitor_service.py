@@ -16,7 +16,8 @@ from database import (
     row_to_dict,
     write_audit_log,
 )
-from services.affect_shadow_service import AffectShadowError
+from services.affect_shadow_service import AffectShadowError, read_model_control
+from services.offline_benchmark_service import lock_benchmark_runtime
 
 
 SCENARIO_VALUES = {
@@ -60,34 +61,16 @@ def _decode_monitor(row) -> dict:
     return item
 
 
-def _current_control() -> dict:
-    with get_connection() as conn:
-        row = conn.execute(
-            "SELECT * FROM offline_model_runtime_controls WHERE id = 'global'"
-        ).fetchone()
-    if row:
-        return row_to_dict(row)
-    return {
-        "id": "global",
-        "mode": "shadow",
-        "active_model_version_id": None,
-        "active_threshold_hash": None,
-        "version": 0,
-        "reason": "initial_shadow_default",
-        "changed_by": "system",
-        "changed_at": None,
-    }
-
-
 def get_monitoring_status() -> dict:
     with get_connection() as conn:
         rows = conn.execute(
             "SELECT * FROM offline_model_monitor_runs ORDER BY created_at DESC LIMIT 20"
         ).fetchall()
+        control = read_model_control(conn)
     policy = _policy()
     return {
         "policy_version": policy["version"],
-        "runtime_control": _current_control(),
+        "runtime_control": control,
         "recent_runs": [_decode_monitor(row) for row in rows],
         "participant_feedback_dependency": False,
         "training_card_dependency": False,
@@ -97,6 +80,7 @@ def get_monitoring_status() -> dict:
 
 
 def _set_control(
+    conn,
     actor: dict,
     *,
     mode: str,
@@ -104,45 +88,48 @@ def _set_control(
     threshold_hash: str | None,
     reason: str,
 ) -> dict:
-    current = _current_control()
-    timestamp = now_iso()
+    """Caller holds the benchmark lock. Keep the state change and its audit atomic."""
+    current = read_model_control(conn)
+    requested_mode = mode
+    if mode != "shadow":
+        # Only an explicit rollback to a registered model can lift a full stop.
+        if current["mode"] == "off":
+            mode = "off"
+        model_version_id = current["active_model_version_id"]
+        threshold_hash = current["active_threshold_hash"]
     version = int(current["version"]) + 1
-    with get_connection() as conn:
+    values = (mode, model_version_id, threshold_hash, version, reason, actor["id"], now_iso())
+    if current["changed_at"] is None:
         conn.execute(
             "INSERT INTO offline_model_runtime_controls "
             "(id, mode, active_model_version_id, active_threshold_hash, version, reason, changed_by, changed_at) "
-            "VALUES ('global', ?, ?, ?, ?, ?, ?, ?) "
-            "ON CONFLICT(id) DO UPDATE SET mode = excluded.mode, "
-            "active_model_version_id = excluded.active_model_version_id, "
-            "active_threshold_hash = excluded.active_threshold_hash, version = excluded.version, "
-            "reason = excluded.reason, changed_by = excluded.changed_by, changed_at = excluded.changed_at",
-            (
-                mode,
-                model_version_id,
-                threshold_hash,
-                version,
-                reason,
-                actor["id"],
-                timestamp,
-            ),
+            "VALUES ('global', ?, ?, ?, ?, ?, ?, ?)",
+            values,
         )
-        write_audit_log(
-            conn,
-            "offline_model_runtime_changed",
-            actor["id"],
-            "offline_model_runtime",
-            "global",
-            {
-                "from_mode": current["mode"],
-                "to_mode": mode,
-                "version": version,
-                "reason": reason,
-                "participant_feedback_changed": False,
-                "training_cards_changed": False,
-            },
+    else:
+        conn.execute(
+            "UPDATE offline_model_runtime_controls SET mode = ?, active_model_version_id = ?, "
+            "active_threshold_hash = ?, version = ?, reason = ?, changed_by = ?, changed_at = ? "
+            "WHERE id = 'global'",
+            values,
         )
-        conn.commit()
-    return _current_control()
+    write_audit_log(
+        conn,
+        "offline_model_runtime_changed",
+        actor["id"],
+        "offline_model_runtime",
+        "global",
+        {
+            "from_mode": current["mode"],
+            "requested_mode": requested_mode,
+            "to_mode": mode,
+            "version": version,
+            "reason": reason,
+            "participant_feedback_changed": False,
+            "training_cards_changed": False,
+        },
+    )
+    return read_model_control(conn)
 
 
 def run_monitor_drill(actor: dict, scenario: str, model_version_id: str | None) -> dict:
@@ -196,6 +183,7 @@ def run_monitor_drill(actor: dict, scenario: str, model_version_id: str | None) 
         ).encode("utf-8")
     ).hexdigest()
     with get_connection() as conn:
+        lock_benchmark_runtime(conn)
         conn.execute(
             "INSERT INTO offline_model_monitor_runs "
             "(id, scenario, model_version_id, metrics_json, triggers_json, gate_status, "
@@ -225,29 +213,24 @@ def run_monitor_drill(actor: dict, scenario: str, model_version_id: str | None) 
                 "contains_real_data": False,
             },
         )
-        conn.commit()
-    if gate_status == "red_stopped":
-        _set_control(
-            actor,
-            mode="off",
-            model_version_id=model_version_id,
-            threshold_hash=None,
-            reason=f"red_monitor_trigger:{scenario}",
-        )
-    elif gate_status == "yellow_review":
-        _set_control(
-            actor,
-            mode="readonly_degraded",
-            model_version_id=model_version_id,
-            threshold_hash=None,
-            reason=f"yellow_monitor_trigger:{scenario}",
-        )
-    with get_connection() as conn:
+        if gate_status in {"red_stopped", "yellow_review"}:
+            red = gate_status == "red_stopped"
+            control = _set_control(
+                conn,
+                actor,
+                mode="off" if red else "readonly_degraded",
+                model_version_id=None,
+                threshold_hash=None,
+                reason=f"{'red' if red else 'yellow'}_monitor_trigger:{scenario}",
+            )
+        else:
+            control = read_model_control(conn)
         saved = conn.execute(
             "SELECT * FROM offline_model_monitor_runs WHERE id = ?", (run_id,)
         ).fetchone()
+        conn.commit()
     result = _decode_monitor(saved)
-    result["runtime_control"] = _current_control()
+    result["runtime_control"] = control
     result["boundary_notice"] = policy["boundary_notice"]
     return result
 
@@ -258,37 +241,30 @@ def apply_runtime_action(actor: dict, action: str, data: dict) -> dict:
     reason = str(data.get("reason") or "").strip()
     if len(reason) < 5 or len(reason) > 300:
         raise AffectShadowError("runtime_reason_invalid", "回滚原因需为5至300字")
-    current = _current_control()
     model_version_id = str(data.get("model_version_id") or "") or None
     threshold_hash = str(data.get("threshold_hash") or "") or None
-    if action in {"model_rollback", "threshold_rollback"}:
-        with get_connection() as conn:
+    with get_connection() as conn:
+        lock_benchmark_runtime(conn)
+        if action in {"model_rollback", "threshold_rollback"}:
             row = conn.execute(
                 "SELECT id, threshold_hash FROM offline_model_versions WHERE id = ?",
                 (model_version_id,),
             ).fetchone()
-        if not row:
-            raise AffectShadowError("model_version_not_found", "回滚目标模型不存在", 404)
-        if action == "threshold_rollback":
-            if threshold_hash != row["threshold_hash"]:
-                raise AffectShadowError(
-                    "threshold_not_registered", "阈值回滚只能选择已登记版本"
-                )
-        else:
+            if not row:
+                raise AffectShadowError("model_version_not_found", "回滚目标模型不存在", 404)
+            if action == "threshold_rollback" and threshold_hash != row["threshold_hash"]:
+                raise AffectShadowError("threshold_not_registered", "阈值回滚只能选择已登记版本")
             threshold_hash = row["threshold_hash"]
-        mode = "shadow"
-    elif action == "readonly_degrade":
-        mode = "readonly_degraded"
-        model_version_id = current.get("active_model_version_id")
-        threshold_hash = current.get("active_threshold_hash")
-    else:
-        mode = "off"
-        model_version_id = current.get("active_model_version_id")
-        threshold_hash = current.get("active_threshold_hash")
-    return _set_control(
-        actor,
-        mode=mode,
-        model_version_id=model_version_id,
-        threshold_hash=threshold_hash,
-        reason=f"{action}:{reason}",
-    )
+            mode = "shadow"
+        else:
+            mode = "readonly_degraded" if action == "readonly_degrade" else "off"
+        control = _set_control(
+            conn,
+            actor,
+            mode=mode,
+            model_version_id=model_version_id,
+            threshold_hash=threshold_hash,
+            reason=f"{action}:{reason}",
+        )
+        conn.commit()
+        return control

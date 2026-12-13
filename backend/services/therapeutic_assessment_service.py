@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass
+from datetime import date
 
 from database import (
     get_connection,
@@ -83,7 +84,7 @@ def _feedback_fields(case: dict, payload: dict) -> dict:
     participant_content = _required_text(payload, "participant_content", 3000)
     letter_title = str(payload.get("letter_title") or "给你的阶段性反馈").strip()[:120]
     evidence = payload.get("evidence")
-    if not isinstance(evidence, list) or not any(str(item).strip() for item in evidence):
+    if not isinstance(evidence, list) or not evidence or not all(isinstance(item, str) and item.strip() for item in evidence):
         raise TherapeuticAssessmentError("evidence_required", "反馈必须至少给出一条可核对的依据。", 422)
     observations = payload.get("observations") or []
     alternatives = payload.get("alternatives") or []
@@ -108,7 +109,7 @@ def _feedback_fields(case: dict, payload: dict) -> dict:
         "recipient_user_id": recipient,
         "letter_title": letter_title,
         "observations": observations,
-        "evidence": evidence,
+        "evidence": [item.strip() for item in evidence],
         "alternatives": alternatives,
         "uncertainty": uncertainty,
         "next_step": next_step,
@@ -122,19 +123,22 @@ def _assert_feedback_evidence_authorized(
     actor: dict,
     case: dict,
     evidence: list,
+    *,
+    for_update: bool = False,
 ) -> None:
-    data_item_ids = [
-        str(item).split(":", 1)[1].strip()
+    data_item_ids = {
+        item.strip().split(":", 1)[1].strip()
         for item in evidence
-        if str(item).startswith("data-item:")
-    ]
+        if item.strip().startswith("data-item:")
+    }
     if not data_item_ids:
         return
-    from services.therapeutic_assessment_consent_service import _can_read, _expired
+    from services.therapeutic_assessment_consent_service import _can_read
 
-    for item_id in data_item_ids:
+    lock = " FOR UPDATE" if for_update and getattr(conn, "provider", None) == "mysql" else ""
+    for item_id in sorted(data_item_ids):
         row = conn.execute(
-            "SELECT * FROM therapeutic_assessment_data_items WHERE id = ?",
+            "SELECT * FROM therapeutic_assessment_data_items WHERE id = ?" + lock,
             (item_id,),
         ).fetchone()
         item = row_to_dict(row) if row is not None else None
@@ -142,7 +146,6 @@ def _assert_feedback_evidence_authorized(
             not item
             or str(item["case_id"]) != str(case["id"])
             or item["status"] != "active"
-            or _expired(item)
             or not _can_read(conn, actor, item)
         ):
             raise TherapeuticAssessmentError(
@@ -206,17 +209,42 @@ def _insert_feedback_version(
     )
 
 
-def _case_row(conn, case_id: str) -> dict:
-    row = conn.execute("SELECT * FROM therapeutic_assessment_cases WHERE id = ?", (case_id,)).fetchone()
+def _case_row(conn, case_id: str, *, for_update: bool = False) -> dict:
+    lock = " FOR UPDATE" if for_update and getattr(conn, "provider", None) == "mysql" else ""
+    row = conn.execute("SELECT * FROM therapeutic_assessment_cases WHERE id = ?" + lock, (case_id,)).fetchone()
     if row is None:
         raise TherapeuticAssessmentError("not_found", "没有找到该协作记录。", 404)
     return row_to_dict(row)
 
 
+def _authorization_scope(raw: str | None) -> dict:
+    try:
+        scope = json_loads(raw, {})
+    except (ValueError, TypeError):
+        return {}
+    if not isinstance(scope, dict):
+        return {}
+    dimensions = {"case_ids", "complexity_scopes", "readiness_levels"} & scope.keys()
+    if not dimensions:
+        return {}
+    for name in dimensions:
+        entries = scope[name]
+        if not isinstance(entries, list) or not entries or not all(isinstance(v, str) and v.strip() for v in entries):
+            return {}
+    # Legacy grants may predate snapshots. An incomplete snapshot, however, cannot prove scope.
+    if "case_scope_snapshots" in scope:
+        snapshots = scope["case_scope_snapshots"]
+        if not isinstance(snapshots, dict) or not scope.get("case_ids") or set(snapshots) != set(scope["case_ids"]):
+            return {}
+    return scope
+
+
 def _authorization_scope_matches(scope: dict, case: dict) -> bool:
-    case_ids = {str(item) for item in scope.get("case_ids") or []}
-    complexities = {str(item) for item in scope.get("complexity_scopes") or []}
-    readiness = {str(item) for item in scope.get("readiness_levels") or []}
+    if not scope:
+        return False
+    case_ids = scope.get("case_ids", [])
+    complexities = scope.get("complexity_scopes", [])
+    readiness = scope.get("readiness_levels", [])
     snapshots = scope.get("case_scope_snapshots")
     if isinstance(snapshots, dict) and str(case["id"]) in snapshots:
         snapshot = snapshots[str(case["id"])]
@@ -249,14 +277,15 @@ def _supervisor_has_case_scope(conn, actor_id: str, case: dict) -> bool:
     timestamp = now_iso()
     rows = rows_to_dicts(conn.execute(
         """
-        SELECT scope_json FROM therapeutic_assessment_authorizations
-        WHERE user_id = ? AND supervisor_user_id = ? AND status = 'active'
-          AND starts_at <= ? AND expires_at > ?
+        SELECT a.scope_json FROM therapeutic_assessment_authorizations a
+        JOIN users u ON u.id = a.user_id AND u.status = 'active' AND u.role IN ('researcher','supervisor','admin')
+        WHERE a.user_id = ? AND a.supervisor_user_id = ? AND a.status = 'active'
+          AND a.starts_at <= ? AND a.expires_at > ? AND a.evidence_ref <> ''
         """,
         (researcher_id, actor_id, timestamp, timestamp),
     ).fetchall())
     return any(
-        _authorization_scope_matches(json_loads(row.get("scope_json"), {}), case)
+        _authorization_scope_matches(_authorization_scope(row.get("scope_json")), case)
         for row in rows
     )
 
@@ -394,30 +423,59 @@ def _present_case(conn, case: dict, actor: dict) -> dict:
     return item
 
 
+def _shared_scope(payload: dict) -> list[str]:
+    scope = payload.get("shared_scope") if isinstance(payload, dict) else None
+    if not isinstance(scope, list) or not scope or not all(isinstance(v, str) and v.strip() for v in scope):
+        raise TherapeuticAssessmentError("validation_error", "请明确选择共享范围。")
+    return scope
+
+
+def _case_creation_receipt(conn, actor: dict, key: str, question: str, scope: list[str], complexity: str,
+                           enrollment_id: str | None) -> dict | None:
+    event = conn.execute(
+        """SELECT case_id, action, metadata_json, before_version FROM therapeutic_assessment_events
+           WHERE actor_id = ? AND idempotency_key = ?""",
+        (actor["id"], key),
+    ).fetchone()
+    if not event:
+        return None
+    original = json_loads(event["metadata_json"], {})
+    if event["action"] != "case_created" or not isinstance(original, dict) or original.get("shared_scope") != scope:
+        raise TherapeuticAssessmentError("idempotency_conflict", "该标识已用于其他协作操作。", 409)
+    case = _case_row(conn, event["case_id"])
+    _assert_participant(actor, case)
+    if (
+        case["assessment_question"] != question or case["complexity_scope"] != complexity
+        or case.get("enrollment_id") != enrollment_id
+    ):
+        raise TherapeuticAssessmentError("idempotency_conflict", "该标识已用于其他协作记录。", 409)
+    return _present_case(conn, case, actor)
+
+
 def create_case(actor: dict, payload: dict, idempotency_key: str) -> tuple[dict, int]:
     key = _idempotency(idempotency_key)
     if str(actor.get("role") or "") not in {"parent", "student"}:
         raise TherapeuticAssessmentError("forbidden", "协作问题由参与者本人发起。", 403)
+    if not isinstance(payload, dict) or not isinstance(payload.get("assessment_question"), str):
+        raise TherapeuticAssessmentError("validation_error", "请填写协作问题。")
+    enrollment_id = payload.get("enrollment_id")
+    if enrollment_id is not None and not isinstance(enrollment_id, str):
+        raise TherapeuticAssessmentError("validation_error", "报名记录标识格式无效。")
     if payload.get("consent") is not True:
         raise TherapeuticAssessmentError("consent_required", "需要先同意本次共享范围。", 409)
     question = _required_text(payload, "assessment_question", 1000)
-    scope = payload.get("shared_scope")
-    if not isinstance(scope, list) or not scope:
-        raise TherapeuticAssessmentError("validation_error", "请至少选择一项共享范围。")
+    scope = _shared_scope(payload)
     complexity = str(payload.get("complexity_scope") or "individual_adult_low_risk")
     if complexity not in ALLOWED_COMPLEXITY:
         raise TherapeuticAssessmentError("validation_error", "不支持的协作范围。")
-    risk = check_text_risk([question], source="therapeutic_assessment")
-    timestamp = now_iso()
     # 先保留幂等重放语义，再检查质量队列容量；队列暂停不能让一次已成功的
     # 创建请求在重试时变成失败。随后正式事务中再次检查，覆盖并发重放。
     with get_connection() as conn:
-        existing = conn.execute(
-            "SELECT c.* FROM therapeutic_assessment_events e JOIN therapeutic_assessment_cases c ON c.id = e.case_id WHERE e.actor_id = ? AND e.idempotency_key = ?",
-            (str(actor["id"]), key),
-        ).fetchone()
+        existing = _case_creation_receipt(conn, actor, key, question, scope, complexity, enrollment_id)
         if existing:
-            return _present_case(conn, row_to_dict(existing), actor), 200
+            return existing, 200
+    risk = check_text_risk([question], source="therapeutic_assessment")
+    with get_connection() as conn:
         if not human_review_intake_open():
             raise TherapeuticAssessmentError(
                 "human_review_not_open",
@@ -434,12 +492,11 @@ def create_case(actor: dict, payload: dict, idempotency_key: str) -> tuple[dict,
 
     assert_new_case_intake_allowed()
     with get_connection() as conn:
-        existing = conn.execute(
-            "SELECT c.* FROM therapeutic_assessment_events e JOIN therapeutic_assessment_cases c ON c.id = e.case_id WHERE e.actor_id = ? AND e.idempotency_key = ?",
-            (str(actor["id"]), key),
-        ).fetchone()
+        _lock_actor(conn, actor)
+        existing = _case_creation_receipt(conn, actor, key, question, scope, complexity, enrollment_id)
         if existing:
-            return _present_case(conn, row_to_dict(existing), actor), 200
+            return existing, 200
+        timestamp = now_iso()
         case_id = new_id("ta_case")
         needs_human_support = bool(risk["requires_review"]) or risk["risk_level"] in {"medium", "high"}
         status = "support_required" if needs_human_support else "open"
@@ -545,17 +602,29 @@ def get_case(actor: dict, case_id: str) -> dict:
         return _present_case(conn, case, actor)
 
 
+def _participant_case_for_update(conn, actor: dict, case_id: str, *, withdrawing: bool = False) -> dict:
+    """Serialize ordinary participant writes against one another and both exit routes."""
+    from services.therapeutic_assessment_safety_service import _is_withdrawn
+
+    _lock_actor(conn, actor)
+    case = _case_row(conn, case_id, for_update=True)
+    _assert_participant(actor, case)
+    if _is_withdrawn(case) or (not withdrawing and case["consent_status"] != "active"):
+        raise TherapeuticAssessmentError("withdrawn", "该协作已经撤回或授权失效，不能再变更。", 409)
+    return case
+
+
 def update_scope(actor: dict, case_id: str, payload: dict, idempotency_key: str) -> dict:
     key = _idempotency(idempotency_key)
-    scope = payload.get("shared_scope")
-    if not isinstance(scope, list) or not scope:
-        raise TherapeuticAssessmentError("validation_error", "共享范围不能为空。")
-    expected = int(payload.get("expected_version") or 0)
+    scope = _shared_scope(payload)
+    expected = payload.get("expected_version")
+    if type(expected) is not int or expected < 1:
+        raise TherapeuticAssessmentError("validation_error", "需要有效的协作版本号。")
+    actor = _formal_actor(actor)
     with get_connection() as conn:
-        case = _case_row(conn, case_id)
-        _assert_participant(actor, case)
-        if case["status"] == "withdrawn":
-            raise TherapeuticAssessmentError("withdrawn", "该协作已经撤回。", 409)
+        case = _participant_case_for_update(conn, actor, case_id)
+        if _operation_receipt(conn, actor, key, case, "scope_updated", before=expected, shared_scope=scope):
+            return _present_case(conn, case, actor)
         if int(case["version"]) != expected:
             raise TherapeuticAssessmentError("version_conflict", "记录已更新，请刷新后重试。", 409)
         updated_at = now_iso()
@@ -567,25 +636,33 @@ def update_scope(actor: dict, case_id: str, payload: dict, idempotency_key: str)
             raise TherapeuticAssessmentError("version_conflict", "记录已更新，请刷新后重试。", 409)
         _event(conn, case_id, actor, "scope_updated", key, expected, expected + 1, {"shared_scope": scope})
         write_audit_log(conn, "therapeutic_assessment_scope_updated", str(actor["id"]), "therapeutic_assessment_case", case_id, {"before_version": expected, "after_version": expected + 1})
+        result = _present_case(conn, _case_row(conn, case_id), actor)
         conn.commit()
-        return _present_case(conn, _case_row(conn, case_id), actor)
+        return result
 
 
 def participant_transition(actor: dict, case_id: str, payload: dict, idempotency_key: str, action: str) -> dict:
     key = _idempotency(idempotency_key)
+    if not isinstance(payload, dict) or action not in {"withdraw", "disagree"}:
+        raise TherapeuticAssessmentError("validation_error", "请提供有效的参与者操作。")
+    expected = payload.get("expected_version")
+    if expected is not None and (type(expected) is not int or expected < 1):
+        raise TherapeuticAssessmentError("validation_error", "协作版本号应为正整数。")
+    raw_note = payload.get("note")
+    note = raw_note.strip() if isinstance(raw_note, str) else ""
+    if action == "disagree" and (not note or len(note) > 1000):
+        raise TherapeuticAssessmentError("validation_error", "请用1至1000字简要说明不同意见。")
+    actor = _formal_actor(actor)
     with get_connection() as conn:
-        case = _case_row(conn, case_id)
-        _assert_participant(actor, case)
+        case = _participant_case_for_update(conn, actor, case_id, withdrawing=action == "withdraw")
+        receipt = _operation_receipt(conn, actor, key, case, action, before=expected, note_length=len(note))
+        if receipt is not None:
+            if action != "disagree" or note != case.get("disagreement_note"):
+                raise TherapeuticAssessmentError("idempotency_conflict", "意见已更新，请重新读取。", 409)
+            return _present_case(conn, case, actor)
         before = int(case["version"])
-        # 撤回是终态：已撤回的协作不能再撤回或提异议，避免反复流转与版本空转。
-        if case["status"] == "withdrawn" or case["consent_status"] == "withdrawn":
-            raise TherapeuticAssessmentError("withdrawn", "该协作已经撤回，不能再变更。", 409)
-        expected = payload.get("expected_version")
-        if expected is not None and int(expected) != before:
+        if expected is not None and expected != before:
             raise TherapeuticAssessmentError("version_conflict", "记录已更新，请刷新后重试。", 409)
-        note = str(payload.get("note") or "").strip()[:1000]
-        if action == "disagree" and not note:
-            raise TherapeuticAssessmentError("validation_error", "请简要说明不同意见。")
         status = "withdrawn" if action == "withdraw" else case["status"]
         consent = "withdrawn" if action == "withdraw" else case["consent_status"]
         workflow = (
@@ -618,18 +695,40 @@ def participant_transition(actor: dict, case_id: str, payload: dict, idempotency
             raise TherapeuticAssessmentError("version_conflict", "记录已更新，请刷新后重试。", 409)
         _event(conn, case_id, actor, action, key, before, before + 1, {"note_length": len(note)})
         write_audit_log(conn, f"therapeutic_assessment_{action}", str(actor["id"]), "therapeutic_assessment_case", case_id, {"before_version": before, "after_version": before + 1})
+        result = _present_case(conn, _case_row(conn, case_id), actor)
         conn.commit()
-        return _present_case(conn, _case_row(conn, case_id), actor)
+        return result
+
+
+def _formal_actor(actor: dict) -> dict:
+    """A display role is not a qualification to operate on a participant's case."""
+    if not actor.get("showcase_access") and "original_role" not in actor:
+        return actor
+    return {"id": actor["id"], "role": actor.get("original_role")}
+
+
+def _case_for_management(conn, actor: dict, case_id: str) -> dict:
+    _lock_actor(conn, actor)
+    case = _case_row(conn, case_id, for_update=True)
+    _assert_read(conn, actor, case)
+    if case["status"] == "withdrawn" or case["consent_status"] != "active":
+        raise TherapeuticAssessmentError("consent_withdrawn", "协作授权已撤回，不能继续分配或登记。", 409)
+    return case
 
 
 def assign_case(actor: dict, case_id: str, payload: dict, idempotency_key: str) -> dict:
     key = _idempotency(idempotency_key)
+    actor = _formal_actor(actor)
     if str(actor.get("role") or "") not in REVIEW_ROLES:
         raise TherapeuticAssessmentError("forbidden", "只有督导或管理员可以分配记录。", 403)
     researcher_id = _required_text(payload, "researcher_id", 128)
     with get_connection() as conn:
-        case = _case_row(conn, case_id)
-        _assert_read(conn, actor, case)
+        case = _case_for_management(conn, actor, case_id)
+        if _operation_receipt(conn, actor, key, case, "assigned", researcher_id=researcher_id):
+            return _present_case(conn, case, actor)
+        staff = conn.execute("SELECT role, status FROM users WHERE id = ?", (researcher_id,)).fetchone()
+        if not staff or staff["role"] not in FORMAL_ROLES or staff["status"] != "active":
+            raise TherapeuticAssessmentError("validation_error", "请选择在岗的研究团队成员。")
         before = int(case["version"])
         conn.execute("UPDATE therapeutic_assessment_cases SET assigned_researcher_id = ?, version = version + 1, updated_at = ? WHERE id = ?", (researcher_id, now_iso(), case_id))
         _event(conn, case_id, actor, "assigned", key, before, before + 1, {"researcher_id": researcher_id})
@@ -640,12 +739,14 @@ def assign_case(actor: dict, case_id: str, payload: dict, idempotency_key: str) 
 
 def set_readiness(actor: dict, case_id: str, payload: dict, idempotency_key: str) -> dict:
     key = _idempotency(idempotency_key)
+    actor = _formal_actor(actor)
     if str(actor.get("role") or "") not in REVIEW_ROLES:
         raise TherapeuticAssessmentError("forbidden", "只有督导或管理员可登记人工门禁证据。", 403)
     refs = {name: _required_text(payload, name, 500) for name in ("qualification_evidence_ref", "supervision_evidence_ref", "ethics_evidence_ref")}
     with get_connection() as conn:
-        case = _case_row(conn, case_id)
-        _assert_read(conn, actor, case)
+        case = _case_for_management(conn, actor, case_id)
+        if _operation_receipt(conn, actor, key, case, "readiness_confirmed", **refs):
+            return _present_case(conn, case, actor)
         if case["risk_level"] != "low" or case["complexity_scope"] != "individual_adult_low_risk":
             raise TherapeuticAssessmentError("external_gate_required", "该范围仍需D01-D26资格、督导和伦理门禁，不能进入发送阶段。", 409)
         before = int(case["version"])
@@ -663,20 +764,109 @@ def set_readiness(actor: dict, case_id: str, payload: dict, idempotency_key: str
         return _present_case(conn, _case_row(conn, case_id), actor)
 
 
+def _lock_actor(conn, actor: dict) -> str:
+    """Serialize this actor's idempotency namespace before locking any individual item."""
+    mysql = getattr(conn, "provider", None) == "mysql"
+    lock = " FOR UPDATE" if mysql else ""
+    if not mysql:
+        conn.execute("BEGIN IMMEDIATE")
+    user = conn.execute("SELECT role, status FROM users WHERE id = ?" + lock, (actor["id"],)).fetchone()
+    if not user or user["status"] != "active" or user["role"] != actor.get("original_role", actor["role"]):
+        raise TherapeuticAssessmentError("forbidden", "账号状态已变更，请重新登录。", 403)
+    return lock
+
+
+def _feedback_for_change(conn, actor: dict, feedback_id: str) -> tuple[dict, dict]:
+    lock = _lock_actor(conn, actor)
+    row = conn.execute(
+        "SELECT * FROM therapeutic_assessment_feedback_versions WHERE id = ?" + lock, (feedback_id,)
+    ).fetchone()
+    if not row:
+        raise TherapeuticAssessmentError("not_found", "没有找到反馈版本。", 404)
+    feedback = row_to_dict(row)
+    return feedback, _case_row(conn, feedback["case_id"], for_update=True)
+
+
+def _assert_draft_allowed(conn, actor: dict, case: dict) -> None:
+    from services.therapeutic_assessment_competency_service import assert_task_authorized
+    from services.therapeutic_assessment_safety_service import assert_normal_flow_allowed
+
+    _assert_researcher(conn, actor, case)
+    assert_normal_flow_allowed(conn, case)
+    assert_task_authorized(conn, actor, case, "feedback_draft")
+    if case["status"] in {"withdrawn", "support_required"} or case["consent_status"] != "active":
+        raise TherapeuticAssessmentError("invalid_state", "当前记录不能创建普通反馈。", 409)
+
+
+def _recheck_feedback_sources(conn, feedback: dict, case: dict) -> None:
+    """Revalidate the original author's sources, without granting the reviewer access."""
+    try:
+        evidence = json_loads(feedback["evidence_json"], [])
+    except (ValueError, TypeError):
+        evidence = None
+    if not isinstance(evidence, list) or not evidence or not all(isinstance(ref, str) and ref.strip() for ref in evidence):
+        raise TherapeuticAssessmentError("evidence_scope_error", "反馈依据需要重新核对。", 403)
+    if not any(ref.strip().startswith("data-item:") for ref in evidence):
+        return
+    author = conn.execute(
+        "SELECT id, role, status FROM users WHERE id = ?", (feedback["author_id"],)
+    ).fetchone()
+    if not author or author["status"] != "active" or author["role"] not in FORMAL_ROLES:
+        raise TherapeuticAssessmentError("evidence_scope_error", "反馈资料授权需要重新核对。", 403)
+    _assert_feedback_evidence_authorized(conn, row_to_dict(author), case, evidence, for_update=True)
+
+
+def _operation_receipt(
+    conn, actor: dict, key: str, case: dict, action: str, *, before: int | None = None, **identity,
+) -> dict | None:
+    """A key spans actor + action + object. It is never sufficient as a lookup by itself."""
+    event = conn.execute(
+        """SELECT case_id, action, metadata_json, before_version FROM therapeutic_assessment_events
+           WHERE actor_id = ? AND idempotency_key = ?""",
+        (actor["id"], key),
+    ).fetchone()
+    if not event:
+        return None
+    metadata = json_loads(event["metadata_json"], {})
+    if (
+        event["case_id"] != case["id"] or event["action"] != action
+        or (before is not None and event["before_version"] != before)
+        or not isinstance(metadata, dict)
+        or any(metadata.get(name) != value for name, value in identity.items())
+    ):
+        raise TherapeuticAssessmentError("idempotency_conflict", "该提交标识已用于其他协作操作。", 409)
+    return metadata
+
+
+def _draft_receipt(conn, actor: dict, key: str, case: dict, fields: dict, previous_id: str | None = None) -> dict | None:
+    action = "feedback_revised" if previous_id else "feedback_drafted"
+    receipt = _operation_receipt(conn, actor, key, case, action, supersedes_feedback_id=previous_id)
+    if receipt is None:
+        return None
+    version = conn.execute(
+        """SELECT * FROM therapeutic_assessment_feedback_versions
+           WHERE id = ? AND case_id = ? AND author_id = ?""",
+        (receipt.get("feedback_id"), case["id"], actor["id"]),
+    ).fetchone()
+    if not version or version["supersedes_feedback_id"] != previous_id:
+        raise TherapeuticAssessmentError("idempotency_conflict", "未能确认原反馈版本。", 409)
+    # Compare with immutable draft content, not with mutable status or later reviews.
+    for name, value in fields.items():
+        if name in {"observations", "evidence", "alternatives", "human_discussion"}:
+            prior = json_loads(version[name + "_json"], [])
+        else:
+            prior = version[name]
+        if prior != value:
+            raise TherapeuticAssessmentError("idempotency_conflict", "草稿内容已变化，请重新提交。", 409)
+    return row_to_dict(version)
+
+
 def create_feedback(actor: dict, case_id: str, payload: dict, idempotency_key: str) -> tuple[dict, int]:
+    actor = _formal_actor(actor)
     key = _idempotency(idempotency_key)
     with get_connection() as conn:
         case = _case_row(conn, case_id)
-        _assert_researcher(conn, actor, case)
-        from services.therapeutic_assessment_competency_service import (
-            assert_task_authorized,
-        )
-        from services.therapeutic_assessment_safety_service import assert_normal_flow_allowed
-
-        assert_normal_flow_allowed(conn, case)
-        assert_task_authorized(conn, actor, case, "feedback_draft")
-        if case["status"] in {"withdrawn", "support_required"} or case["consent_status"] != "active":
-            raise TherapeuticAssessmentError("invalid_state", "当前记录不能创建普通反馈。", 409)
+        _assert_draft_allowed(conn, actor, case)
         fields = _feedback_fields(case, payload)
         _assert_feedback_evidence_authorized(conn, actor, case, fields["evidence"])
     risk = check_text_risk(
@@ -705,12 +895,13 @@ def create_feedback(actor: dict, case_id: str, payload: dict, idempotency_key: s
             conn.commit()
         raise TherapeuticAssessmentError("risk_review_required", "反馈文本触发安全复核，不能进入普通发送流程。", 409)
     with get_connection() as conn:
-        case = _case_row(conn, case_id)
-        existing = conn.execute("SELECT * FROM therapeutic_assessment_events WHERE actor_id = ? AND idempotency_key = ?", (str(actor["id"]), key)).fetchone()
-        if existing:
-            version = conn.execute("SELECT * FROM therapeutic_assessment_feedback_versions WHERE id = ?", (json_loads(existing["metadata_json"], {}).get("feedback_id"),)).fetchone()
-            if version:
-                return row_to_dict(version), 200
+        _lock_actor(conn, actor)
+        case = _case_row(conn, case_id, for_update=True)
+        _assert_draft_allowed(conn, actor, case)
+        _assert_feedback_evidence_authorized(conn, actor, case, fields["evidence"], for_update=True)
+        version = _draft_receipt(conn, actor, key, case, fields)
+        if version:
+            return version, 200
         result = _insert_feedback_version(conn, case, actor, fields)
         conn.execute(
             "UPDATE therapeutic_assessment_cases SET workflow_state = 'feedback_draft', updated_at = ? WHERE id = ?",
@@ -724,27 +915,21 @@ def create_feedback(actor: dict, case_id: str, payload: dict, idempotency_key: s
 
 def review_feedback(actor: dict, feedback_id: str, payload: dict, idempotency_key: str) -> dict:
     key = _idempotency(idempotency_key)
+    actor = _formal_actor(actor)
     if str(actor.get("role") or "") not in REVIEW_ROLES:
         raise TherapeuticAssessmentError("forbidden", "发送前必须由督导或管理员人工复核。", 403)
     decision = str(payload.get("decision") or "")
     if decision not in {"approved", "changes_requested"}:
         raise TherapeuticAssessmentError("validation_error", "人工复核结论不受支持。")
     with get_connection() as conn:
-        row = conn.execute("SELECT * FROM therapeutic_assessment_feedback_versions WHERE id = ?", (feedback_id,)).fetchone()
-        if row is None:
-            raise TherapeuticAssessmentError("not_found", "没有找到反馈版本。", 404)
-        feedback = row_to_dict(row)
-        case = _case_row(conn, feedback["case_id"])
+        feedback, case = _feedback_for_change(conn, actor, feedback_id)
         from services.therapeutic_assessment_competency_service import (
             assert_task_authorized,
         )
 
+        _assert_researcher(conn, actor, case)
         assert_task_authorized(conn, actor, case, "feedback_review")
-        existing = conn.execute(
-            "SELECT 1 FROM therapeutic_assessment_events WHERE actor_id = ? AND idempotency_key = ? AND action IN ('feedback_approved', 'feedback_changes_requested')",
-            (str(actor["id"]), key),
-        ).fetchone()
-        if existing:
+        if _operation_receipt(conn, actor, key, case, f"feedback_{decision}", feedback_id=feedback_id):
             return feedback
         from services.therapeutic_assessment_safety_service import assert_normal_flow_allowed
 
@@ -757,6 +942,8 @@ def review_feedback(actor: dict, feedback_id: str, payload: dict, idempotency_ke
             raise TherapeuticAssessmentError("consent_withdrawn", "参与者已撤回，不能复核。", 409)
         if str(feedback["author_id"]) == str(actor["id"]):
             raise TherapeuticAssessmentError("self_review_forbidden", "起草人不能复核自己撰写的反馈。", 403)
+        if decision == "approved":
+            _recheck_feedback_sources(conn, feedback, case)
         status = "reviewed" if decision == "approved" else "draft"
         conn.execute("UPDATE therapeutic_assessment_feedback_versions SET status = ?, reviewed_by = ?, reviewed_at = ? WHERE id = ?", (status, str(actor["id"]), now_iso(), feedback_id))
         conn.execute(
@@ -807,24 +994,18 @@ def _insert_feedback_delivery(conn, feedback: dict, case: dict, actor: dict, key
 
 def send_feedback(actor: dict, feedback_id: str, idempotency_key: str) -> dict:
     key = _idempotency(idempotency_key)
+    actor = _formal_actor(actor)
     if str(actor.get("role") or "") not in REVIEW_ROLES:
         raise TherapeuticAssessmentError("forbidden", "只有人工复核角色可以发送。", 403)
     with get_connection() as conn:
-        row = conn.execute("SELECT * FROM therapeutic_assessment_feedback_versions WHERE id = ?", (feedback_id,)).fetchone()
-        if row is None:
-            raise TherapeuticAssessmentError("not_found", "没有找到反馈版本。", 404)
-        feedback = row_to_dict(row)
-        case = _case_row(conn, feedback["case_id"])
+        feedback, case = _feedback_for_change(conn, actor, feedback_id)
         from services.therapeutic_assessment_competency_service import (
             assert_task_authorized,
         )
 
+        _assert_researcher(conn, actor, case)
         assert_task_authorized(conn, actor, case, "feedback_review")
-        existing = conn.execute(
-            "SELECT 1 FROM therapeutic_assessment_events WHERE actor_id = ? AND idempotency_key = ? AND action = 'feedback_sent'",
-            (str(actor["id"]), key),
-        ).fetchone()
-        if existing:
+        if _operation_receipt(conn, actor, key, case, "feedback_sent", feedback_id=feedback_id):
             return feedback
         from services.therapeutic_assessment_safety_service import assert_normal_flow_allowed
 
@@ -833,6 +1014,7 @@ def send_feedback(actor: dict, feedback_id: str, idempotency_key: str) -> dict:
             raise TherapeuticAssessmentError("human_review_required", "反馈尚未完成人工复核。", 409)
         if case["consent_status"] != "active" or case["status"] == "withdrawn":
             raise TherapeuticAssessmentError("consent_withdrawn", "参与者已撤回，不能发送。", 409)
+        _recheck_feedback_sources(conn, feedback, case)
         from services.publication_gate_service import (
             PublicationGateError,
             assert_candidate_approved,
@@ -919,23 +1101,26 @@ def submit_feedback_response(actor: dict, feedback_id: str, payload: dict, idemp
     if recognition == "not_like" and not disagreement:
         raise TherapeuticAssessmentError("disagreement_note_required", "选择“不像”时，请写下不一致之处。", 422)
     with get_connection() as conn:
-        row = conn.execute(
-            "SELECT * FROM therapeutic_assessment_feedback_versions WHERE id = ?",
-            (feedback_id,),
-        ).fetchone()
-        if row is None:
-            raise TherapeuticAssessmentError("not_found", "没有找到反馈版本。", 404)
-        feedback = row_to_dict(row)
-        case = _case_row(conn, feedback["case_id"])
+        feedback, case = _feedback_for_change(conn, actor, feedback_id)
         _assert_participant(actor, case)
         if feedback["status"] != "sent" or feedback.get("withdrawn_at"):
             raise TherapeuticAssessmentError("feedback_not_available", "这份反馈当前不能核对。", 409)
+        receipt = _operation_receipt(
+            conn, actor, key, case, "feedback_response_recorded", feedback_id=feedback_id, recognition=recognition,
+        )
         existing = conn.execute(
             "SELECT * FROM therapeutic_assessment_feedback_responses WHERE participant_user_id = ? AND idempotency_key = ?",
             (str(actor["id"]), key),
         ).fetchone()
-        if existing:
+        if receipt or existing:
+            if (
+                not receipt or not existing or existing["feedback_id"] != feedback_id or existing["case_id"] != case["id"]
+                or existing["recognition"] != recognition or (existing["disagreement_note"] or "") != disagreement
+            ):
+                raise TherapeuticAssessmentError("idempotency_conflict", "该提交标识已用于其他核对内容。", 409)
             return row_to_dict(existing), 200
+        if case["consent_status"] != "active" or case["status"] == "withdrawn":
+            raise TherapeuticAssessmentError("consent_withdrawn", "已撤回的协作不能继续核对。", 409)
         latest = conn.execute(
             "SELECT id FROM therapeutic_assessment_feedback_responses WHERE feedback_id = ? AND participant_user_id = ? ORDER BY created_at DESC LIMIT 1",
             (feedback_id, str(actor["id"])),
@@ -983,33 +1168,15 @@ def submit_feedback_response(actor: dict, feedback_id: str, payload: dict, idemp
 
 
 def revise_feedback(actor: dict, feedback_id: str, payload: dict, idempotency_key: str) -> tuple[dict, int]:
+    actor = _formal_actor(actor)
     key = _idempotency(idempotency_key)
     reason = _required_text(payload, "revision_reason", 1000)
     with get_connection() as conn:
-        row = conn.execute(
-            "SELECT * FROM therapeutic_assessment_feedback_versions WHERE id = ?",
-            (feedback_id,),
-        ).fetchone()
-        if row is None:
-            raise TherapeuticAssessmentError("not_found", "没有找到反馈版本。", 404)
-        previous = row_to_dict(row)
-        case = _case_row(conn, previous["case_id"])
-        _assert_researcher(conn, actor, case)
-        from services.therapeutic_assessment_competency_service import (
-            assert_task_authorized,
-        )
-
-        assert_task_authorized(conn, actor, case, "feedback_draft")
+        previous, case = _feedback_for_change(conn, actor, feedback_id)
+        _assert_draft_allowed(conn, actor, case)
         expected = int(payload.get("expected_lifecycle_version", -1))
         if expected != int(previous.get("lifecycle_version") or 1):
             raise TherapeuticAssessmentError("version_conflict", "反馈版本已变化，请重新读取。", 409)
-        existing = conn.execute(
-            "SELECT * FROM therapeutic_assessment_events WHERE actor_id = ? AND idempotency_key = ? AND action = 'feedback_revised'",
-            (str(actor["id"]), key),
-        ).fetchone()
-        if existing:
-            replay_id = json_loads(existing["metadata_json"], {}).get("feedback_id")
-            return row_to_dict(conn.execute("SELECT * FROM therapeutic_assessment_feedback_versions WHERE id = ?", (replay_id,)).fetchone()), 200
         merged = {
             "source": "human",
             "feedback_layer": payload.get("feedback_layer") or previous["feedback_layer"],
@@ -1024,7 +1191,10 @@ def revise_feedback(actor: dict, feedback_id: str, payload: dict, idempotency_ke
             "participant_content": payload.get("participant_content") or previous["participant_content"],
         }
         fields = _feedback_fields(case, merged)
-        _assert_feedback_evidence_authorized(conn, actor, case, fields["evidence"])
+        _assert_feedback_evidence_authorized(conn, actor, case, fields["evidence"], for_update=True)
+        replay = _draft_receipt(conn, actor, key, case, fields, previous_id=feedback_id)
+        if replay:
+            return replay, 200
         revised = _insert_feedback_version(conn, case, actor, fields, supersedes_feedback_id=feedback_id)
         conn.execute(
             "UPDATE therapeutic_assessment_cases SET workflow_state = 'feedback_draft', updated_at = ? WHERE id = ?",
@@ -1037,20 +1207,15 @@ def revise_feedback(actor: dict, feedback_id: str, payload: dict, idempotency_ke
 
 
 def withdraw_feedback(actor: dict, feedback_id: str, payload: dict, idempotency_key: str) -> dict:
+    actor = _formal_actor(actor)
     key = _idempotency(idempotency_key)
     reason = _required_text(payload, "reason", 1000)
     with get_connection() as conn:
-        row = conn.execute("SELECT * FROM therapeutic_assessment_feedback_versions WHERE id = ?", (feedback_id,)).fetchone()
-        if row is None:
-            raise TherapeuticAssessmentError("not_found", "没有找到反馈版本。", 404)
-        feedback = row_to_dict(row)
-        case = _case_row(conn, feedback["case_id"])
+        feedback, case = _feedback_for_change(conn, actor, feedback_id)
         _assert_researcher(conn, actor, case)
-        existing = conn.execute(
-            "SELECT 1 FROM therapeutic_assessment_events WHERE actor_id = ? AND idempotency_key = ? AND action = 'feedback_withdrawn'",
-            (str(actor["id"]), key),
-        ).fetchone()
-        if existing:
+        if _operation_receipt(conn, actor, key, case, "feedback_withdrawn", feedback_id=feedback_id):
+            if feedback.get("withdrawal_reason") != reason:
+                raise TherapeuticAssessmentError("idempotency_conflict", "该提交标识已用于其他撤回原因。", 409)
             return feedback
         from services.therapeutic_assessment_competency_service import (
             assert_task_authorized,
@@ -1088,30 +1253,39 @@ def withdraw_feedback(actor: dict, feedback_id: str, payload: dict, idempotency_
 
 def resend_feedback(actor: dict, feedback_id: str, idempotency_key: str) -> dict:
     key = _idempotency(idempotency_key)
+    actor = _formal_actor(actor)
     if str(actor.get("role") or "") not in REVIEW_ROLES:
         raise TherapeuticAssessmentError("forbidden", "只有督导或管理员可以重新发送反馈。", 403)
     with get_connection() as conn:
-        row = conn.execute("SELECT * FROM therapeutic_assessment_feedback_versions WHERE id = ?", (feedback_id,)).fetchone()
-        if row is None:
-            raise TherapeuticAssessmentError("not_found", "没有找到反馈版本。", 404)
-        feedback = row_to_dict(row)
-        case = _case_row(conn, feedback["case_id"])
+        feedback, case = _feedback_for_change(conn, actor, feedback_id)
         from services.therapeutic_assessment_competency_service import (
             assert_task_authorized,
         )
 
+        _assert_researcher(conn, actor, case)
         assert_task_authorized(conn, actor, case, "feedback_review")
         if feedback["status"] != "sent" or feedback.get("withdrawn_at"):
             raise TherapeuticAssessmentError("invalid_state", "只有仍有效的已发送反馈可以重发。", 409)
+        receipt = _operation_receipt(conn, actor, key, case, "feedback_resent", feedback_id=feedback_id)
         existing = conn.execute(
             "SELECT * FROM therapeutic_assessment_feedback_deliveries WHERE sent_by = ? AND idempotency_key = ?",
             (str(actor["id"]), key),
         ).fetchone()
-        if existing:
+        if receipt or existing:
+            if (
+                not receipt or not existing or existing["feedback_id"] != feedback_id
+                or existing["case_id"] != case["id"] or existing["id"] != receipt.get("delivery_id")
+            ):
+                raise TherapeuticAssessmentError("idempotency_conflict", "该提交标识已用于其他发送操作。", 409)
             return row_to_dict(existing)
         from services.therapeutic_assessment_safety_service import assert_normal_flow_allowed
 
         assert_normal_flow_allowed(conn, case)
+        if case["consent_status"] != "active" or case["status"] == "withdrawn":
+            raise TherapeuticAssessmentError("consent_withdrawn", "参与者已撤回，不能重发。", 409)
+        if case["readiness_level"] != "L2":
+            raise TherapeuticAssessmentError("readiness_gate", "当前记录不满足人工发送要求。", 409)
+        _recheck_feedback_sources(conn, feedback, case)
         delivery = _insert_feedback_delivery(conn, feedback, case, actor, key)
         _event(conn, case["id"], actor, "feedback_resent", key, feedback.get("lifecycle_version"), feedback.get("lifecycle_version"), {"feedback_id": feedback_id, "delivery_id": delivery["id"], "sequence_no": delivery["sequence_no"]})
         write_audit_log(conn, "therapeutic_assessment_feedback_resent", str(actor["id"]), "therapeutic_assessment_feedback", feedback_id, {"case_id": case["id"], "sequence_no": delivery["sequence_no"]})
@@ -1119,18 +1293,69 @@ def resend_feedback(actor: dict, feedback_id: str, idempotency_key: str) -> dict
         return delivery
 
 
+def _action_feedback(conn, case: dict, feedback_id: str | None) -> str:
+    """F10: use the referenced sent version, never another version as proof for it."""
+    from services.therapeutic_assessment_safety_service import assert_normal_flow_allowed
+
+    if case["status"] == "withdrawn" or case["consent_status"] != "active":
+        raise TherapeuticAssessmentError("withdrawn", "该协作已经撤回，不能继续记录行动。", 409)
+    assert_normal_flow_allowed(conn, case)
+    scope = _action_policy()["allowed_case_scope"]
+    if (
+        case["risk_level"] != scope["risk_level"]
+        or case["complexity_scope"] != scope["complexity_scope"]
+        or case["readiness_level"] not in scope["readiness_levels"]
+        or case["workflow_state"] == "archived"
+    ):
+        raise TherapeuticAssessmentError("action_scope_blocked", "当前记录不进入普通行动推荐。", 409)
+    if feedback_id is not None:
+        row = conn.execute(
+            """SELECT id, status, withdrawn_at, reviewed_by, recipient_user_id
+               FROM therapeutic_assessment_feedback_versions WHERE case_id = ? AND id = ?""",
+            (case["id"], feedback_id),
+        ).fetchone()
+        if not row:
+            raise TherapeuticAssessmentError("validation_error", "引用的反馈版本不属于该协作记录。", 422)
+    else:
+        row = conn.execute(
+            """SELECT id, status, withdrawn_at, reviewed_by, recipient_user_id
+               FROM therapeutic_assessment_feedback_versions WHERE case_id = ? AND status = 'sent'
+               AND withdrawn_at IS NULL ORDER BY version_no DESC LIMIT 1""",
+            (case["id"],),
+        ).fetchone()
+    if (
+        not row or row["status"] != "sent" or row["withdrawn_at"] or not row["reviewed_by"]
+        or (row["recipient_user_id"] and row["recipient_user_id"] != case["participant_user_id"])
+    ):
+        raise TherapeuticAssessmentError("feedback_not_sent", "收到经人工复核的有效反馈后才能继续。", 409)
+    return str(row["id"])
+
+
+def _can_continue_action(conn, case: dict, feedback_id: str | None, status: str) -> bool:
+    try:
+        _action_feedback(conn, case, feedback_id)
+    except TherapeuticAssessmentError:
+        # Exit is always possible. Do not collect new observations or restart the case on exit.
+        if status not in {"stopped", "declined"}:
+            raise
+        return False
+    return True
+
+
 def create_action(actor: dict, case_id: str, payload: dict, idempotency_key: str) -> tuple[dict, int]:
+    if not isinstance(payload, dict):
+        raise TherapeuticAssessmentError("validation_error", "行动请求必须是对象。")
     key = _idempotency(idempotency_key)
     action_text = _required_text(payload, "action_text", 500)
     purpose_text = _required_text(payload, "purpose_text", 500)
     planned_date = str(payload.get("planned_date") or "").strip()
-    if planned_date and (
-        len(planned_date) != 10
-        or planned_date[4] != "-"
-        or planned_date[7] != "-"
-        or not planned_date.replace("-", "").isdigit()
-    ):
-        raise TherapeuticAssessmentError("validation_error", "计划日期需使用YYYY-MM-DD格式。")
+    if planned_date:
+        try:
+            valid_date = date.fromisoformat(planned_date).isoformat() == planned_date
+        except ValueError:
+            valid_date = False
+        if not valid_date:
+            raise TherapeuticAssessmentError("validation_error", "计划日期需使用有效的YYYY-MM-DD日期。")
     policy = _action_policy()
     if not all(payload.get(field) is True for field in policy["required_confirmations"]):
         raise TherapeuticAssessmentError(
@@ -1145,7 +1370,9 @@ def create_action(actor: dict, case_id: str, payload: dict, idempotency_key: str
     if reminder_privacy not in set(policy["reminder_privacy_options"]):
         raise TherapeuticAssessmentError("validation_error", "提醒隐私方式不受支持。")
     stop_conditions = payload.get("stop_conditions")
-    if not isinstance(stop_conditions, list) or not any(str(item).strip() for item in stop_conditions):
+    if not isinstance(stop_conditions, list) or not stop_conditions or not all(
+        isinstance(item, str) and item.strip() for item in stop_conditions
+    ):
         raise TherapeuticAssessmentError("validation_error", "至少需要一条停止条件。")
     stop_conditions = [str(item).strip()[:300] for item in stop_conditions if str(item).strip()][:10]
     setback_plan = _required_text(payload, "setback_plan", 800)
@@ -1163,46 +1390,35 @@ def create_action(actor: dict, case_id: str, payload: dict, idempotency_key: str
         }
         if training_card_id not in card_ids:
             raise TherapeuticAssessmentError("validation_error", "关联训练卡不存在。", 422)
+    feedback_version_id = payload.get("feedback_version_id")
+    if feedback_version_id is not None and (not isinstance(feedback_version_id, str) or not feedback_version_id.strip()):
+        raise TherapeuticAssessmentError("validation_error", "反馈版本标识无效。")
     with get_connection() as conn:
-        case = _case_row(conn, case_id)
+        _lock_actor(conn, actor)
+        case = _case_row(conn, case_id, for_update=True)
         _assert_participant(actor, case)
-        from services.therapeutic_assessment_safety_service import assert_normal_flow_allowed
-
-        assert_normal_flow_allowed(conn, case)
-        if case["status"] == "withdrawn" or case["consent_status"] == "withdrawn":
-            raise TherapeuticAssessmentError("withdrawn", "该协作已经撤回，不能再选择下一小步。", 409)
-        if (
-            case["risk_level"] != policy["allowed_case_scope"]["risk_level"]
-            or case["complexity_scope"] != policy["allowed_case_scope"]["complexity_scope"]
-            or case["readiness_level"] not in set(policy["allowed_case_scope"]["readiness_levels"])
-        ):
-            raise TherapeuticAssessmentError(
-                "action_scope_blocked",
-                "当前记录不进入普通行动推荐，请等待人工支持。",
-                409,
-            )
-        existing = conn.execute(
-            "SELECT * FROM therapeutic_assessment_events WHERE actor_id = ? AND idempotency_key = ? AND action = 'action_chosen'",
-            (str(actor["id"]), key),
-        ).fetchone()
-        if existing:
-            action_id = json_loads(existing["metadata_json"], {}).get("action_id")
-            result = row_to_dict(
-                conn.execute(
-                    "SELECT * FROM therapeutic_assessment_actions WHERE id = ?",
-                    (action_id,),
-                ).fetchone()
-            )
+        receipt = _operation_receipt(conn, actor, key, case, "action_chosen")
+        if receipt:
+            result = row_to_dict(conn.execute(
+                """SELECT * FROM therapeutic_assessment_actions
+                   WHERE id = ? AND case_id = ? AND participant_user_id = ?""",
+                (receipt.get("action_id"), case_id, actor["id"]),
+            ).fetchone())
+            if not result:
+                raise TherapeuticAssessmentError("idempotency_conflict", "找不到原行动回执。", 409)
+            _action_feedback(conn, case, result["feedback_version_id"])
             result["stop_conditions"] = json_loads(result.pop("stop_conditions_json", None), [])
+            expected = {
+                "action_text": action_text, "purpose_text": purpose_text, "planned_date": planned_date or None,
+                "reminder_mode": reminder_mode, "reminder_privacy": reminder_privacy, "stop_conditions": stop_conditions,
+                "setback_plan": setback_plan, "training_card_id": training_card_id,
+            }
+            if feedback_version_id:
+                expected["feedback_version_id"] = feedback_version_id
+            if any(result[field] != value for field, value in expected.items()):
+                raise TherapeuticAssessmentError("idempotency_conflict", "该标识已用于其他行动内容。", 409)
             return result, 200
-        if not conn.execute("SELECT 1 FROM therapeutic_assessment_feedback_versions WHERE case_id = ? AND status = 'sent'", (case_id,)).fetchone():
-            raise TherapeuticAssessmentError("feedback_not_sent", "收到经人工复核的反馈后才能选择下一小步。", 409)
-        feedback_version_id = payload.get("feedback_version_id")
-        if feedback_version_id and not conn.execute(
-            "SELECT 1 FROM therapeutic_assessment_feedback_versions WHERE id = ? AND case_id = ?",
-            (feedback_version_id, case_id),
-        ).fetchone():
-            raise TherapeuticAssessmentError("validation_error", "引用的反馈版本不属于该协作记录。", 422)
+        feedback_version_id = _action_feedback(conn, case, feedback_version_id)
         action_id = new_id("ta_action")
         timestamp = now_iso()
         conn.execute(
@@ -1245,28 +1461,40 @@ def create_action(actor: dict, case_id: str, payload: dict, idempotency_key: str
 
 def update_action(actor: dict, action_id: str, payload: dict, idempotency_key: str) -> dict:
     key = _idempotency(idempotency_key)
+    if not isinstance(payload, dict):
+        raise TherapeuticAssessmentError("validation_error", "行动请求必须是对象。")
     status = str(payload.get("status") or "")
     if status not in {"completed", "declined", "stopped"}:
         raise TherapeuticAssessmentError("validation_error", "动作状态不受支持。")
     with get_connection() as conn:
-        row = conn.execute("SELECT * FROM therapeutic_assessment_actions WHERE id = ?", (action_id,)).fetchone()
+        lock = _lock_actor(conn, actor)
+        row = conn.execute(
+            "SELECT * FROM therapeutic_assessment_actions WHERE id = ?" + lock, (action_id,)
+        ).fetchone()
         if row is None:
             raise TherapeuticAssessmentError("not_found", "没有找到该行动记录。", 404)
         action = row_to_dict(row)
         if str(action["participant_user_id"]) != str(actor["id"]):
             raise TherapeuticAssessmentError("forbidden", "只能更新自己的行动记录。", 403)
-        replay = conn.execute(
-            "SELECT 1 FROM therapeutic_assessment_events WHERE actor_id = ? AND idempotency_key = ? AND action = ?",
-            (str(actor["id"]), key, f"action_{status}"),
-        ).fetchone()
+        case = _case_row(conn, action["case_id"], for_update=True)
+        _assert_participant(actor, case)
+        expected = payload.get("expected_version")
+        if type(expected) is not int or expected < 1:
+            raise TherapeuticAssessmentError("version_conflict", "行动记录已变化，请重新读取。", 409)
+        collect = _can_continue_action(conn, case, action.get("feedback_version_id"), status)
+        note = (str(payload.get("followup_note") or "").strip()[:1000] or None) if collect else None
+        linked_checkin_id = (str(payload.get("linked_checkin_id") or "").strip() or None) if collect else None
+        replay = _operation_receipt(conn, actor, key, case, f"action_{status}", action_id=action_id)
         if replay:
+            if (
+                action["status"] != status or action["version"] != expected + 1
+                or (collect and (action["followup_note"] != note or action["linked_checkin_id"] != linked_checkin_id))
+            ):
+                raise TherapeuticAssessmentError("idempotency_conflict", "该标识已用于其他行动记录。", 409)
             action["stop_conditions"] = json_loads(action.pop("stop_conditions_json", None), [])
             return action
-        expected = payload.get("expected_version")
-        if not isinstance(expected, int) or expected != int(action.get("version") or 1):
+        if expected != action["version"] or action["status"] != "chosen":
             raise TherapeuticAssessmentError("version_conflict", "行动记录已变化，请重新读取。", 409)
-        note = str(payload.get("followup_note") or "").strip()[:1000]
-        linked_checkin_id = str(payload.get("linked_checkin_id") or "").strip() or None
         if linked_checkin_id and not conn.execute(
             "SELECT 1 FROM checkins WHERE id = ? AND user_id = ?",
             (linked_checkin_id, str(actor["id"])),
@@ -1292,11 +1520,13 @@ def update_action(actor: dict, action_id: str, payload: dict, idempotency_key: s
         )
         if cursor.rowcount != 1:
             raise TherapeuticAssessmentError("version_conflict", "行动记录已变化，请重新读取。", 409)
-        conn.execute(
-            "UPDATE therapeutic_assessment_cases SET workflow_state = ?, updated_at = ? WHERE id = ?",
-            ("followup" if status == "completed" else "participant_check", timestamp, action["case_id"]),
-        )
-        _event(conn, action["case_id"], actor, f"action_{status}", key, None, None, {"action_id": action_id, "followup_present": bool(note)})
+        if collect:
+            conn.execute(
+                "UPDATE therapeutic_assessment_cases SET workflow_state = ?, updated_at = ? WHERE id = ?",
+                ("followup" if status == "completed" else "participant_check", timestamp, action["case_id"]),
+            )
+        _event(conn, action["case_id"], actor, f"action_{status}", key, expected, expected + 1,
+               {"action_id": action_id, "followup_present": bool(note)})
         write_audit_log(conn, f"therapeutic_assessment_action_{status}", str(actor["id"]), "therapeutic_assessment_action", action_id, {"case_id": action["case_id"]})
         conn.commit()
         result = row_to_dict(conn.execute("SELECT * FROM therapeutic_assessment_actions WHERE id = ?", (action_id,)).fetchone())

@@ -6,14 +6,18 @@ import json
 from functools import lru_cache
 
 from config import Config
-from database import get_connection, json_loads, now_iso, row_to_dict, write_audit_log
+from database import get_connection, now_iso, write_audit_log
+from services.therapeutic_assessment_safety_service import _has_open_signal, _is_withdrawn
 from services.therapeutic_assessment_service import (
     REVIEW_ROLES,
     TherapeuticAssessmentError,
     _assert_participant,
     _assert_researcher,
     _case_row,
+    _formal_actor,
     _idempotency,
+    _lock_actor,
+    _operation_receipt,
     _present_case,
     _event,
 )
@@ -116,32 +120,23 @@ def transition_case(
     timestamp = now_iso()
 
     with get_connection() as conn:
-        case = _case_row(conn, case_id)
+        actor = _formal_actor(actor)
+        _lock_actor(conn, actor)
+        case = _case_row(conn, case_id, for_update=True)
         role = str(actor.get("role") or "")
         if role in PARTICIPANT_ROLES:
             _assert_participant(actor, case)
         else:
             _assert_researcher(conn, actor, case)
 
-        replay = conn.execute(
-            """
-            SELECT case_id, action, after_version, metadata_json
-            FROM therapeutic_assessment_events
-            WHERE actor_id = ? AND idempotency_key = ?
-            """,
-            (str(actor["id"]), key),
-        ).fetchone()
-        if replay is not None:
-            replay_item = row_to_dict(replay)
-            if replay_item["case_id"] != case_id or replay_item["action"] != action:
-                raise TherapeuticAssessmentError(
-                    "idempotency_conflict",
-                    "该提交标识已用于其它操作。",
-                    409,
-                )
+        receipt = _operation_receipt(
+            conn, actor, key, case, action, before=expected, reason_code=reason, actor_role=role,
+        )
+        if receipt is not None:
+            _authorize(conn, actor, case, track, target)
             return _present_case(conn, case, actor)
 
-        if case.get("workflow_state") == "withdrawn":
+        if _is_withdrawn(case):
             raise TherapeuticAssessmentError("withdrawn", "该协作记录已经撤回，不能继续变化。", 409)
         current_version = int(case.get("version") or 0)
         if expected != current_version:
@@ -161,6 +156,11 @@ def transition_case(
                 {"track": track, "current_state": current_state, "target_state": target},
             )
         _authorize(conn, actor, case, track, target)
+        if (
+            (track == "safety" and target in {"low_risk", "stabilized", "closed"})
+            or (track == "workflow" and target not in {"safety_path", "withdrawn"})
+        ) and _has_open_signal(conn, case_id):
+            raise TherapeuticAssessmentError("human_support_required", "当前安全事件仍需真人处置。", 409)
 
         workflow_state = target if track == "workflow" else str(case["workflow_state"])
         safety_state = target if track == "safety" else str(case["safety_state"])

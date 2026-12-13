@@ -4,11 +4,13 @@ from datetime import datetime, timedelta, timezone
 
 from flask import Blueprint, current_app, request
 
-from database import ensure_user, get_connection, json_dumps, json_loads, new_id, now_iso, row_to_dict, rows_to_dicts, write_audit_log
+from database import connection_scope, ensure_user, get_connection, json_dumps, json_loads, new_id, now_iso, row_to_dict, rows_to_dicts, write_audit_log
 from services.content_loader import ContentLoadError
 from services.research_access_service import participant_scope_clause
 from services.field_crypto_service import anonymized_digest
-from services.input_validation_service import bounded_text
+from services.idempotency_service import IdempotencyValidationError, canonical_request_hash
+from services.input_validation_service import InputValidationError, bounded_int, bounded_text
+from services.training_reference_service import recommendation_catalog, visible_card_ids
 from services.participant_safeguard_service import ParticipantSafeguardError, assert_participant_capability, safeguards_enforced
 from services.psychological_content_governance_service import (
     build_assessment_snapshot,
@@ -23,7 +25,8 @@ from services.student_profile_model_service import (
     ProfileInputError,
     build_student_visuals,
     extract_keywords,
-    generate_student_profile,
+    prepare_student_profile,
+    render_student_profile,
     get_model_info_payload,
     get_student_assessment_payload,
 )
@@ -204,7 +207,7 @@ def get_profile_stats():
             "SELECT COUNT(*) AS count FROM assessment_worksheets WHERE enabled_for_user = 1"
         ).fetchone()
         unread_row = conn.execute(
-            "SELECT COUNT(*) AS count FROM messages WHERE user_id = ? AND status = 'unread'",
+            "SELECT COUNT(*) AS count FROM messages WHERE user_id = ? AND status = 'unread' AND withdrawn_at IS NULL",
             (user_id,),
         ).fetchone()
 
@@ -235,39 +238,142 @@ def get_profile_stats():
     )
 
 
-def _save_profile_result(payload: dict, result: dict, client_submission_id: str | None = None) -> dict:
-    user_id = require_user_id(payload)
-    result_id = new_id("assessment")
-    profile_id = new_id("profile")
-    timestamp = now_iso()
+_PROFILE_RESULT_FIELDS = (
+    "profile_code", "profile_name", "original_profile_name", "confidence", "cluster_id", "pc1", "pc2",
+    "risk_level", "requires_review", "allow_auto_feedback", "dimensions", "supportive_explanation",
+    "strength_note", "small_step", "boundary_notice", "model_version", "model_type", "rules_version",
+    "recommended_card_ids",
+)
+
+
+def _submission_digest(user_id, payload, round_no, text_answers):
+    # Hash the effective open answers, not Web's duplicate joined alias. Include
+    # the support preference for retry identity only; it never grants consent.
+    try:
+        return canonical_request_hash(
+            actor_id=user_id, endpoint="POST /api/profile", version="v1",
+            payload={
+                "round": round_no, "answers": payload.get("answers"),
+                "aggregate_scores": _input_scores(payload), "text_answers": text_answers,
+                "support_resource": payload.get("support_resource"),
+            },
+        )
+    except IdempotencyValidationError:
+        raise
+    except (ValueError, OverflowError) as exc:
+        raise ProfileInputError(["scores"]) from exc
+
+
+def _replay_profile(conn, user_id, submission_id, digest, payload, round_no, text_answers):
+    """Replay the owner's original report without creating a second safety event."""
+    rows = conn.execute(
+        """SELECT a.id, a.worksheet_id, a.answers_json, a.scores_json, a.request_hash,
+                  p.id AS profile_id, p.round, p.report_json, p.text_features_json,
+                  p.data_quality, p.nearest_distance, p.second_distance, p.visuals_json, p.created_at
+           FROM assessment_results a LEFT JOIN student_profiles p
+             ON p.assessment_result_id = a.id AND p.user_id = a.user_id AND p.source = ?
+           WHERE a.user_id = ? AND a.client_submission_id = ? LIMIT 2""",
+        (PROFILE_WORKSHEET_ID, user_id, submission_id),
+    ).fetchall()
+    if not rows:
+        return None
+    row = rows[0]
+    if (len(rows) != 1 or row["worksheet_id"] != PROFILE_WORKSHEET_ID
+            or not row["profile_id"] or row["round"] != round_no):
+        raise ProfileIdempotencyConflict("该提交标识无法与原画像记录对应，请查看历史记录。")
+    scores = json_loads(row["scores_json"], {})
+    if not isinstance(scores, dict) or not isinstance(scores.get("model_scores"), dict) or any(
+        key not in scores for key in _PROFILE_RESULT_FIELDS
+    ):
+        raise ProfileIdempotencyConflict("原画像记录不完整，请查看历史记录。")
+    if row["request_hash"] is None:
+        # Historical records only have lengths and labels, not source text.
+        expected = _assessment_answers(payload, {"text_answers": text_answers, "risk_level": scores["risk_level"]})
+        if any(text_answers.values()) or json_loads(row["answers_json"], {}) != expected:
+            raise ProfileIdempotencyConflict("旧记录无法核对本次提交内容，请查看历史记录。")
+    elif row["request_hash"] != digest:
+        raise ProfileIdempotencyConflict("该提交标识已用于另一份支持性测评。")
+
+    return _stored_profile_result(row, scores, text_answers)
+
+
+def _profile_card_view(card_ids, risk_level):
+    if risk_level not in ("low", "medium") or not card_ids:
+        return []
+    return visible_card_ids(card_ids, recommendation_catalog())
+
+
+def _stored_profile_result(row, scores, text_answers):
+    # Restore saved projections rather than mixing a newly classified report
+    # with historical scores. A now-hidden card must not be reintroduced.
+    result = {key: scores[key] for key in _PROFILE_RESULT_FIELDS}
+    result["recommended_card_ids"] = _profile_card_view(result["recommended_card_ids"], result["risk_level"])
+    report = json_loads(row["report_json"], {})
+    if not isinstance(report, dict) or not report.get("role"):
+        raise ProfileIdempotencyConflict("原画像报告不可用，请查看历史记录。")
+    report = {key: report[key] for key in (
+        "role", "summary", "mechanism", "first_task", "integrative_path", "next_questions",
+        "escalation", "metrics", "keywords", "sandplay_task",
+    ) if key in report}
+    visuals = json_loads(row["visuals_json"], {})
+    if not isinstance(visuals, dict) or not isinstance(visuals.get("pca"), dict):
+        raise ProfileIdempotencyConflict("原画像图表不可用，请查看历史记录。")
+    visuals["pca"]["points"] = []
+    profile = {key: result[key] for key in ("profile_code", "profile_name", "cluster_id", "confidence", "pc1", "pc2")}
+    if result["original_profile_name"] is not None:
+        profile["original_profile_name"] = result["original_profile_name"]
+    profile.update(profile_id=result["profile_code"], nearest_distance=row["nearest_distance"],
+                   second_distance=row["second_distance"])
+    for key in ("summary", "mechanism", "first_task", "integrative_path", "next_questions", "escalation"):
+        profile[key] = report.get(key)
+    result.update(
+        assessment_result_id=row["id"], student_profile_id=row["profile_id"], created_at=row["created_at"],
+        nearest_distance=row["nearest_distance"], second_distance=row["second_distance"],
+        scores=scores["model_scores"], text_answers=text_answers, text_features=json_loads(row["text_features_json"], {}),
+        profile_result=profile, report=report, visuals=visuals,
+        sandplay_task=report.get("sandplay_task"), data_quality=row["data_quality"], idempotency_replayed=True,
+    )
+    return result
+
+
+def _save_profile_result(user_id: str, payload: dict, client_submission_id: str | None) -> dict:
+    round_no = bounded_int(payload.get("round"), "round", minimum=0, maximum=2**31 - 1, default=1) or 1
+    model_scores, text_answers = prepare_student_profile(payload)
+    digest = _submission_digest(user_id, payload, round_no, text_answers) if client_submission_id else None
+    with connection_scope() as conn:
+        # The existing user upsert serializes submissions for one owner. Check
+        # retries before persisting a risk decision, never afterwards.
+        ensure_user(conn, user_id, payload.get("nickname"))
+        consent_summary = _consent_summary(conn, user_id)
+        if client_submission_id:
+            replay = _replay_profile(conn, user_id, client_submission_id, digest, payload, round_no, text_answers)
+            if replay is not None:
+                replay["consent_summary"] = consent_summary
+                return replay
+        result_id = new_id("assessment")
+        profile_id = new_id("profile")
+        text = " ".join(text_answers.values()).strip()
+        decision = screen_text(conn, user_id, "student_profile", profile_id, text)
+        result = render_student_profile(model_scores, text_answers, decision)
+        _insert_profile(
+            conn, user_id, payload, result, round_no, result_id, profile_id,
+            client_submission_id, digest, consent_summary,
+        )
+        result.update(assessment_result_id=result_id, student_profile_id=profile_id,
+                      consent_summary=consent_summary, idempotency_replayed=False)
+        return result
+
+
+def _insert_profile(conn, user_id, payload, result, round_no, result_id, profile_id,
+                    client_submission_id, digest, consent_summary):
+    timestamp = result["created_at"]
     answers = _assessment_answers(payload, result)
     model_scores = result.get("scores", {})
     model_features = model_scores.get("features", {})
     text_features = result.get("text_features", {})
     recommended_card_ids = result.get("recommended_card_ids", [])
-    scores = {
-        "model_scores": model_scores,
-        "model_features": model_features,
-        "profile_code": result.get("profile_code"),
-        "profile_name": result.get("profile_name"),
-        "original_profile_name": result.get("original_profile_name"),
-        "confidence": result.get("confidence"),
-        "cluster_id": result.get("cluster_id"),
-        "pc1": result.get("pc1"),
-        "pc2": result.get("pc2"),
-        "risk_level": result.get("risk_level"),
-        "requires_review": result.get("requires_review"),
-        "allow_auto_feedback": result.get("allow_auto_feedback"),
-        "dimensions": result.get("dimensions", []),
-        "supportive_explanation": result.get("supportive_explanation"),
-        "strength_note": result.get("strength_note"),
-        "small_step": result.get("small_step"),
-        "boundary_notice": result.get("boundary_notice"),
-        "model_version": result.get("model_version"),
-        "model_type": result.get("model_type"),
-        "rules_version": result.get("rules_version"),
-        "recommended_card_ids": recommended_card_ids,
-    }
+    scores = {key: result[key] for key in _PROFILE_RESULT_FIELDS}
+    scores.update(model_scores=model_scores, model_features=model_features)
     result_summary = f"{result.get('profile_name')}：{result.get('supportive_explanation')}"
     assessment_payload = get_student_assessment_payload()
     worksheet_payload = {
@@ -294,153 +400,121 @@ def _save_profile_result(payload: dict, result: dict, client_submission_id: str 
     )
     snapshot_hash = payload_hash(content_snapshot)
 
-    with get_connection() as conn:
-        ensure_user(conn, user_id, payload.get("nickname"))
-        consent_summary = _consent_summary(conn, user_id)
-        if client_submission_id:
-            existing = conn.execute(
-                "SELECT * FROM assessment_results WHERE user_id = ? AND client_submission_id = ?",
-                (user_id, client_submission_id),
-            ).fetchone()
-            if existing is not None:
-                if existing["worksheet_id"] != PROFILE_WORKSHEET_ID or json_loads(existing["answers_json"], {}) != answers:
-                    raise ProfileIdempotencyConflict("该提交标识已用于另一份支持性测评。")
-                profile = conn.execute(
-                    "SELECT id FROM student_profiles WHERE assessment_result_id = ? LIMIT 1",
-                    (existing["id"],),
-                ).fetchone()
-                saved = row_to_dict(existing) or {}
-                saved["student_profile_id"] = profile["id"] if profile else None
-                saved["answers"] = answers
-                saved["scores"] = json_loads(existing["scores_json"], {})
-                saved["consent_summary"] = consent_summary
-                saved["idempotency_replayed"] = True
-                return saved
-        report = dict(result.get("report") or {})
-        report["consent_summary"] = consent_summary
-        conn.execute(
-            """
-            INSERT INTO assessment_results (
-                id, user_id, worksheet_id, worksheet_title, category,
-                answers_json, scores_json, total_score, result_summary,
-                content_snapshot_json, content_snapshot_hash, worksheet_payload_hash,
-                worksheet_version, interpretation_version, client_submission_id, created_at
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                result_id,
-                user_id,
-                PROFILE_WORKSHEET_ID,
-                PROFILE_WORKSHEET_TITLE,
-                "学生画像",
-                json_dumps(answers),
-                json_dumps(scores),
-                None,
-                result_summary,
-                json_dumps(content_snapshot),
-                snapshot_hash,
-                content_snapshot["worksheet"]["payload_hash"],
-                content_snapshot["worksheet"]["version"],
-                content_snapshot["interpretation"]["version"],
-                client_submission_id,
-                timestamp,
-            ),
+    report = dict(result.get("report") or {})
+    report["consent_summary"] = consent_summary
+    conn.execute(
+        """
+        INSERT INTO assessment_results (
+            id, user_id, worksheet_id, worksheet_title, category,
+            answers_json, scores_json, total_score, result_summary,
+            content_snapshot_json, content_snapshot_hash, worksheet_payload_hash,
+            worksheet_version, interpretation_version, client_submission_id, request_hash, created_at
         )
-        conn.execute(
-            """
-            INSERT INTO student_profiles (
-                id, user_id, anonymous_id, assessment_result_id, round, source,
-                scores_json, text_features_json, profile_code, profile_name,
-                confidence, dimensions_json, recommended_task_ids_json,
-                risk_level, requires_review, boundary_notice, rules_version,
-                model_version, model_type, cluster_id, pc1, pc2, nearest_distance,
-                second_distance, report_json, visuals_json,
-                export_allowed, data_quality, created_at, updated_at
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                profile_id,
-                user_id,
-                _anonymous_id(user_id),
-                result_id,
-                int(payload.get("round") or 1),
-                PROFILE_WORKSHEET_ID,
-                json_dumps(model_scores),
-                json_dumps(text_features),
-                result.get("profile_code"),
-                result.get("profile_name"),
-                result.get("confidence"),
-                json_dumps(result.get("dimensions", [])),
-                json_dumps(recommended_card_ids),
-                result.get("risk_level", "low"),
-                1 if result.get("requires_review") else 0,
-                result.get("boundary_notice"),
-                result.get("rules_version"),
-                result.get("model_version"),
-                result.get("model_type", PROFILE_MODEL_TYPE),
-                result.get("cluster_id"),
-                result.get("pc1"),
-                result.get("pc2"),
-                result.get("nearest_distance"),
-                result.get("second_distance"),
-                json_dumps(report),
-                json_dumps(result.get("visuals", {})),
-                1,
-                result.get("data_quality", "valid"),
-                timestamp,
-                timestamp,
-            ),
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            result_id,
+            user_id,
+            PROFILE_WORKSHEET_ID,
+            PROFILE_WORKSHEET_TITLE,
+            "学生画像",
+            json_dumps(answers),
+            json_dumps(scores),
+            None,
+            result_summary,
+            json_dumps(content_snapshot),
+            snapshot_hash,
+            content_snapshot["worksheet"]["payload_hash"],
+            content_snapshot["worksheet"]["version"],
+            content_snapshot["interpretation"]["version"],
+            client_submission_id,
+            digest,
+            timestamp,
+        ),
+    )
+    conn.execute(
+        """
+        INSERT INTO student_profiles (
+            id, user_id, anonymous_id, assessment_result_id, round, source,
+            scores_json, text_features_json, profile_code, profile_name,
+            confidence, dimensions_json, recommended_task_ids_json,
+            risk_level, requires_review, boundary_notice, rules_version,
+            model_version, model_type, cluster_id, pc1, pc2, nearest_distance,
+            second_distance, report_json, visuals_json,
+            export_allowed, data_quality, created_at, updated_at
         )
-        conn.execute(
-            """
-            INSERT INTO records (
-                id, user_id, module_type, source_id, data_json,
-                created_at, updated_at, export_allowed
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                new_id("record"),
-                user_id,
-                "student_profile",
-                profile_id,
-                json_dumps(
-                    {
-                        "anonymous_id": _anonymous_id(user_id),
-                        "assessment_result_id": result_id,
-                        "profile_code": result.get("profile_code"),
-                        "profile_name": result.get("profile_name"),
-                        "confidence": result.get("confidence"),
-                        "model_version": result.get("model_version"),
-                        "model_type": result.get("model_type", PROFILE_MODEL_TYPE),
-                        "cluster_id": result.get("cluster_id"),
-                        "pc1": result.get("pc1"),
-                        "pc2": result.get("pc2"),
-                        "risk_level": result.get("risk_level", "low"),
-                        "requires_review": bool(result.get("requires_review")),
-                        "consent_summary": consent_summary,
-                        "recommended_card_ids": recommended_card_ids,
-                        "rules_version": result.get("rules_version"),
-                    }
-                ),
-                timestamp,
-                timestamp,
-                1,
-            ),
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            profile_id,
+            user_id,
+            _anonymous_id(user_id),
+            result_id,
+            round_no,
+            PROFILE_WORKSHEET_ID,
+            json_dumps(model_scores),
+            json_dumps(text_features),
+            result.get("profile_code"),
+            result.get("profile_name"),
+            result.get("confidence"),
+            json_dumps(result.get("dimensions", [])),
+            json_dumps(recommended_card_ids),
+            result.get("risk_level", "low"),
+            1 if result.get("requires_review") else 0,
+            result.get("boundary_notice"),
+            result.get("rules_version"),
+            result.get("model_version"),
+            result.get("model_type", PROFILE_MODEL_TYPE),
+            result.get("cluster_id"),
+            result.get("pc1"),
+            result.get("pc2"),
+            result.get("nearest_distance"),
+            result.get("second_distance"),
+            json_dumps(report),
+            json_dumps(result.get("visuals", {})),
+            1,
+            result.get("data_quality", "valid"),
+            timestamp,
+            timestamp,
+        ),
+    )
+    conn.execute(
+        """
+        INSERT INTO records (
+            id, user_id, module_type, source_id, data_json,
+            created_at, updated_at, export_allowed
         )
-        risk_result = screen_text(conn, user_id, "student_profile", profile_id, payload.get("free_text") or "")
-        conn.commit()
-        row = conn.execute("SELECT * FROM assessment_results WHERE id = ?", (result_id,)).fetchone()
-
-    saved = row_to_dict(row) or {}
-    saved["student_profile_id"] = profile_id
-    saved["answers"] = answers
-    saved["scores"] = scores
-    saved["consent_summary"] = consent_summary
-    saved["idempotency_replayed"] = False
-    return saved
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            new_id("record"),
+            user_id,
+            "student_profile",
+            profile_id,
+            json_dumps(
+                {
+                    "anonymous_id": _anonymous_id(user_id),
+                    "assessment_result_id": result_id,
+                    "profile_code": result.get("profile_code"),
+                    "profile_name": result.get("profile_name"),
+                    "confidence": result.get("confidence"),
+                    "model_version": result.get("model_version"),
+                    "model_type": result.get("model_type", PROFILE_MODEL_TYPE),
+                    "cluster_id": result.get("cluster_id"),
+                    "pc1": result.get("pc1"),
+                    "pc2": result.get("pc2"),
+                    "risk_level": result.get("risk_level", "low"),
+                    "requires_review": bool(result.get("requires_review")),
+                    "consent_summary": consent_summary,
+                    "recommended_card_ids": recommended_card_ids,
+                    "rules_version": result.get("rules_version"),
+                }
+            ),
+            timestamp,
+            timestamp,
+            1,
+        ),
+    )
 
 
 @bp.post("/profile")
@@ -455,6 +529,8 @@ def create_profile():
             status=409,
         )
     payload = request.get_json(silent=True) or {}
+    if not isinstance(payload, dict):
+        return fail("validation_error", "画像提交内容必须是对象。", status=400)
     submission_id = str(request.headers.get("Idempotency-Key") or payload.get("client_submission_id") or "").strip()
     if len(submission_id) > 120:
         return fail("validation_error", "提交标识不能超过120个字符。", status=400)
@@ -468,26 +544,17 @@ def create_profile():
         except ParticipantSafeguardError as exc:
             return fail(exc.code, exc.message, status=exc.status, details=exc.details)
     try:
-        result = generate_student_profile(payload)
+        result = _save_profile_result(user_id, payload, submission_id or None)
+    except (InputValidationError, IdempotencyValidationError) as exc:
+        return fail(exc.code, exc.message, status=400)
     except ProfileInputError as exc:
         return fail("missing_profile_scores", str(exc), status=400)
     except ContentLoadError as exc:
         return fail("content_load_error", str(exc), status=500)
-    try:
-        saved = _save_profile_result(payload, result, submission_id or None)
     except ProfileIdempotencyConflict as exc:
         return fail("idempotency_conflict", str(exc), status=409)
-    if saved.get("idempotency_replayed"):
-        persisted = saved.get("scores") or {}
-        for key, value in persisted.items():
-            if key != "model_scores":
-                result[key] = value
-    result["assessment_result_id"] = saved.get("id")
-    result["student_profile_id"] = saved.get("student_profile_id")
-    result["consent_summary"] = saved.get("consent_summary")
     result["saved_to_assessment_results"] = True
     result["saved_to_student_profiles"] = True
-    result["idempotency_replayed"] = bool(saved.get("idempotency_replayed"))
     return ok(result, status=200 if result["idempotency_replayed"] else 201)
 
 
@@ -606,6 +673,10 @@ def get_profile_result(profile_id: str):
         conn.commit()
     data = row_to_dict(row)
     _expand_profile_row(data)
+    if actor_id == data["user_id"]:
+        visible = _profile_card_view(data["recommended_task_ids"], data["risk_level"])
+        data["recommended_task_ids"] = visible
+        data["recommended_task_ids_json"] = json_dumps(visible)
     data["latest_review"] = row_to_dict(latest_review)
     return ok(data)
 
@@ -666,9 +737,12 @@ def list_profile_followups(profile_id: str):
 
 @bp.post("/profile-results/<profile_id>/followups")
 def create_profile_followup(profile_id: str):
-    payload = request.get_json(silent=True) or {}
-    round_no = parse_int(payload.get("round_no"), 1) or 1
-    state_score = parse_int(payload.get("state_score"))
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        raise InputValidationError("followup", "追踪反馈格式无效")
+    round_no = bounded_int(payload.get("round_no"), "round_no", minimum=0, maximum=2**31 - 1, default=1) or 1
+    # The 1–5 exam-pressure response is optional. Missing is not a low score.
+    state_score = bounded_int(payload.get("state_score"), "state_score", minimum=1, maximum=5)
     text = bounded_text(payload.get("text"), "text", limit_key="profile_followup_text") or ""
     fit = bounded_text(payload.get("fit"), "fit", limit_key="profile_followup_choice") or ""
     task_done = bounded_text(payload.get("task_done"), "task_done", limit_key="profile_followup_choice") or ""
@@ -778,7 +852,7 @@ def list_profile_sandplay(profile_id: str):
 @bp.post("/profile-results/<profile_id>/sandplay")
 def create_profile_sandplay(profile_id: str):
     payload = request.get_json(silent=True) or {}
-    scene = payload.get("scene")
+    scene = payload.get("scene") if isinstance(payload, dict) else None
     if not isinstance(scene, dict):
         return fail("invalid_sandplay_scene", "沙盘场景格式无效", status=400)
     try:

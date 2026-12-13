@@ -9,6 +9,7 @@ from services.participant_safeguard_service import (
     ParticipantSafeguardError,
     assert_participant_capability,
     confirm_age_for_user,
+    has_current_guardian_link,
     public_status,
     record_child_assent,
     record_guardian_consent,
@@ -62,10 +63,16 @@ def _profile_owner(profile_id: str) -> str | None:
     return str(row["user_id"]) if row is not None else None
 
 
+def _request_fields() -> dict:
+    # Preserve the endpoint-specific missing-field response for non-object JSON.
+    payload = request.get_json(silent=True)
+    return payload if isinstance(payload, dict) else {}
+
+
 def _direct_target_user(actor: dict) -> str:
     if str(actor.get("role") or "") not in BACKEND_TARGET_ROLES:
         return str(actor["id"])
-    payload = request.get_json(silent=True) or {}
+    payload = _request_fields()
     return str(payload.get("user_id") or actor["id"])
 
 
@@ -134,22 +141,12 @@ def status():
         if actor.get("role") not in {"parent", "supervisor", "admin"}:
             return fail("forbidden", "当前账号不能查看其他参与者的年龄保护状态。", status=403)
         user_id = requested_child_id
-        if actor.get("role") == "parent":
-            with get_connection() as conn:
-                apply_pending_schema_migrations(conn)
-                link = conn.execute(
-                    """
-                    SELECT id FROM family_links
-                    WHERE parent_user_id = ? AND student_user_id = ? AND status = 'consumed'
-                    LIMIT 1
-                    """,
-                    (str(actor["id"]), user_id),
-                ).fetchone()
-                if link is None:
-                    return fail("forbidden", "只能查看已绑定学生的保护状态。", status=403)
     try:
         with get_connection() as conn:
             apply_pending_schema_migrations(conn)
+            if (actor.get("role") == "parent" and user_id != str(actor["id"])
+                    and not has_current_guardian_link(conn, str(actor["id"]), user_id)):
+                return fail("forbidden", "只能查看已绑定学生的保护状态。", status=403)
             return ok(public_status(conn, user_id))
     except ParticipantSafeguardError as exc:
         return _error(exc)
@@ -162,7 +159,7 @@ def confirm_age():
     except AuthError as exc:
         return auth_error_response(exc)
 
-    payload = request.get_json(silent=True) or {}
+    payload = _request_fields()
     age_band = str(payload.get("age_band") or "").strip()
     try:
         with get_connection() as conn:
@@ -187,7 +184,7 @@ def guardian_consent():
     except AuthError as exc:
         return auth_error_response(exc)
 
-    payload = request.get_json(silent=True) or {}
+    payload = _request_fields()
     child_user_id = str(payload.get("child_user_id") or "").strip()
     if not child_user_id or "agreed" not in payload:
         return fail("missing_fields", "需要 child_user_id 和 agreed。", status=400)
@@ -213,7 +210,7 @@ def child_assent():
     except AuthError as exc:
         return auth_error_response(exc)
 
-    payload = request.get_json(silent=True) or {}
+    payload = _request_fields()
     try:
         assented = _strict_bool_value(
             payload.get("assented"),
@@ -255,7 +252,7 @@ def supervised_age_override():
         actor = require_role("supervisor", "admin", allow_legacy_admin=False)
     except AuthError as exc:
         return auth_error_response(exc)
-    payload = request.get_json(silent=True) or {}
+    payload = _request_fields()
     user_id = str(payload.get("user_id") or "").strip()
     age_band = str(payload.get("age_band") or "").strip()
     if not user_id or not age_band:
