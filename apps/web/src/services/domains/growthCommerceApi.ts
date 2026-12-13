@@ -212,23 +212,30 @@ export interface WeeklyReportResponse {
   } | null;
 }
 
+export type DeepReportWindowDays = 7 | 30 | 90;
+
 export interface DeepReportPreview {
+  window_days?: DeepReportWindowDays;
   eligible: boolean;
   record_count: number;
   threshold: number;
   initial_threshold?: number;
   deepened_threshold?: number;
-  unlock_stage?: "locked" | "initial_preview" | "deepened" | string;
+  unlock_stage?: "locked" | "quick_trend" | "initial_preview" | "deepened" | string;
   sections_available: string[];
   section_labels?: Record<string, string>;
   entitled: boolean;
   commerce_enabled: boolean;
+  payment_ready?: boolean;
+  free_window_days?: number;
   commerce_suppression?: {
     suppressed?: boolean;
     scope?: string;
     until_iso?: string | null;
   };
   show_support_first: boolean;
+  high_risk_active?: boolean;
+  support_message?: string;
 }
 
 export interface DeepReportSceneTimeCell {
@@ -250,6 +257,217 @@ export interface DeepReportSceneCardItem {
   title: string;
   count: number;
   median_drop: number;
+}
+
+export interface DeepReportCoolingCardItem {
+  card_id: string;
+  title: string;
+  practice_count: number;
+  median_drop: number;
+  summary?: string;
+}
+
+export interface DeepReportDrainWindowItem {
+  scene: string;
+  slot: string;
+  slot_label?: string;
+  cluster_id?: string;
+  cluster_label?: string;
+  count: number;
+  median_intensity: number;
+  drain_score: number;
+}
+
+export interface DeepReportFactorItem {
+  code: string;
+  label: string;
+  load_index: number;
+  relative_share: number;
+  contributing_clusters?: string[];
+  non_diagnostic?: boolean;
+  available?: boolean;
+}
+
+export interface DeepReportPatternMap {
+  title: string;
+  unlock_stage: string;
+  five_factor_available?: boolean;
+  five_factor_reason?: string;
+  top_drain_windows: DeepReportDrainWindowItem[];
+  five_factor_profile: DeepReportFactorItem[];
+  protective_strengths?: {
+    top_cooling_cards?: DeepReportCoolingCardItem[];
+    already_doing_well?: string[];
+  };
+  two_week_micro_route?: {
+    stage?: string;
+    week_1?: {
+      focus_factor_code?: string;
+      focus_factor_label?: string;
+      micro_action?: string | null;
+      suggested_card_ids?: string[];
+    } | null;
+    week_2?: {
+      focus_factor_code?: string;
+      focus_factor_label?: string;
+      micro_action?: string | null;
+      suggested_card_ids?: string[];
+    } | null;
+    note?: string;
+  } | null;
+  mapping_transparency?: {
+    formula?: string;
+    has_combined_total_score?: boolean;
+    non_diagnostic?: boolean;
+    cluster_counts?: Record<string, number>;
+    boundary_notice?: string;
+  };
+}
+
+export interface DeepReportPeriodRecordPreview {
+  id: string;
+  source_kind: string;
+  scene: string;
+  intensity: number | null;
+  slot: string;
+  summary: string;
+}
+
+export interface DeepReportPeriodDayItem {
+  date: string;
+  count: number;
+  median_intensity: number | null;
+  min_intensity: number | null;
+  max_intensity: number | null;
+  top_scene: string;
+  records_preview: DeepReportPeriodRecordPreview[];
+}
+
+export interface DeepReportPeriodSeries {
+  available: boolean;
+  window_days: number;
+  start_date: string;
+  end_date: string;
+  days: DeepReportPeriodDayItem[];
+}
+
+export interface DeepReportHourlySlotItem {
+  slot: string;
+  label: string;
+  hours: string;
+  count: number;
+  median_intensity: number | null;
+  drain_score: number;
+  top_scene: string;
+}
+
+export interface DeepReportHourlyDrainProfile {
+  available: boolean;
+  slots: DeepReportHourlySlotItem[];
+}
+
+export interface DeepReportFactorDeltaItem {
+  code: string;
+  label: string;
+  current_pct: number;
+  previous_pct: number;
+  delta_pct: number;
+}
+
+export interface DeepReportPreviousPeriodComparison {
+  available: boolean;
+  window_days: number;
+  reason?: string;
+  current_record_count: number;
+  previous_record_count: number;
+  current_median_intensity: number | null;
+  previous_median_intensity: number | null;
+  median_delta: number | null;
+  factor_deltas: DeepReportFactorDeltaItem[];
+}
+
+export interface DeepReportWorkshopReflectionSummary {
+  pie_shift?: {
+    available: boolean;
+    snapshot_count: number;
+    earliest_summary: string;
+    latest_summary: string;
+    deltas: Array<{
+      label: string;
+      earliest_pct: number;
+      latest_pct: number;
+      delta_pct: number;
+    }>;
+  };
+  experiment_evidence?: {
+    available: boolean;
+    completed_count: number;
+    pending_count: number;
+    avg_expected_severity: number | null;
+    avg_actual_severity: number | null;
+    avg_severity_drop: number | null;
+    avg_expected_distress: number | null;
+    avg_actual_distress: number | null;
+    avg_distress_drop: number | null;
+  };
+  referee_volume_trend?: {
+    available: boolean;
+    count: number;
+    avg_volume: number | null;
+    latest_volume: number | null;
+    latest_reply: string;
+  };
+  self_check_diff?: {
+    available: boolean;
+    history_count: number;
+    eased_tiles: string[];
+    new_tiles: string[];
+    steady_tiles: string[];
+  };
+  top_effective_cards?: DeepReportCoolingCardItem[];
+  prevention_summary?: {
+    available: boolean;
+    total_count: number;
+    comparison_count: number;
+    comparison_avg_drop: number | null;
+    handoff_count: number;
+    handoff_worked_count: number;
+    latest_saved_at?: string;
+  };
+  repair_summary?: {
+    available: boolean;
+    total_count: number;
+    warmth_count: number;
+    latest_sentence: string;
+    latest_saved_at?: string;
+  };
+  bedtime_summary?: {
+    available: boolean;
+    total_count: number;
+    drawer_put_count: number;
+    morning_checked_count: number;
+    recent_steady_things: string[];
+  };
+  rule_summary?: {
+    available: boolean;
+    total_count: number;
+    guide_count: number;
+    error_layer_count: number;
+    latest_guide: string;
+  };
+  assessment_longitudinal_diff?: {
+    available: boolean;
+    comparable_count: number;
+    scales: Array<{
+      worksheet_id: string;
+      scale_title: string;
+      latest_score: number;
+      previous_score: number;
+      delta: number;
+      days_apart: number;
+      direction_label: string;
+    }>;
+  };
 }
 
 export interface DeepReportWorksheetCompare {
@@ -274,11 +492,14 @@ export interface DeepReportVsPrevious {
 }
 
 export interface DeepReportSnapshot {
+  id?: string;
   report_version: string;
+  window_days?: DeepReportWindowDays;
   window: {
     start: string;
     end: string;
     tz: string;
+    days?: number;
   };
   eligibility: {
     records: number;
@@ -290,6 +511,11 @@ export interface DeepReportSnapshot {
   safety: {
     show_support_first: boolean;
   };
+  high_risk_active?: boolean;
+  show_support_first?: boolean;
+  support_message?: string;
+  permanently_readable?: boolean;
+  unlocked_by_order_id?: string;
   sections: {
     support?: {
       available: boolean;
@@ -317,6 +543,12 @@ export interface DeepReportSnapshot {
       by_scene?: Record<string, string[]>;
     };
   };
+  pattern_map?: DeepReportPatternMap;
+  period_series?: DeepReportPeriodSeries;
+  calendar_heatmap?: DeepReportPeriodSeries;
+  hourly_drain_profile?: DeepReportHourlyDrainProfile;
+  previous_period_comparison?: DeepReportPreviousPeriodComparison;
+  workshop_reflection_summary?: DeepReportWorkshopReflectionSummary;
   plan_seed?: {
     card_ids: string[];
   };
@@ -330,12 +562,14 @@ export interface DeepReportPreviewResult {
 export interface DeepReportFetchResult {
   enabled: boolean;
   entitlementRequired: boolean;
+  paymentReady?: boolean;
   report: DeepReportSnapshot | null;
   message?: string;
 }
 
 export type TrainingPlanPhase = "start" | "practice" | "consolidate";
-export type TrainingPlanCadence = "daily" | "every_other_day" | "three_per_week" | "weekly";
+export type TrainingPlanCadence = "daily" | "every_other_day" | "three_per_week" | "weekly" | "as_needed";
+export type TrainingFocusCapability = "body" | "thought" | "flexibility" | "repair";
 export type TrainingPlanStatus = "active" | "paused" | "completed";
 
 export interface TrainingPlanAssignment {
@@ -343,6 +577,7 @@ export interface TrainingPlanAssignment {
   user_id?: string;
   phase: TrainingPlanPhase;
   cadence: TrainingPlanCadence;
+  focus_capability?: TrainingFocusCapability | "" | null;
   status: TrainingPlanStatus;
   start_date: string;
   goal_text: string;
@@ -391,6 +626,7 @@ export interface TrainingPlanItem {
 
 export interface TrainingPlanResponse {
   user_id: string;
+  high_risk_active?: boolean;
   has_assessment: boolean;
   has_recent_checkin: boolean;
   last_completed_card_ids: string[];
@@ -417,9 +653,36 @@ export interface TrainingPlanResponse {
 export interface TrainingPlanAssignmentInput {
   phase: TrainingPlanPhase;
   cadence: TrainingPlanCadence;
+  focus_capability?: TrainingFocusCapability | "" | null;
   status: TrainingPlanStatus;
   start_date: string;
   goal_text: string;
+}
+
+export interface NotificationPreferenceRecord {
+  id?: string;
+  channel?: string;
+  notification_type?: string;
+  template_id?: string | null;
+  subscription_mode?: string;
+  consent_status?: "accepted" | "rejected" | "banned" | "consumed" | "unknown" | string;
+  consented_at?: string | null;
+  last_prompted_at?: string | null;
+  revoked_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface NotificationConfigResponse {
+  available: boolean;
+  send_enabled: boolean;
+  notification_type?: string;
+  template_id?: string | null;
+  subscription_mode?: string;
+  prompt_timing?: string;
+  notice?: string;
+  reason?: string;
+  preference?: NotificationPreferenceRecord | null;
+  degraded?: boolean;
 }
 
 export interface CommerceSkuEntitlementSpec {
@@ -524,11 +787,29 @@ export async function getWeeklyReport(weekStart?: string): Promise<WeeklyReportR
   });
 }
 
-export async function getDeepReportPreview(): Promise<DeepReportPreviewResult> {
+function normalizeDeepWindowDays(windowDays?: DeepReportWindowDays): DeepReportWindowDays {
+  return windowDays === 7 || windowDays === 90 ? windowDays : 30;
+}
+
+function readPaymentReadyFromError(error: DomainApiError): boolean | undefined {
+  const details = error.details;
+  if (details && typeof details === "object" && "payment_ready" in details) {
+    return Boolean((details as { payment_ready?: unknown }).payment_ready);
+  }
+  return undefined;
+}
+
+export async function getDeepReportPreview(
+  windowDays: DeepReportWindowDays = 30,
+): Promise<DeepReportPreviewResult> {
+  const days = normalizeDeepWindowDays(windowDays);
   try {
-    const preview = await requestDomainJson<DeepReportPreview>("/api/deep-report/preview", {
-      fallbackMessage: "近 30 天深度报告状态暂时无法读取。",
-    });
+    const preview = await requestDomainJson<DeepReportPreview>(
+      `/api/deep-report/preview?window_days=${days}`,
+      {
+        fallbackMessage: `近 ${days} 天模式图谱状态暂时无法读取。`,
+      },
+    );
     return { enabled: true, preview };
   } catch (error) {
     if (error instanceof DomainApiError && error.status === 404) {
@@ -538,23 +819,30 @@ export async function getDeepReportPreview(): Promise<DeepReportPreviewResult> {
   }
 }
 
-export async function getLatestDeepReport(): Promise<DeepReportFetchResult> {
+export async function getLatestDeepReport(
+  windowDays: DeepReportWindowDays = 30,
+): Promise<DeepReportFetchResult> {
+  const days = normalizeDeepWindowDays(windowDays);
   try {
-    const report = await requestDomainJson<DeepReportSnapshot | null>("/api/deep-report/latest", {
-      fallbackMessage: "深度报告快照暂时无法读取。",
-    });
+    const report = await requestDomainJson<DeepReportSnapshot | null>(
+      `/api/deep-report/latest?window_days=${days}`,
+      {
+        fallbackMessage: `近 ${days} 天模式图谱快照暂时无法读取。`,
+      },
+    );
     return { enabled: true, entitlementRequired: false, report };
   } catch (error) {
     if (error instanceof DomainApiError) {
       if (error.status === 404) {
-        return { enabled: false, entitlementRequired: false, report: null, message: "当前环境暂未开启深度报告服务。" };
+        return { enabled: false, entitlementRequired: false, report: null, message: "当前环境暂未开启模式图谱服务。" };
       }
       if (error.status === 403 && error.code === "entitlement_required") {
         return {
           enabled: true,
           entitlementRequired: true,
+          paymentReady: readPaymentReadyFromError(error),
           report: null,
-          message: error.message || "需要有效的深度报告权益才能回看。",
+          message: error.message || "当前窗口暂未解锁，可先查看近 7 天基础速览。",
         };
       }
     }
@@ -562,25 +850,30 @@ export async function getLatestDeepReport(): Promise<DeepReportFetchResult> {
   }
 }
 
-export async function generateDeepReport(): Promise<DeepReportFetchResult> {
+export async function generateDeepReport(
+  windowDays: DeepReportWindowDays = 30,
+): Promise<DeepReportFetchResult> {
+  const days = normalizeDeepWindowDays(windowDays);
   try {
     const report = await requestDomainJson<DeepReportSnapshot>("/api/deep-report", {
       method: "POST",
-      idempotencyKey: createIdempotencyKey("deep-report"),
-      fallbackMessage: "生成近 30 天深度报告失败，请稍后重试。",
+      body: { window_days: days },
+      idempotencyKey: createIdempotencyKey(`deep-report-w${days}`),
+      fallbackMessage: `生成近 ${days} 天模式图谱失败，请稍后重试。`,
     });
     return { enabled: true, entitlementRequired: false, report };
   } catch (error) {
     if (error instanceof DomainApiError) {
       if (error.status === 404) {
-        return { enabled: false, entitlementRequired: false, report: null, message: "当前环境暂未开启深度报告服务。" };
+        return { enabled: false, entitlementRequired: false, report: null, message: "当前环境暂未开启模式图谱服务。" };
       }
       if (error.status === 403 && error.code === "entitlement_required") {
         return {
           enabled: true,
           entitlementRequired: true,
+          paymentReady: readPaymentReadyFromError(error),
           report: null,
-          message: error.message || "需要先获得深度报告权益。",
+          message: error.message || "当前窗口暂未解锁，可先查看近 7 天基础速览。",
         };
       }
     }
@@ -590,19 +883,56 @@ export async function generateDeepReport(): Promise<DeepReportFetchResult> {
 
 export async function getTrainingPlan(): Promise<TrainingPlanResponse> {
   return requestDomainJson<TrainingPlanResponse>("/api/training-plan", {
-    fallbackMessage: "4 周陪伴方案暂时无法读取。",
+    fallbackMessage: "个人练习计划暂时无法读取。",
   });
 }
 
 export async function saveTrainingPlanAssignment(
   body: TrainingPlanAssignmentInput,
 ): Promise<TrainingPlanAssignment> {
+  // 后端 _normalize_assignment 要求所有传入字段均为字符串，禁止发送 null
+  const normalizedBody: Record<string, string> = {
+    phase: body.phase,
+    cadence: body.cadence,
+    focus_capability: typeof body.focus_capability === "string" ? body.focus_capability.trim() : "",
+    status: body.status,
+    start_date: body.start_date,
+    goal_text: body.goal_text,
+  };
   return requestDomainJson<TrainingPlanAssignment>("/api/training-plan/assignment", {
     method: "POST",
-    body,
+    body: normalizedBody,
     idempotencyKey: createIdempotencyKey("plan-assignment"),
     fallbackMessage: "保存练习节奏失败，请稍后重试。",
   });
+}
+
+export async function getNotificationConfig(): Promise<NotificationConfigResponse> {
+  try {
+    const data = await requestDomainJson<NotificationConfigResponse>("/api/notifications/config", {
+      fallbackMessage: "提醒设置暂时无法读取。",
+    });
+    return {
+      available: Boolean(data?.available),
+      send_enabled: Boolean(data?.send_enabled),
+      notification_type: data?.notification_type,
+      template_id: data?.template_id ?? null,
+      subscription_mode: data?.subscription_mode,
+      prompt_timing: data?.prompt_timing,
+      notice: data?.notice,
+      reason: data?.reason,
+      preference: data?.preference ?? null,
+    };
+  } catch {
+    return {
+      available: false,
+      send_enabled: false,
+      template_id: null,
+      reason: "当前环境暂未开通订阅提醒，后续开放后可按需开启。",
+      preference: null,
+      degraded: true,
+    };
+  }
 }
 
 export async function getCommerceSkus(): Promise<CommerceSkusResponse> {
@@ -857,6 +1187,7 @@ export const growthCommerceApi = {
   generateDeepReport,
   getTrainingPlan,
   saveTrainingPlanAssignment,
+  getNotificationConfig,
   getCommerceSkus,
   getMyEntitlements,
   createCommerceOrder,

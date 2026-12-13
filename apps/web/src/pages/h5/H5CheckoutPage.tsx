@@ -139,6 +139,7 @@ export function H5CheckoutPage() {
   const authUser = useMemo(() => getUser(), [authSessionRevision]);
   const authUserId = authUser?.id || "";
   const [oauthMessage, setOauthMessage] = useState("");
+  const [retrySeq, setRetrySeq] = useState(0);
   const [skusLoading, setSkusLoading] = useState(true);
   const [skusData, setSkusData] = useState<H5SkusResponse>({
     enabled: false,
@@ -216,6 +217,7 @@ export function H5CheckoutPage() {
           items: [],
           commerce_suppression: { suppressed: false },
           requires_login: true,
+          offline_fallback: false,
         });
         setSelectedSkuId("");
         setSkusLoading(false);
@@ -236,6 +238,7 @@ export function H5CheckoutPage() {
           enabled: false,
           items: [],
           commerce_suppression: { suppressed: false },
+          requires_login: false,
           offline_fallback: true,
         });
         setSelectedSkuId("");
@@ -250,7 +253,7 @@ export function H5CheckoutPage() {
     return () => {
       active = false;
     };
-  }, [location.search]);
+  }, [location.search, retrySeq]);
 
   const isSuppressed = Boolean(skusData.commerce_suppression?.suppressed);
   const patternProgress = skusData.pattern_progress || null;
@@ -262,6 +265,14 @@ export function H5CheckoutPage() {
     () => (isSuppressed ? [] : skusData.items.filter(isSkuPurchasable)),
     [skusData.items, isSuppressed],
   );
+  const paymentReadyFlag = (skusData as H5SkusResponse & { payment_ready?: boolean }).payment_ready;
+  const availabilityMode: "purchasable" | "requires_login" | "load_failed" | "free_open" = useMemo(() => {
+    if (purchasableSkus.length > 0) return "purchasable";
+    if (!authUser || skusData.requires_login) return "requires_login";
+    if (skusData.offline_fallback) return "load_failed";
+    if (paymentReadyFlag === false || !skusData.enabled) return "free_open";
+    return "free_open";
+  }, [purchasableSkus.length, authUser, skusData.requires_login, skusData.offline_fallback, skusData.enabled, paymentReadyFlag]);
   const selectedSku = useMemo(
     () =>
       purchasableSkus.find((item) => (item.sku_id || item.id) === selectedSkuId) ||
@@ -397,9 +408,9 @@ export function H5CheckoutPage() {
                 </span>
                 <AppLink
                   className="h5-inline-link"
-                  to={progressCount >= initialThreshold ? "/companion/growth" : "/h5/triage"}
+                  to={progressCount >= initialThreshold ? "/companion/growth?tab=deep" : "/h5/triage"}
                 >
-                  {progressCount >= initialThreshold ? "去变化与复盘查看 →" : "去记 1 次 5 秒分诊 →"}
+                  {progressCount >= initialThreshold ? "去模式图谱查看 →" : "去记 1 次 5 秒分诊 →"}
                 </AppLink>
               </div>
             </section>
@@ -544,9 +555,58 @@ export function H5CheckoutPage() {
               </p>
             </div>
             {!isSuppressed && !skusLoading && purchasableSkus.length === 0 ? (
-              <p className="h5-availability-line">
-                当前开放状态：5 秒分诊、60 秒降温、科普精读与松动完美工坊均可直接使用；深度图谱暂未开放付费，本页不会产生任何扣款。
-              </p>
+              <div className="h5-availability-box" role="status">
+                {availabilityMode === "requires_login" ? (
+                  <>
+                    <p className="h5-availability-line">
+                      <strong>尚未登录：</strong>
+                      登录后可同步网页与小程序记录进度，并直接查看你的个人模式图谱与当前开放状态。本页为脱敏样张，不会产生任何扣款。
+                    </p>
+                    <div className="h5-availability-actions">
+                      <AppLink className="cp-btn cp-btn-secondary cp-btn-sm" to="/login?next=%2Fh5%2Fcheckout">
+                        去登录查看我的图谱
+                      </AppLink>
+                      <AppLink className="cp-btn cp-btn-ghost cp-btn-sm" to="/h5/triage">
+                        先做 5 秒快速分诊
+                      </AppLink>
+                    </div>
+                  </>
+                ) : availabilityMode === "load_failed" ? (
+                  <>
+                    <p className="h5-availability-line">
+                      <strong>状态暂时未能加载：</strong>
+                      当前未能获取最新开放状态与记录进度（可能因网络波动或服务暂不可达），本页不会产生任何扣款。
+                    </p>
+                    <div className="h5-availability-actions">
+                      <button
+                        type="button"
+                        className="cp-btn cp-btn-secondary cp-btn-sm"
+                        onClick={() => setRetrySeq((n) => n + 1)}
+                      >
+                        重新加载状态
+                      </button>
+                      <AppLink className="cp-btn cp-btn-ghost cp-btn-sm" to="/companion/growth?tab=deep">
+                        直接打开我的模式图谱
+                      </AppLink>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p className="h5-availability-line">
+                      <strong>当前免费开放使用，不收费：</strong>
+                      7 天基础模式图谱、5 秒分诊、60 秒降温、科普精读与松动完美工坊均可直接使用；当前未开启付费，本页不会产生任何扣款。
+                    </p>
+                    <div className="h5-availability-actions">
+                      <AppLink className="cp-btn cp-btn-secondary cp-btn-sm" to="/companion/growth?tab=deep">
+                        打开我的模式图谱 →
+                      </AppLink>
+                      <AppLink className="cp-btn cp-btn-ghost cp-btn-sm" to="/h5/triage">
+                        去做 5 秒快速分诊
+                      </AppLink>
+                    </div>
+                  </>
+                )}
+              </div>
             ) : null}
           </section>
 
@@ -619,9 +679,21 @@ export function H5CheckoutPage() {
                       ? `确认并开启陪伴（${typeof selectedSku.price_fen === "number" ? formatYuan(selectedSku.price_fen) : ""}）`
                       : "登录后确认并开启陪伴"}
                 </button>
+              ) : availabilityMode === "requires_login" ? (
+                <AppLink className="cp-btn cp-btn-primary h5-full-btn" to="/login?next=%2Fh5%2Fcheckout">
+                  登录后查看我的模式图谱
+                </AppLink>
+              ) : availabilityMode === "load_failed" ? (
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-primary h5-full-btn"
+                  onClick={() => setRetrySeq((n) => n + 1)}
+                >
+                  重新加载开放状态
+                </button>
               ) : (
-                <AppLink className="cp-btn cp-btn-primary h5-full-btn" to="/h5/triage">
-                  开始 5 秒快速分诊
+                <AppLink className="cp-btn cp-btn-primary h5-full-btn" to="/companion/growth?tab=deep">
+                  前往我的模式图谱（当前免费使用）
                 </AppLink>
               )}
             </div>

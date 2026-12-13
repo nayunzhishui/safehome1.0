@@ -1,7 +1,8 @@
-// Author: Antigravity | Date: 2026-12-10 | Tool created by Antigravity
-// 心安处变化与复盘（/companion/growth · Stage 13 W13-09）：看见变化轻可视化（0–10 平滑贝塞尔丝带）与 28 天个人基线、
-// 周度复盘与同行计数（嵌 7 天迷你丝带）、近 30 天深度规律报告、4 周陪伴节奏（折叠排期配置 + /api/goals 目标闭环 + If-Then 锚点）、
-// L0 自助整理与回看信（同步小程序 /api/supportive-review + Stage 11 T-02 示范动画）；严守高危零装饰锁与 COMMERCE_ENABLED=0 零 404 熔断。
+// Author: Antigravity | Date: 2026-12-14 | Tool created by Antigravity
+// 心安处变化与复盘（/companion/growth · Stage 16 W16-03）：看见变化轻可视化（0–10 平滑贝塞尔丝带）与 28 天个人基线、
+// 周度复盘与同行计数（嵌 7 天迷你丝带）、7/30/90 天可视化模式图谱（高危零图表硬锁）、
+// 个人能力与情境工具台（4 大能力自选 + 10 工坊中文沉淀度 + 5 档反断签节奏 + If-Then/Plan B + 顺手卡槽 + 轻提醒三态）、
+// 自助整理与回看信；严守高危零装饰锁与 COMMERCE_ENABLED=0 零 404 熔断。
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { motion } from "motion/react";
 import { AppLink, navigate, useLocationState } from "../../router";
@@ -16,6 +17,7 @@ import {
   getDeepReportPreview,
   getLatestDeepReport,
   getMyEntitlements,
+  getNotificationConfig,
   getPeerSceneCounts,
   getPersonalBaseline,
   getProgressSummary,
@@ -25,13 +27,18 @@ import {
   saveTrainingPlanAssignment,
   type CommerceSku,
   type CommerceSkusResponse,
+  type DeepReportFetchResult,
   type DeepReportPreview,
+  type DeepReportPreviewResult,
   type DeepReportSnapshot,
+  type DeepReportWindowDays,
+  type NotificationConfigResponse,
   type PeerSceneCountsResponse,
   type PersonalBaselineResponse,
   type ProgressRangeKey,
   type ProgressSummaryResponse,
   type TrainingEffectivenessResponse,
+  type TrainingFocusCapability,
   type TrainingPlanCadence,
   type TrainingPlanPhase,
   type TrainingPlanResponse,
@@ -43,23 +50,22 @@ import {
   createMyGoal,
   DIARY_SCENE_OPTIONS,
   getEmotionThermometerTrend,
+  listCheckins,
   listMyGoals,
   listTrainingCards,
   type CompanionGoalRecord,
+  type EffectiveCardItem,
   type EmotionThermometerDailySeriesItem,
   type EmotionThermometerTrendResponse,
   type TrainingCardItem,
 } from "../../services/domains/parentCompanionApi";
-import { useWeeklyPlanAnchorsSync } from "../../components/topic/perfectionismCloudSync";
 import { CompanionShell, triggerQuickCardModal } from "../../components/CompanionShell";
-import {
-  GentleReleaseParticles,
-  InkBrushUnderline,
-  resetOpticalSurface,
-  updateOpticalSurface,
-} from "../../components/CompanionMotionFx";
+import { InkBrushUnderline } from "../../components/CompanionMotionFx";
 import { SpringNumberTicker } from "../../components/SpringNumberTicker";
 import { SupportiveSelfReviewTab } from "../../components/SupportiveSelfReviewTab";
+import { PatternMapChartsSection } from "../../components/growth/PatternMapChartsSection";
+import { CapabilityWorkbenchTab } from "../../components/growth/CapabilityWorkbenchTab";
+import { useCapabilityWorkbenchSync } from "../../components/growth/useCapabilityWorkbenchSync";
 import { DomainApiError } from "../../services/domains/httpClient";
 
 type GrowthTab = "overview" | "weekly" | "deep" | "plan" | "review";
@@ -74,8 +80,8 @@ const ALLOWED_TABS: GrowthTab[] = ["overview", "weekly", "deep", "plan", "review
 const GROWTH_TAB_ITEMS: readonly { key: GrowthTab; label: string }[] = [
   { key: "overview", label: "看见变化" },
   { key: "weekly", label: "周度复盘" },
-  { key: "deep", label: "近 30 天规律" },
-  { key: "plan", label: "4 周陪伴节奏" },
+  { key: "deep", label: "模式图谱" },
+  { key: "plan", label: "能力与工具台" },
   { key: "review", label: "自助整理" },
 ];
 
@@ -95,76 +101,22 @@ const SLOT_LABELS: Record<string, string> = {
   late_night: "深夜（23–6 点）",
 };
 
-const SECTION_LABELS: Record<string, string> = {
-  scene_time: "什么时间、哪件事容易拉紧",
-  pattern_map: "个人压力模式图谱",
-  scene_words: "不同场景常出现的感受词",
-  scene_cards: "各场景练完卡的温度变化",
-  worksheet_compare: "同一份问卷的前后对比",
-  vs_previous: "和前 30 天比一比",
-  own_words: "你写下的原话回看",
-};
+const VALID_FOCUS_CAPABILITIES = new Set<TrainingFocusCapability>([
+  "body",
+  "thought",
+  "flexibility",
+  "repair",
+]);
 
-const ENTITLEMENT_LABELS: Record<string, string> = {
-  deep_report: "近 30 天深度规律报告",
-  four_week_plan: "4 周心安处陪伴方案",
-  full_courses: "5 门主题短课完整章节",
-};
+function parseWindowParam(raw: string | null): DeepReportWindowDays {
+  const n = Number(raw);
+  return n === 7 || n === 90 ? n : 30;
+}
 
-const PHASE_OPTIONS: { value: TrainingPlanPhase; label: string; hint: string }[] = [
-  { value: "start", label: "起步阶段", hint: "从最短 1–3 分钟卡开始建立觉察" },
-  { value: "practice", label: "练习阶段", hint: "针对高频场景稳定演练新说法" },
-  { value: "consolidate", label: "巩固阶段", hint: "把合拍动作变成日常家庭默契" },
-];
-
-const CADENCE_OPTIONS: { value: TrainingPlanCadence; label: string }[] = [
-  { value: "daily", label: "每日 1 次" },
-  { value: "every_other_day", label: "隔日 1 次" },
-  { value: "three_per_week", label: "每周 3 次（一/三/五）" },
-  { value: "weekly", label: "每周 1 次" },
-];
-
-const STATUS_OPTIONS: { value: TrainingPlanStatus; label: string }[] = [
-  { value: "active", label: "进行中" },
-  { value: "paused", label: "暂缓休息" },
-  { value: "completed", label: "阶段已完成" },
-];
-
-const FOUR_WEEK_STEPS: readonly {
-  step: 1 | 2 | 3 | 4;
-  weekLabel: string;
-  title: string;
-  hint: string;
-}[] = [
-  { step: 1, weekLabel: "第 1 周", title: "稳住身体", hint: "识别紧绷信号，练熟开口前停 3 秒" },
-  { step: 2, weekLabel: "第 2 周", title: "看清念头", hint: "把具体事实和苛责想法轻轻分开" },
-  { step: 3, weekLabel: "第 3 周", title: "松动要求", hint: "挑 1 件低后果小事留出弹性空间" },
-  { step: 4, weekLabel: "第 4 周", title: "温和修复", hint: "冲突后低压力复盘，积累家庭默契" },
-];
-
-const IF_THEN_SITUATION_PRESETS = [
-  "晚饭后写作业前",
-  "孩子顶嘴或反驳时",
-  "睡前催收手机时",
-  "早晨出门磨蹭时",
-  "看到班群消息心慌时",
-] as const;
-
-const IF_THEN_ACTION_PRESETS = [
-  "开口前先停三秒",
-  "先做 15 秒呼吸引导",
-  "给此刻感受贴一个词",
-  "把要求缩成第一步",
-  "倒扣手机喝口水再说话",
-] as const;
-
-const STARTER_RECOMMENDED_CARD_IDS = [
-  "three_second_pause",
-  "parent_body_signal_check",
-  "emotion_naming",
-  "breathing_space_3min",
-  "parent_after_conflict_repair",
-] as const;
+function normalizeFocusCapability(raw?: string | null): TrainingFocusCapability {
+  const key = String(raw || "").trim().toLowerCase() as TrainingFocusCapability;
+  return VALID_FOCUS_CAPABILITIES.has(key) ? key : "body";
+}
 
 function todayIsoDate(): string {
   const now = new Date();
@@ -453,33 +405,31 @@ export function CompanionGrowthPage() {
   const [currentWeekReport, setCurrentWeekReport] = useState<WeeklyReportResponse | null>(null);
   const [peerCounts, setPeerCounts] = useState<PeerSceneCountsResponse | null>(null);
 
-  // Deep report state
+  // Deep pattern map state (7 / 30 / 90 days with race guard)
+  const [deepWindowDays, setDeepWindowDays] = useState<DeepReportWindowDays>(() =>
+    parseWindowParam(params.get("window_days")),
+  );
+  const [deepLoading, setDeepLoading] = useState(false);
   const [deepReportEnabled, setDeepReportEnabled] = useState<boolean>(true);
   const [deepPreview, setDeepPreview] = useState<DeepReportPreview | null>(null);
   const [deepReport, setDeepReport] = useState<DeepReportSnapshot | null>(null);
   const [deepEntitlementRequired, setDeepEntitlementRequired] = useState(false);
+  const [deepPaymentReady, setDeepPaymentReady] = useState<boolean | undefined>(undefined);
   const [generatingDeep, setGeneratingDeep] = useState(false);
   const [deepMessage, setDeepMessage] = useState("");
 
-  // Plan & Commerce state (strict zero-404 commerce gate + 4-week upgrade)
+  // Capability workbench & assignment state (preserves focus_capability + 5 cadences)
   const [trainingPlan, setTrainingPlan] = useState<TrainingPlanResponse | null>(null);
+  const [focusCapability, setFocusCapability] = useState<TrainingFocusCapability>("body");
   const [phase, setPhase] = useState<TrainingPlanPhase>("start");
   const [cadence, setCadence] = useState<TrainingPlanCadence>("daily");
   const [planStatus, setPlanStatus] = useState<TrainingPlanStatus>("active");
   const [startDate, setStartDate] = useState<string>(() => todayIsoDate());
   const [goalText, setGoalText] = useState<string>("");
-  const [seededCardIds, setSeededCardIds] = useState<string[]>([]);
   const [savingAssignment, setSavingAssignment] = useState(false);
   const [planMessage, setPlanMessage] = useState("");
-
-  // 4-week card slot picker + If-Then builder
-  const [showCardPicker, setShowCardPicker] = useState(false);
-  const [cardSearch, setCardSearch] = useState("");
-  const [ifSituation, setIfSituation] = useState("");
-  const [thenAction, setThenAction] = useState("");
-  const [anchorCardId, setAnchorCardId] = useState("");
-  const [anchorFormNotice, setAnchorFormNotice] = useState("");
-  const [showScheduleConfig, setShowScheduleConfig] = useState(false);
+  const [effectiveCards, setEffectiveCards] = useState<EffectiveCardItem[]>([]);
+  const [notificationConfig, setNotificationConfig] = useState<NotificationConfigResponse | null>(null);
   const [selfReviewHighRisk, setSelfReviewHighRisk] = useState(false);
 
   // Weekly companion goals (/api/goals -> /companion/diary?goal_id=)
@@ -490,15 +440,24 @@ export function CompanionGrowthPage() {
   const [goalNotice, setGoalNotice] = useState("");
   const [goalReleaseSeq, setGoalReleaseSeq] = useState(0);
 
+  const handleWorkbenchHighRisk = useCallback((msg: string) => {
+    setAssignmentRiskAlert({
+      title: "先优先照顾好眼下的安全",
+      message: msg,
+    });
+  }, []);
+
   const {
-    planAnchors,
-    syncStatus: anchorSyncStatus,
-    setWeekStep,
+    anchors: workbenchAnchors,
+    selectedCardIds,
+    workshopMastery,
+    syncStatus: workbenchSyncStatus,
+    upsertAnchor,
+    setAnchorReviewStatus,
+    removeAnchor,
     setSelectedCardIds,
     toggleSelectedCard,
-    addIfThenAnchor,
-    removeIfThenAnchor,
-  } = useWeeklyPlanAnchorsSync(loggedIn && activeTab === "plan");
+  } = useCapabilityWorkbenchSync(loggedIn && activeTab === "plan", handleWorkbenchHighRisk);
 
   // Commerce state (only populated if preview.commerce_enabled === true!)
   const [commerceEnabled, setCommerceEnabled] = useState(false);
@@ -509,24 +468,26 @@ export function CompanionGrowthPage() {
   const [exportingImage, setExportingImage] = useState(false);
   const [exportNotice, setExportNotice] = useState("");
 
-  // Deduplication caches & in-flight guards (cleared on userId change)
+  // Deduplication caches & race guards (cleared on userId change)
   const mountedRef = useRef(true);
   const inFlightRef = useRef<Set<string>>(new Set());
+  const deepReqSeqRef = useRef(0);
   const summaryCacheRef = useRef<Partial<Record<ProgressRangeKey, ProgressSummaryResponse>>>({});
   const trendCacheRef = useRef<Partial<Record<"7d" | "30d", EmotionThermometerTrendResponse>>>({});
   const weeklyReportCacheRef = useRef<Record<string, WeeklyReportResponse>>({});
   const peerCountsCacheRef = useRef<Record<string, PeerSceneCountsResponse>>({});
+  const deepPreviewCacheRef = useRef<Partial<Record<DeepReportWindowDays, DeepReportPreviewResult>>>({});
+  const deepReportCacheRef = useRef<Partial<Record<DeepReportWindowDays, DeepReportFetchResult>>>({});
   const staticLoadedRef = useRef({
     cards: false,
     baseline: false,
     effectiveness: false,
-    deepPreview: false,
-    deepLatest: false,
     plan: false,
     goals: false,
+    effectiveCards: false,
+    notification: false,
     commerce: false,
   });
-  const cachedDeepPreviewRef = useRef<{ enabled: boolean; preview: DeepReportPreview | null } | null>(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -538,19 +499,21 @@ export function CompanionGrowthPage() {
   // Reset per-account caches & state on user change / logout
   useEffect(() => {
     inFlightRef.current.clear();
+    deepReqSeqRef.current += 1;
     summaryCacheRef.current = {};
     trendCacheRef.current = {};
     weeklyReportCacheRef.current = {};
     peerCountsCacheRef.current = {};
-    cachedDeepPreviewRef.current = null;
+    deepPreviewCacheRef.current = {};
+    deepReportCacheRef.current = {};
     staticLoadedRef.current = {
       cards: false,
       baseline: false,
       effectiveness: false,
-      deepPreview: false,
-      deepLatest: false,
       plan: false,
       goals: false,
+      effectiveCards: false,
+      notification: false,
       commerce: false,
     };
 
@@ -564,12 +527,21 @@ export function CompanionGrowthPage() {
     setWeeklyReport(null);
     setCurrentWeekReport(null);
     setPeerCounts(null);
+    setDeepLoading(false);
     setDeepPreview(null);
     setDeepReport(null);
     setDeepEntitlementRequired(false);
+    setDeepPaymentReady(undefined);
     setDeepMessage("");
     setTrainingPlan(null);
-    setSeededCardIds([]);
+    setFocusCapability("body");
+    setPhase("start");
+    setCadence("daily");
+    setPlanStatus("active");
+    setStartDate(todayIsoDate());
+    setGoalText("");
+    setEffectiveCards([]);
+    setNotificationConfig(null);
     setPlanMessage("");
     setAssignmentRiskAlert(null);
     setCommerceEnabled(false);
@@ -584,6 +556,10 @@ export function CompanionGrowthPage() {
     const raw = params.get("tab") as GrowthTab | null;
     if (raw && ALLOWED_TABS.includes(raw)) {
       setActiveTab(raw);
+    }
+    const rawWindow = params.get("window_days");
+    if (rawWindow) {
+      setDeepWindowDays(parseWindowParam(rawWindow));
     }
   }, [params]);
 
@@ -609,16 +585,6 @@ export function CompanionGrowthPage() {
       return "日常情绪练习卡";
     },
     [cardTitleMap],
-  );
-
-  const resolveSectionLabel = useCallback(
-    (sectionKey: string): string => {
-      const fromBackend = deepPreview?.section_labels?.[sectionKey];
-      if (fromBackend && !isRawInternalCode(fromBackend)) return fromBackend;
-      if (SECTION_LABELS[sectionKey]) return SECTION_LABELS[sectionKey];
-      return "个人规律线索";
-    },
-    [deepPreview],
   );
 
   // Deduplicated individual loaders
@@ -800,56 +766,11 @@ export function CompanionGrowthPage() {
     [loggedIn],
   );
 
-  const ensureDeepPreviewLoaded = useCallback(async () => {
-    if (!loggedIn) return cachedDeepPreviewRef.current;
-    if (staticLoadedRef.current.deepPreview && cachedDeepPreviewRef.current) {
-      return cachedDeepPreviewRef.current;
-    }
-    if (inFlightRef.current.has("deepPreview")) return cachedDeepPreviewRef.current;
-    inFlightRef.current.add("deepPreview");
-    try {
-      const res = await getDeepReportPreview();
-      if (!mountedRef.current) return null;
-      staticLoadedRef.current.deepPreview = true;
-      cachedDeepPreviewRef.current = res;
-      setDeepReportEnabled(res.enabled);
-      setDeepPreview(res.preview);
-      const previewWithSuppression = res.preview as
-        | (DeepReportPreview & { commerce_suppression?: SuppressionFlag })
-        | null;
-      setCommerceEnabled(Boolean(res.preview?.commerce_enabled));
-      if (previewWithSuppression?.commerce_suppression?.suppressed) {
-        setCommerceSuppressedByServer(true);
-      }
-      return res;
-    } catch {
-      return null;
-    } finally {
-      inFlightRef.current.delete("deepPreview");
-    }
-  }, [loggedIn]);
-
-  const ensureDeepLatestLoaded = useCallback(async () => {
-    if (!loggedIn || staticLoadedRef.current.deepLatest || inFlightRef.current.has("deepLatest")) return;
-    inFlightRef.current.add("deepLatest");
-    try {
-      const res = await getLatestDeepReport();
-      if (!mountedRef.current) return;
-      staticLoadedRef.current.deepLatest = true;
-      setDeepReport(res.report);
-      setDeepEntitlementRequired(res.entitlementRequired);
-    } catch {
-      // Non-fatal
-    } finally {
-      inFlightRef.current.delete("deepLatest");
-    }
-  }, [loggedIn]);
-
   const ensureCommerceLoadedIfEnabled = useCallback(
     async (preview: DeepReportPreview | null) => {
       // HARD ZERO-404 LOCK: NEVER call /api/commerce/* when commerce_enabled !== true!
       if (!loggedIn || !preview || preview.commerce_enabled !== true) return;
-      if (preview.show_support_first || preview.commerce_suppression?.suppressed) return;
+      if (preview.show_support_first || preview.high_risk_active || preview.commerce_suppression?.suppressed) return;
       if (staticLoadedRef.current.commerce || inFlightRef.current.has("commerce")) return;
       inFlightRef.current.add("commerce");
       try {
@@ -875,6 +796,80 @@ export function CompanionGrowthPage() {
     [loggedIn],
   );
 
+  const loadDeepWindowData = useCallback(
+    async (targetDays: DeepReportWindowDays, options: { force?: boolean; loadLatest?: boolean } = {}) => {
+      if (!loggedIn) return null;
+      const { force = false, loadLatest = true } = options;
+      const seq = ++deepReqSeqRef.current;
+
+      const cachedPreview = !force ? deepPreviewCacheRef.current[targetDays] : undefined;
+      const cachedReport = !force ? deepReportCacheRef.current[targetDays] : undefined;
+
+      if (cachedPreview && (!loadLatest || cachedReport || !cachedPreview.enabled)) {
+        setDeepReportEnabled(cachedPreview.enabled);
+        setDeepPreview(cachedPreview.preview);
+        setDeepPaymentReady(cachedPreview.preview?.payment_ready);
+        setCommerceEnabled(Boolean(cachedPreview.preview?.commerce_enabled));
+        if (cachedPreview.preview?.commerce_suppression?.suppressed) {
+          setCommerceSuppressedByServer(true);
+        }
+        if (loadLatest && cachedReport) {
+          setDeepReport(cachedReport.report);
+          setDeepEntitlementRequired(cachedReport.entitlementRequired);
+          if (cachedReport.paymentReady !== undefined) setDeepPaymentReady(cachedReport.paymentReady);
+        }
+        setDeepLoading(false);
+        return cachedPreview;
+      }
+
+      if (loadLatest) {
+        setDeepLoading(true);
+        setDeepPreview(cachedPreview?.preview || null);
+        setDeepReport(null);
+        setDeepEntitlementRequired(false);
+        setDeepPaymentReady(undefined);
+      }
+
+      try {
+        const previewRes = await getDeepReportPreview(targetDays);
+        if (!mountedRef.current || deepReqSeqRef.current !== seq) return null;
+        deepPreviewCacheRef.current[targetDays] = previewRes;
+        setDeepReportEnabled(previewRes.enabled);
+        setDeepPreview(previewRes.preview);
+        setDeepPaymentReady(previewRes.preview?.payment_ready);
+        setCommerceEnabled(Boolean(previewRes.preview?.commerce_enabled));
+        if (previewRes.preview?.commerce_suppression?.suppressed) {
+          setCommerceSuppressedByServer(true);
+        }
+
+        if (loadLatest && previewRes.enabled) {
+          const latestRes = await getLatestDeepReport(targetDays);
+          if (!mountedRef.current || deepReqSeqRef.current !== seq) return previewRes;
+          deepReportCacheRef.current[targetDays] = latestRes;
+          setDeepReport(latestRes.report);
+          setDeepEntitlementRequired(latestRes.entitlementRequired);
+          if (latestRes.paymentReady !== undefined) {
+            setDeepPaymentReady(latestRes.paymentReady);
+          }
+        }
+        return previewRes;
+      } catch (error) {
+        if (!mountedRef.current || deepReqSeqRef.current !== seq) return null;
+        if (loadLatest) {
+          setErrorMessage(
+            error instanceof DomainApiError ? error.message : `近 ${targetDays} 天模式图谱暂时无法加载，请稍后重试。`,
+          );
+        }
+        return null;
+      } finally {
+        if (mountedRef.current && deepReqSeqRef.current === seq) {
+          setDeepLoading(false);
+        }
+      }
+    },
+    [loggedIn],
+  );
+
   const ensurePlanLoaded = useCallback(async () => {
     if (!loggedIn || staticLoadedRef.current.plan || inFlightRef.current.has("plan")) return;
     inFlightRef.current.add("plan");
@@ -889,6 +884,9 @@ export function CompanionGrowthPage() {
         setPlanStatus(planRes.assignment.status);
         setStartDate(planRes.assignment.start_date || todayIsoDate());
         setGoalText(planRes.assignment.goal_text || "");
+        if (planRes.assignment.focus_capability) {
+          setFocusCapability(normalizeFocusCapability(planRes.assignment.focus_capability));
+        }
       }
     } catch {
       // Non-fatal
@@ -912,6 +910,34 @@ export function CompanionGrowthPage() {
     }
   }, [loggedIn]);
 
+  const ensureEffectiveCardsLoaded = useCallback(async () => {
+    if (!loggedIn || staticLoadedRef.current.effectiveCards || inFlightRef.current.has("effectiveCards")) return;
+    inFlightRef.current.add("effectiveCards");
+    try {
+      const res = await listCheckins({ limit: 50 });
+      if (!mountedRef.current) return;
+      staticLoadedRef.current.effectiveCards = true;
+      setEffectiveCards(Array.isArray(res.effective_cards) ? res.effective_cards : []);
+    } catch {
+      // Non-fatal fallback
+    } finally {
+      inFlightRef.current.delete("effectiveCards");
+    }
+  }, [loggedIn]);
+
+  const ensureNotificationConfigLoaded = useCallback(async () => {
+    if (!loggedIn || staticLoadedRef.current.notification || inFlightRef.current.has("notification")) return;
+    inFlightRef.current.add("notification");
+    try {
+      const res = await getNotificationConfig();
+      if (!mountedRef.current) return;
+      staticLoadedRef.current.notification = true;
+      setNotificationConfig(res);
+    } finally {
+      inFlightRef.current.delete("notification");
+    }
+  }, [loggedIn]);
+
   // Tab-scoped lazy effect — fetches ONLY what the active tab needs, zero duplicate fetches!
   useEffect(() => {
     if (!loggedIn) return;
@@ -928,18 +954,16 @@ export function CompanionGrowthPage() {
       void ensureCardsLoaded();
     } else if (activeTab === "deep") {
       void ensureCardsLoaded();
-      void ensureDeepPreviewLoaded().then((previewRes) => {
-        if (previewRes?.enabled) {
-          void ensureDeepLatestLoaded();
-        }
-      });
+      void loadDeepWindowData(deepWindowDays, { loadLatest: true });
     } else if (activeTab === "plan") {
       void ensurePlanLoaded();
       void ensureGoalsLoaded();
       void ensureCardsLoaded();
+      void ensureEffectiveCardsLoaded();
+      void ensureNotificationConfigLoaded();
       void ensureSummaryLoaded("7d", false);
       void ensureWeeklyReportLoaded(currentMonday, false);
-      void ensureDeepPreviewLoaded().then((previewRes) => {
+      void loadDeepWindowData(30, { loadLatest: false }).then((previewRes) => {
         if (previewRes?.preview?.commerce_enabled === true) {
           void ensureCommerceLoadedIfEnabled(previewRes.preview);
         }
@@ -951,16 +975,18 @@ export function CompanionGrowthPage() {
     rangeKey,
     selectedWeekStart,
     currentMonday,
+    deepWindowDays,
     ensureSummaryLoaded,
     ensureTrendLoaded,
     ensureBaselineAndEffectiveness,
     ensureCardsLoaded,
     ensureWeeklyReportLoaded,
     ensurePeerCountsLoaded,
-    ensureDeepPreviewLoaded,
-    ensureDeepLatestLoaded,
+    loadDeepWindowData,
     ensurePlanLoaded,
     ensureGoalsLoaded,
+    ensureEffectiveCardsLoaded,
+    ensureNotificationConfigLoaded,
     ensureCommerceLoadedIfEnabled,
   ]);
 
@@ -973,11 +999,9 @@ export function CompanionGrowthPage() {
       delete weeklyReportCacheRef.current[selectedWeekStart];
       void ensureWeeklyReportLoaded(selectedWeekStart, true);
     } else if (activeTab === "deep") {
-      staticLoadedRef.current.deepPreview = false;
-      staticLoadedRef.current.deepLatest = false;
-      void ensureDeepPreviewLoaded().then((res) => {
-        if (res?.enabled) void ensureDeepLatestLoaded();
-      });
+      delete deepPreviewCacheRef.current[deepWindowDays];
+      delete deepReportCacheRef.current[deepWindowDays];
+      void loadDeepWindowData(deepWindowDays, { force: true, loadLatest: true });
     } else {
       staticLoadedRef.current.plan = false;
       void ensurePlanLoaded();
@@ -986,10 +1010,10 @@ export function CompanionGrowthPage() {
     activeTab,
     rangeKey,
     selectedWeekStart,
+    deepWindowDays,
     ensureSummaryLoaded,
     ensureWeeklyReportLoaded,
-    ensureDeepPreviewLoaded,
-    ensureDeepLatestLoaded,
+    loadDeepWindowData,
     ensurePlanLoaded,
   ]);
 
@@ -997,14 +1021,26 @@ export function CompanionGrowthPage() {
   const highRiskSupportFirst = useMemo(() => {
     if (selfReviewHighRisk) return true;
     if (commerceSuppressedByServer) return true;
-    if (deepPreview?.show_support_first) return true;
-    if (deepReport?.safety?.show_support_first) return true;
+    if (deepPreview?.show_support_first || deepPreview?.high_risk_active) return true;
+    if (deepReport?.safety?.show_support_first || deepReport?.high_risk_active || deepReport?.show_support_first) {
+      return true;
+    }
+    if (trainingPlan?.high_risk_active) return true;
     if (weeklyReport?.next_week_support || currentWeekReport?.next_week_support) return true;
     if ((weeklyReport?.profile_trend?.high_risk_count || 0) > 0) return true;
     if ((currentWeekReport?.profile_trend?.high_risk_count || 0) > 0) return true;
     if (assignmentRiskAlert) return true;
     return false;
-  }, [selfReviewHighRisk, commerceSuppressedByServer, deepPreview, deepReport, weeklyReport, currentWeekReport, assignmentRiskAlert]);
+  }, [
+    selfReviewHighRisk,
+    commerceSuppressedByServer,
+    deepPreview,
+    deepReport,
+    trainingPlan,
+    weeklyReport,
+    currentWeekReport,
+    assignmentRiskAlert,
+  ]);
 
   const hasPricedOnSaleSku = useMemo(
     () =>
@@ -1031,82 +1067,7 @@ export function CompanionGrowthPage() {
     [currentWeekReport],
   );
 
-  // Deep report unified 3/7 threshold helpers
-  const deepInitialThreshold = deepPreview?.initial_threshold ?? deepPreview?.threshold ?? 3;
   const deepDeepenedThreshold = deepPreview?.deepened_threshold ?? 7;
-  const deepRecordCount = deepPreview?.record_count ?? 0;
-  const deepStage = useMemo(() => {
-    if (deepPreview?.unlock_stage) return deepPreview.unlock_stage;
-    if (deepRecordCount >= deepDeepenedThreshold) return "deepened";
-    if (deepRecordCount >= deepInitialThreshold) return "initial_preview";
-    return "locked";
-  }, [deepPreview, deepRecordCount, deepInitialThreshold, deepDeepenedThreshold]);
-
-  // Recommended starter cards for 4-week slots (works even before any assessment!)
-  const suggestedWeeklyCards = useMemo<TrainingCardItem[]>(() => {
-    if (allCards.length === 0) return [];
-    const byId = new Map<string, TrainingCardItem>();
-    for (const c of allCards) {
-      if (c.id) byId.set(c.id, c);
-    }
-    const picks: TrainingCardItem[] = [];
-    const seen = new Set<string>();
-    const addById = (id: string) => {
-      const card = byId.get(id);
-      if (card && !seen.has(card.id)) {
-        seen.add(card.id);
-        picks.push(card);
-      }
-    };
-    // 1. Seed cards from deep report or training plan
-    for (const id of seededCardIds) addById(id);
-    for (const item of trainingPlan?.plan_items || []) {
-      for (const c of item.cards || []) addById(c.id);
-    }
-    // 2. Match top frequent scene from diaries
-    const topScene = validOverviewScenes[0]?.[0] || "";
-    if (topScene) {
-      for (const card of allCards) {
-        if (picks.length >= 3) break;
-        const hay = `${card.suitable_scene || ""} ${card.title || ""} ${card.user_facing_title || ""} ${(card.tags || []).join(" ")}`;
-        if (hay.includes(topScene.slice(0, 2))) {
-          addById(card.id);
-        }
-      }
-    }
-    // 3. Curated quick-start cards
-    for (const id of STARTER_RECOMMENDED_CARD_IDS) {
-      if (picks.length >= 3) break;
-      addById(id);
-    }
-    // 4. Fallback to first short cards in catalog
-    for (const card of allCards) {
-      if (picks.length >= 3) break;
-      if (card.id) addById(card.id);
-    }
-    return picks.slice(0, 3);
-  }, [allCards, seededCardIds, trainingPlan, validOverviewScenes]);
-
-  const activeWeeklyCards = useMemo<TrainingCardItem[]>(() => {
-    const byId = new Map<string, TrainingCardItem>();
-    for (const c of allCards) {
-      if (c.id) byId.set(c.id, c);
-    }
-    return planAnchors.selectedCardIds
-      .map((id) => byId.get(id))
-      .filter((c): c is TrainingCardItem => Boolean(c));
-  }, [allCards, planAnchors.selectedCardIds]);
-
-  const filteredCatalogCards = useMemo(() => {
-    const q = cardSearch.trim().toLowerCase();
-    const list = q
-      ? allCards.filter((card) => {
-          const text = `${card.user_facing_title || ""} ${card.title || ""} ${card.suitable_scene || ""} ${card.purpose || ""}`.toLowerCase();
-          return text.includes(q);
-        })
-      : allCards;
-    return list.slice(0, 12);
-  }, [allCards, cardSearch]);
 
   const thisWeekStats = useMemo(() => {
     const weekCheckins =
@@ -1124,28 +1085,41 @@ export function CompanionGrowthPage() {
     return { weekCheckins, weekDiaries, weekThermos };
   }, [currentWeekReport, progressSummary]);
 
+  const handleChangeDeepWindow = useCallback((nextDays: DeepReportWindowDays) => {
+    if (nextDays === deepWindowDays) return;
+    setDeepMessage("");
+    setErrorMessage("");
+    setDeepWindowDays(nextDays);
+  }, [deepWindowDays]);
+
   const handleGenerateDeepReport = async () => {
-    if (!loggedIn || generatingDeep) return;
+    if (!loggedIn || generatingDeep || highRiskSupportFirst) return;
+    const targetDays = deepWindowDays;
+    const seq = ++deepReqSeqRef.current;
     setGeneratingDeep(true);
     setDeepMessage("");
     try {
-      const res = await generateDeepReport();
-      if (!mountedRef.current) return;
+      const res = await generateDeepReport(targetDays);
+      if (!mountedRef.current || deepReqSeqRef.current !== seq) return;
+      deepReportCacheRef.current[targetDays] = res;
       setDeepReportEnabled(res.enabled);
       setDeepEntitlementRequired(res.entitlementRequired);
+      if (res.paymentReady !== undefined) setDeepPaymentReady(res.paymentReady);
       if (res.report) {
         setDeepReport(res.report);
-        setDeepMessage("已整理今日近 30 天深度规律报告快照（同一天重复查看直接复用当天快照）。");
+        setDeepMessage(`已整理今日近 ${targetDays} 天模式图谱快照（同一天重复查看直接复用当天快照）。`);
       } else if (res.message) {
         setDeepMessage(res.message);
       }
     } catch (error) {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || deepReqSeqRef.current !== seq) return;
       setDeepMessage(
-        error instanceof DomainApiError ? error.message : "生成深度报告失败，请稍后重试。",
+        error instanceof DomainApiError ? error.message : `生成近 ${targetDays} 天模式图谱失败，请稍后重试。`,
       );
     } finally {
-      if (mountedRef.current) setGeneratingDeep(false);
+      if (mountedRef.current && deepReqSeqRef.current === seq) {
+        setGeneratingDeep(false);
+      }
     }
   };
 
@@ -1153,43 +1127,17 @@ export function CompanionGrowthPage() {
     if (highRiskSupportFirst) return;
     const seedIds = deepReport?.plan_seed?.card_ids || [];
     if (!seedIds.length) return;
-    setSeededCardIds(seedIds);
-    const mergedCardIds = Array.from(new Set([...seedIds, ...planAnchors.selectedCardIds])).slice(0, 3);
+    const mergedCardIds = Array.from(new Set([...seedIds, ...selectedCardIds])).slice(0, 3);
     setSelectedCardIds(mergedCardIds);
     const seedTitles = seedIds.map((id) => resolveCardTitle(id));
-    const seedHint = `优先复练深度报告合拍卡片：${seedTitles.join("、")}`;
+    const seedHint = `优先复练模式图谱合拍卡片：${seedTitles.join("、")}`;
     setGoalText((prev) => {
       if (prev.includes(seedTitles[0])) return prev;
       const merged = prev.trim() ? `${prev.trim()}；${seedHint}` : seedHint;
       return merged.slice(0, 200);
     });
-    setPlanMessage(`已将推荐练习卡（${seedTitles.join("、")}）加入本周陪练槽位，保存节奏即可同步。`);
+    setPlanMessage(`已将推荐微卡（${seedTitles.join("、")}）加入手边顺手卡槽，保存能力与节奏即可同步。`);
     switchTab("plan");
-  };
-
-  const handleAddAnchor = (event: React.FormEvent) => {
-    event.preventDefault();
-    const cleanSit = ifSituation.trim();
-    const cleanAct = thenAction.trim();
-    if (!cleanSit || !cleanAct) {
-      setAnchorFormNotice("请同时填好「遇到什么情境」和「我先做一个小动作」。");
-      return;
-    }
-    const ok = addIfThenAnchor(cleanSit, cleanAct, anchorCardId || undefined);
-    if (!ok) {
-      setAnchorFormNotice("最多保存 6 条情境锚点，可先移出不再需要的一条。");
-      return;
-    }
-    setIfSituation("");
-    setThenAction("");
-    setAnchorCardId("");
-    setAnchorFormNotice("已记下这条情境锚点，会自动同步保存。");
-  };
-
-  const handleAdoptSuggestedCards = () => {
-    if (suggestedWeeklyCards.length === 0) return;
-    setSelectedCardIds(suggestedWeeklyCards.slice(0, 3).map((c) => c.id));
-    setPlanMessage("已按近期记录为你填好本周陪练卡片，随时可以增减或替换。");
   };
 
   const handleCreateGoal = async (event: React.FormEvent) => {
@@ -1219,7 +1167,7 @@ export function CompanionGrowthPage() {
             "目标文本中出现了需要优先关注的安全线索，请先联系身边可信赖的人或官方援助热线。",
         });
       } else {
-        setGoalNotice("已保存这条本周小目标，可直接带着它去记一件事。");
+        setGoalNotice("已保存这条近期小目标，可直接带着它去记一件事。");
         setGoalReleaseSeq((s) => s + 1);
       }
     } catch (err) {
@@ -1230,16 +1178,20 @@ export function CompanionGrowthPage() {
     }
   };
 
-  const handleSaveAssignment = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const handleSaveAssignment = async (event?: React.FormEvent) => {
+    if (event) event.preventDefault();
     if (!loggedIn || savingAssignment) return;
     setSavingAssignment(true);
     setPlanMessage("");
     setAssignmentRiskAlert(null);
+    // 关键保护：始终透传已有 focus_capability，绝不清空小程序写入的能力重心
+    const preservedFocus =
+      focusCapability || normalizeFocusCapability(trainingPlan?.assignment?.focus_capability);
     try {
       const saved = await saveTrainingPlanAssignment({
         phase,
         cadence,
+        focus_capability: preservedFocus,
         status: planStatus,
         start_date: startDate,
         goal_text: goalText.trim(),
@@ -1253,7 +1205,7 @@ export function CompanionGrowthPage() {
           },
         );
       } else {
-        setPlanMessage(`练习节奏已保存：${saved.due_reason || "按自己的步调慢慢练就好。"}`);
+        setPlanMessage(`能力重心与练习节奏已保存：${saved.due_reason || "按自己的步调慢慢练就好。"}`);
       }
       const updatedPlan = await getTrainingPlan().catch(() => null);
       if (mountedRef.current && updatedPlan) setTrainingPlan(updatedPlan);
@@ -1268,7 +1220,7 @@ export function CompanionGrowthPage() {
   };
 
   const handleExportReportLongImage = () => {
-    if (exportingImage) return;
+    if (exportingImage || highRiskSupportFirst) return;
     setExportingImage(true);
     setExportNotice("");
     try {
@@ -1278,20 +1230,30 @@ export function CompanionGrowthPage() {
       let filename = `心安处复盘摘要-${todayIsoDate()}.png`;
 
       if (activeTab === "deep" && deepReport) {
-        title = "近 30 天个人养育规律摘要";
+        const winDays = deepReport.window_days || deepWindowDays;
+        title = `近 ${winDays} 天个人养育压力模式图谱`;
         subtitle = `统计周期：${deepReport.window.start} 至 ${deepReport.window.end}（共 ${deepReport.eligibility.records} 条记录）`;
-        filename = `心安处30天规律-${todayIsoDate()}.png`;
-        for (const cell of (deepReport.sections.scene_time?.cells || []).slice(0, 4)) {
-          lines.push(`高频时段：${cleanSceneLabel(cell.scene)}（${SLOT_LABELS[cell.slot] || cell.slot}，${cell.count} 次，中位 ${cell.median_intensity} 分）`);
+        filename = `心安处${winDays}天模式图谱-${todayIsoDate()}.png`;
+        for (const slot of (deepReport.hourly_drain_profile?.slots || []).filter((s) => s.count > 0).slice(0, 5)) {
+          const medTxt = slot.median_intensity === 0 ? "0 分平静" : slot.median_intensity !== null ? `中位 ${slot.median_intensity} 分` : "已记录";
+          lines.push(`时段分布：${slot.label}（${slot.hours}，${slot.count} 次，${medTxt}）`);
         }
-        for (const item of (deepReport.sections.scene_words?.items || []).slice(0, 4)) {
-          lines.push(`常见感受：${cleanSceneLabel(item.scene)} → ${item.top_emotions.join("、")}`);
+        if (deepReport.pattern_map?.five_factor_available !== false) {
+          for (const fac of (deepReport.pattern_map?.five_factor_profile || []).slice(0, 5)) {
+            lines.push(`压力维度：${fac.label} ${Math.round((fac.relative_share || 0) * 100)}%`);
+          }
         }
-        for (const card of (deepReport.sections.scene_cards?.items || []).slice(0, 3)) {
-          lines.push(`合拍微练习：${cleanSceneLabel(card.scene)}：${resolveCardTitle(card.card_id, card.title)}（${formatDropStatement(card.median_drop, card.count)}）`);
+        const topCards =
+          deepReport.workshop_reflection_summary?.top_effective_cards ||
+          deepReport.pattern_map?.protective_strengths?.top_cooling_cards ||
+          [];
+        for (const card of topCards.slice(0, 3)) {
+          lines.push(`实测管用卡：${resolveCardTitle(card.card_id, card.title)}（${formatDropStatement(card.median_drop, card.practice_count)}）`);
         }
-        if (deepReport.sections.vs_previous?.available && deepReport.sections.vs_previous.label) {
-          lines.push(`与前 30 天对照：${deepReport.sections.vs_previous.label}`);
+        if (deepReport.sections.scene_time?.cells?.length && lines.length < 4) {
+          for (const cell of deepReport.sections.scene_time.cells.slice(0, 4)) {
+            lines.push(`高频时段：${cleanSceneLabel(cell.scene)}（${SLOT_LABELS[cell.slot] || cell.slot}，${cell.count} 次，中位 ${cell.median_intensity} 分）`);
+          }
         }
       } else if (activeTab === "weekly" && weeklyReport) {
         title = "心安处 周度复盘摘要";
@@ -1365,9 +1327,9 @@ export function CompanionGrowthPage() {
       <CompanionShell title="变化与复盘">
         <div className="cp-grw">
           <div className="cp-grw-hero">
-            <h2 className="cp-grw-hero-title">把日常温度、周度复盘与 4 周陪伴节奏收在同一处</h2>
+            <h2 className="cp-grw-hero-title">把日常温度、模式图谱与个人能力工具台收在同一处</h2>
             <p className="cp-grw-hero-lead">
-              登录后可纵向查看 28 天个人情绪基线、各张练习卡练完后的温度变化、每周复盘与 4 周陪伴节奏。
+              登录后可纵向查看 28 天个人情绪基线、7 / 30 / 90 天可视化模式图谱、实测管用微卡与个人能力情境工具台。
             </p>
             <div className="cp-row">
               <AppLink className="cp-btn cp-btn-primary" to={`/login${nextQuery}`}>
@@ -1389,7 +1351,7 @@ export function CompanionGrowthPage() {
   return (
     <CompanionShell
       title="变化与复盘"
-      subtitle="把日常情绪丝带、周度复盘、陪伴节奏与自助回看信收在一处"
+      subtitle="把日常情绪丝带、7 / 30 / 90 天模式图谱、能力工具台与自助回看信收在一处"
       disableEffects={highRiskSupportFirst}
     >
       <div className="cp-grw">
@@ -1400,7 +1362,7 @@ export function CompanionGrowthPage() {
             <p>
               {deepReport?.sections?.support?.message ||
                 assignmentRiskAlert?.message ||
-                "近期记录里出现了需要优先照顾自己的信号。请先联系身边可信赖的人、当地紧急服务或线下专业机构；报告和练习计划都可以放一放，随时等你状态稳一点再回看。"}
+                "近期记录里出现了需要优先照顾自己的信号。请先联系身边可信赖的人、当地紧急服务或线下专业机构；模式图谱和练习计划都可以放一放，随时等你状态稳一点再回看。"}
             </p>
             <div className="cp-row">
               <AppLink className="cp-btn cp-btn-danger" to="/emergency">
@@ -1417,7 +1379,7 @@ export function CompanionGrowthPage() {
           </section>
         ) : null}
 
-        {/* Segmented Control Bar with layoutId pill */}
+        {/* Segmented Control Bar */}
         <header className="cp-grw-bar">
           <nav className="cp-grw-segmented cp-thermo-range-seg" aria-label="成长复盘模块切换">
             {GROWTH_TAB_ITEMS.map((tab) => {
@@ -1431,19 +1393,23 @@ export function CompanionGrowthPage() {
                   onClick={() => switchTab(tab.key)}
                 >
                   {active ? (
-                    <motion.span
-                      layoutId="grw-main-tab-pill"
-                      className="cp-thermo-range-pill"
-                      transition={{ type: "spring", stiffness: 360, damping: 30 }}
-                      aria-hidden="true"
-                    />
+                    highRiskSupportFirst ? (
+                      <span className="cp-thermo-range-pill" aria-hidden="true" />
+                    ) : (
+                      <motion.span
+                        layoutId="grw-main-tab-pill"
+                        className="cp-thermo-range-pill"
+                        transition={{ type: "spring", stiffness: 360, damping: 30 }}
+                        aria-hidden="true"
+                      />
+                    )
                   ) : null}
                   <span className="cp-thermo-range-label">{tab.label}</span>
                 </button>
               );
             })}
           </nav>
-          {activeTab !== "review" ? (
+          {activeTab !== "review" && !highRiskSupportFirst ? (
             <button
               type="button"
               className="cp-btn cp-btn-ghost cp-btn-sm cp-grw-export-btn"
@@ -2136,934 +2102,79 @@ export function CompanionGrowthPage() {
           </section>
         ) : null}
 
-        {/* TAB 3: 30-Day Deep Pattern Report */}
+        {/* TAB 3: 7 / 30 / 90-Day Visual Pattern Map (P16-03 + High-Risk Zero-Chart Lock) */}
         {activeTab === "deep" ? (
-          <section className="cp-stack" aria-label="近 30 天深度规律报告">
-            {!deepReportEnabled ? (
-              <div className="cp-grw-card cp-grw-card--warm">
-                <h3>近 30 天深度规律报告暂未开放</h3>
-                <p className="cp-copy-soft">
-                  深度规律报告服务暂未开启。你仍可直接使用「看见变化」「28 天个人基线」与「每周复盘」，或先查看模式图谱样张。
-                </p>
-                {!highRiskSupportFirst ? (
-                  <div>
-                    <AppLink className="cp-btn cp-btn-secondary cp-btn-sm" to="/h5/checkout">
-                      查看模式图谱样张
-                    </AppLink>
-                  </div>
-                ) : null}
-              </div>
-            ) : (
-              <>
-                <div className="cp-grw-card cp-grw-card--accent">
-                  <div className="cp-row-between">
-                    <div>
-                      <h3>近 30 天深度规律报告</h3>
-                      <p className="cp-help cp-meta-offset cp-tabular-nums">
-                        近 30 天满 {deepInitialThreshold} 条记录点亮初版预览，满 {deepDeepenedThreshold} 条升级完整深化版；使用中位数刻画个人规律，不替代任何临床诊断。
-                      </p>
-                    </div>
-                    {deepPreview ? (
-                      <span className="cp-grw-tag cp-tabular-nums">
-                        {deepStage === "deepened"
-                          ? `深化版已就绪（近 30 天 ${deepRecordCount} 条）`
-                          : deepStage === "initial_preview"
-                            ? `初版已点亮（深化进度 ${deepRecordCount} / ${deepDeepenedThreshold} 条）`
-                            : `初版进度 ${deepRecordCount} / ${deepInitialThreshold} 条`}
-                      </span>
-                    ) : null}
-                  </div>
-
-                  {deepPreview ? (
-                    <>
-                      <progress
-                        className="cp-grw-progress"
-                        value={
-                          deepStage === "locked"
-                            ? Math.min(deepRecordCount, Math.max(1, deepInitialThreshold))
-                            : Math.min(deepRecordCount, Math.max(1, deepDeepenedThreshold))
-                        }
-                        max={
-                          deepStage === "locked"
-                            ? Math.max(1, deepInitialThreshold)
-                            : Math.max(1, deepDeepenedThreshold)
-                        }
-                      />
-
-                      {deepPreview.sections_available.length > 0 ? (
-                        <div className="cp-row cp-row-tight">
-                          <span className="cp-help">当前已满足门槛维度：</span>
-                          {deepPreview.sections_available.map((sec) => (
-                            <span key={sec} className="cp-grw-tag">
-                              {resolveSectionLabel(sec)}
-                            </span>
-                          ))}
-                        </div>
-                      ) : null}
-
-                      <div className="cp-row">
-                        {!deepPreview.eligible ? (
-                          <AppLink className="cp-btn cp-btn-outline cp-btn-sm" to="/companion/diary">
-                            再添 {Math.max(1, deepInitialThreshold - deepRecordCount)} 条记录点亮初版预览，去记一件事
-                          </AppLink>
-                        ) : deepPreview.commerce_enabled && !deepPreview.entitled ? (
-                          highRiskSupportFirst ? null : (
-                            <AppLink className="cp-btn cp-btn-secondary cp-btn-sm" to="/h5/checkout">
-                              查看模式图谱样张
-                            </AppLink>
-                          )
-                        ) : (
-                          <button
-                            type="button"
-                            className="cp-btn cp-btn-primary cp-btn-sm"
-                            disabled={generatingDeep}
-                            onClick={() => void handleGenerateDeepReport()}
-                          >
-                            {generatingDeep
-                              ? "正在整理近 30 天规律…"
-                              : deepReport
-                                ? "刷新今日深度规律报告快照"
-                                : deepStage === "deepened"
-                                  ? "一键生成完整深化版规律报告"
-                                  : "一键生成近 30 天初版规律报告"}
-                          </button>
-                        )}
-                        {!highRiskSupportFirst ? (
-                          <AppLink className="cp-btn cp-btn-ghost cp-btn-sm" to="/h5/checkout">
-                            查看模式图谱样张
-                          </AppLink>
-                        ) : null}
-                      </div>
-                    </>
-                  ) : null}
-
-                  {deepEntitlementRequired && !highRiskSupportFirst ? (
-                    <p className="cp-help">
-                      完整模式图谱扩展视图即将开放，当前可先查看日常复盘或浏览匿名模式图谱样张。
-                    </p>
-                  ) : null}
-
-                  {deepMessage ? (
-                    <p className="cp-help cp-copy-success" role="status">
-                      {deepMessage}
-                    </p>
-                  ) : null}
-                </div>
-
-                {deepReport ? (
-                  <div className="cp-stack">
-                    <div className="cp-row-between">
-                      <strong className="cp-tabular-nums">
-                        报告周期：{deepReport.window.start} 至 {deepReport.window.end}（共{" "}
-                        {deepReport.eligibility.records} 条有效记录）
-                      </strong>
-                      {!highRiskSupportFirst && (deepReport.plan_seed?.card_ids?.length ?? 0) > 0 ? (
-                        <button
-                          type="button"
-                          className="cp-btn cp-btn-primary cp-btn-sm"
-                          onClick={handleImportSeedCardsToPlan}
-                        >
-                          一键将合拍卡片加入 4 周陪伴节奏
-                        </button>
-                      ) : null}
-                    </div>
-
-                    <div className="cp-grw-grid-2">
-                      {/* scene_time */}
-                      <div className="cp-grw-panel">
-                        <h4>{resolveSectionLabel("scene_time")}</h4>
-                        {deepReport.sections.scene_time?.available &&
-                        (deepReport.sections.scene_time.cells?.length ?? 0) > 0 ? (
-                          <div className="cp-grw-hairline-list">
-                            {deepReport.sections.scene_time.cells?.map((cell, idx) => (
-                              <div key={idx} className="cp-grw-hairline-row">
-                                <span>
-                                  <strong>{cleanSceneLabel(cell.scene)}</strong>（{SLOT_LABELS[cell.slot] || cell.slot}）
-                                </span>
-                                <span className="cp-grw-delta cp-grw-delta--warm">
-                                  {cell.count} 次，中位 {cell.median_intensity} 分
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <p className="cp-help">
-                            {deepReport.sections.scene_time?.reason || "再积累几笔带时段的记录后，这里会整理出你的高频拉紧时段。"}
-                          </p>
-                        )}
-                      </div>
-
-                      {/* scene_words */}
-                      <div className="cp-grw-panel">
-                        <h4>{resolveSectionLabel("scene_words")}</h4>
-                        {deepReport.sections.scene_words?.available &&
-                        (deepReport.sections.scene_words.items?.length ?? 0) > 0 ? (
-                          <div className="cp-grw-hairline-list">
-                            {deepReport.sections.scene_words.items?.map((item, idx) => (
-                              <div key={idx} className="cp-grw-hairline-row">
-                                <div>
-                                  <strong>{cleanSceneLabel(item.scene)}</strong>：{item.top_emotions.join("、") || "暂无高频词"}
-                                  {item.median_intensity !== null ? `（中位 ${item.median_intensity} 分）` : ""}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <p className="cp-help">
-                            {deepReport.sections.scene_words?.reason || "继续给不同场景贴上感受词后，这里会为你归纳常见感受。"}
-                          </p>
-                        )}
-                      </div>
-
-                      {/* scene_cards */}
-                      <div className="cp-grw-panel">
-                        <h4>{resolveSectionLabel("scene_cards")}</h4>
-                        {deepReport.sections.scene_cards?.available &&
-                        (deepReport.sections.scene_cards.items?.length ?? 0) > 0 ? (
-                          <div className="cp-grw-hairline-list">
-                            {deepReport.sections.scene_cards.items?.map((item, idx) => (
-                              <div key={idx} className="cp-grw-hairline-row">
-                                <div>
-                                  <strong>{cleanSceneLabel(item.scene)}</strong>：
-                                  {resolveCardTitle((item as { card_id?: string }).card_id, item.title)}
-                                </div>
-                                <span className="cp-grw-delta cp-grw-delta--calm">
-                                  {formatDropStatement(item.median_drop, item.count)}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <p className="cp-help">
-                            同一场景下同一张练习卡完成 3 次以上打卡后，会展示该卡的中位温度变化。
-                          </p>
-                        )}
-                      </div>
-
-                      {/* worksheet_compare & vs_previous */}
-                      <div className="cp-grw-col">
-                        <div className="cp-grw-panel">
-                          <h4>{resolveSectionLabel("worksheet_compare")}</h4>
-                          {deepReport.sections.worksheet_compare?.available ? (
-                            <p className="cp-copy-soft cp-tabular-nums">
-                              《{deepReport.sections.worksheet_compare.worksheet_title}》（间隔{" "}
-                              {deepReport.sections.worksheet_compare.days_apart} 天）：前{" "}
-                              <strong>{deepReport.sections.worksheet_compare.earliest_score}</strong> 分 → 近{" "}
-                              <strong>{deepReport.sections.worksheet_compare.latest_score}</strong> 分。
-                            </p>
-                          ) : (
-                            <p className="cp-help">
-                              {deepReport.sections.worksheet_compare?.reason ||
-                                "同一份问卷间隔 14 天完成两次同版本测评后，这里会呈现前后对比。"}
-                            </p>
-                          )}
-                        </div>
-
-                        <div className="cp-grw-panel">
-                          <h4>{resolveSectionLabel("vs_previous")}</h4>
-                          {deepReport.sections.vs_previous?.available ? (
-                            <p className="cp-copy-soft cp-tabular-nums">
-                              整体趋势：<strong>{deepReport.sections.vs_previous.label}</strong>（温度中位数变化{" "}
-                              {(deepReport.sections.vs_previous.median_change ?? 0) > 0
-                                ? `+${deepReport.sections.vs_previous.median_change}`
-                                : deepReport.sections.vs_previous.median_change}{" "}
-                              分，记录条数变化{" "}
-                              {(deepReport.sections.vs_previous.record_change ?? 0) > 0
-                                ? `+${deepReport.sections.vs_previous.record_change}`
-                                : deepReport.sections.vs_previous.record_change}{" "}
-                              条）。
-                            </p>
-                          ) : (
-                            <p className="cp-help">
-                              {deepReport.sections.vs_previous?.reason ||
-                                `上一个 30 天记录满 ${deepInitialThreshold} 条后可与本周期对照。`}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* own_words */}
-                    <div className="cp-grw-panel">
-                      <h4>{resolveSectionLabel("own_words")}</h4>
-                      {deepReport.sections.own_words?.available && deepReport.sections.own_words.by_scene ? (
-                        <div className="cp-stack-sm">
-                          {Object.entries(deepReport.sections.own_words.by_scene)
-                            .filter(([scene]) => isValidSceneLabel(scene))
-                            .map(([scene, lines]) => (
-                              <div key={scene} className="cp-grw-words-card">
-                                <span className="cp-grw-tag cp-grw-tag--warm">{scene}</span>
-                                <ul className="cp-crs-list">
-                                  {lines.slice(0, 5).map((line, i) => (
-                                    <li key={i}>{line}</li>
-                                  ))}
-                                </ul>
-                              </div>
-                            ))}
-                        </div>
-                      ) : (
-                        <p className="cp-help">暂无可回看的文字原话。</p>
-                      )}
-                    </div>
-                  </div>
-                ) : null}
-              </>
-            )}
-          </section>
+          <PatternMapChartsSection
+            windowDays={deepWindowDays}
+            onChangeWindowDays={handleChangeDeepWindow}
+            enabled={deepReportEnabled}
+            loading={deepLoading}
+            preview={deepPreview}
+            report={deepReport}
+            entitlementRequired={deepEntitlementRequired}
+            paymentReady={deepPaymentReady}
+            generating={generatingDeep}
+            message={deepMessage}
+            highRisk={highRiskSupportFirst}
+            onGenerate={() => void handleGenerateDeepReport()}
+            onImportSeedCards={handleImportSeedCardsToPlan}
+            resolveCardTitle={resolveCardTitle}
+          />
         ) : null}
 
-        {/* TAB 4: Upgraded 4-Week Companion Rhythm (Week 1-4 Track + 1-3 Card Slots + Gollwitzer If-Then) */}
+        {/* TAB 4: Personal Capability & Context Workbench (P16-06 + Astra W08b) */}
         {activeTab === "plan" ? (
-          <section className="cp-grw-section-stack" aria-label="4 周心安处陪伴节奏">
-            {/* Full-Width Week 1-4 Visual Progress Track + Auto This-Week Stats */}
-            <div className="cp-grw-card cp-grw-stage-card">
-              <div className="cp-row-between">
-                <div>
-                  <h3>4 周陪伴节奏进度</h3>
-                  <p className="cp-help cp-meta-offset">
-                    按自己的家庭步调推进，点选当前所在周次，随时可慢下来或反复停留。
-                  </p>
-                </div>
-                <div className="cp-row cp-row-tight cp-tabular-nums">
-                  <span className="cp-grw-tag">本周打卡 {thisWeekStats.weekCheckins} 次</span>
-                  <span className="cp-grw-tag cp-grw-tag--muted">
-                    本周记录 {thisWeekStats.weekDiaries + thisWeekStats.weekThermos} 条
-                  </span>
-                  <span className="cp-help">
-                    {anchorSyncStatus === "saving"
-                      ? "正在同步…"
-                      : anchorSyncStatus === "offline"
-                        ? "已存本机"
-                        : "已保存"}
-                  </span>
-                </div>
-              </div>
-
-              <div className="cp-grw-week-track" role="radiogroup" aria-label="选择 4 周陪伴当前周次">
-                {FOUR_WEEK_STEPS.map((item) => {
-                  const isCurrent = planAnchors.weekStep === item.step;
-                  const isPassed = item.step < planAnchors.weekStep;
-                  return (
-                    <button
-                      key={item.step}
-                      type="button"
-                      role="radio"
-                      aria-checked={isCurrent}
-                      className={`cp-grw-week-step${isCurrent ? " is-current" : ""}${isPassed ? " is-passed" : ""}${highRiskSupportFirst ? "" : " cp-optical-card"}`}
-                      onClick={() => setWeekStep(item.step)}
-                      onPointerMove={(e) => {
-                        if (!highRiskSupportFirst) updateOpticalSurface(e, 1.8);
-                      }}
-                      onPointerLeave={(e) => resetOpticalSurface(e)}
-                    >
-                      <div className="cp-row-between">
-                        <span className="cp-grw-week-num cp-tabular-nums">{item.weekLabel}</span>
-                        {isCurrent ? (
-                          <span className="cp-grw-week-pill">当前周</span>
-                        ) : isPassed ? (
-                          <span className="cp-help">已走过</span>
-                        ) : null}
-                      </div>
-                      <strong className="cp-grw-week-title">{item.title}</strong>
-                      <span className="cp-help">{item.hint}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="cp-grw-grid-2">
-              {/* Left Column: Gollwitzer If-Then Anchors + Cadence Assignment Form */}
-              <div className="cp-stack">
-                {/* Gollwitzer If-Then Situational Anchor Builder */}
-                <section className="cp-grw-card" aria-labelledby="ifthen-heading">
-                  <div>
-                    <h3 id="ifthen-heading">情境微行动锚点（如果……我就先做……）</h3>
-                    <p className="cp-help cp-meta-offset">
-                      提前把一个容易拉紧的日常瞬间，和一个极小的缓冲动作绑在一起，临场更容易稳住。
-                    </p>
-                  </div>
-
-                  <form className="cp-stack-sm" onSubmit={handleAddAnchor}>
-                    <div className="cp-field">
-                      <label className="cp-label" htmlFor="ifthen-situation">
-                        如果遇到这个时刻
-                      </label>
-                      <div className="cp-pills">
-                        {IF_THEN_SITUATION_PRESETS.map((preset) => (
-                          <button
-                            key={preset}
-                            type="button"
-                            className={`cp-pill cp-pill--compact${ifSituation === preset ? " is-active" : ""}`}
-                            onClick={() => setIfSituation(preset)}
-                          >
-                            {preset}
-                          </button>
-                        ))}
-                      </div>
-                      <input
-                        id="ifthen-situation"
-                        type="text"
-                        maxLength={80}
-                        className="cp-input"
-                        value={ifSituation}
-                        onChange={(e) => {
-                          setIfSituation(e.target.value);
-                          setAnchorFormNotice("");
-                        }}
-                        placeholder="比如：晚饭后催了两次写作业还没动笔时"
-                      />
-                    </div>
-
-                    <div className="cp-field">
-                      <label className="cp-label" htmlFor="ifthen-action">
-                        我就先做这个极小的动作
-                      </label>
-                      <div className="cp-pills">
-                        {IF_THEN_ACTION_PRESETS.map((preset) => (
-                          <button
-                            key={preset}
-                            type="button"
-                            className={`cp-pill cp-pill--compact${thenAction === preset ? " is-active" : ""}`}
-                            onClick={() => setThenAction(preset)}
-                          >
-                            {preset}
-                          </button>
-                        ))}
-                      </div>
-                      <input
-                        id="ifthen-action"
-                        type="text"
-                        maxLength={80}
-                        className="cp-input"
-                        value={thenAction}
-                        onChange={(e) => {
-                          setThenAction(e.target.value);
-                          setAnchorFormNotice("");
-                        }}
-                        placeholder="比如：先停三秒、把手放回桌上再开口"
-                      />
-                    </div>
-
-                    {activeWeeklyCards.length > 0 ? (
-                      <label className="cp-field">
-                        <span className="cp-label">关联本周练习卡（可选）</span>
-                        <select
-                          className="cp-select"
-                          value={anchorCardId}
-                          onChange={(e) => setAnchorCardId(e.target.value)}
-                        >
-                          <option value="">不关联特定卡片</option>
-                          {activeWeeklyCards.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.user_facing_title || c.title}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    ) : null}
-
-                    {anchorFormNotice ? (
-                      <p className="cp-help cp-copy-success" role="status">
-                        {anchorFormNotice}
-                      </p>
-                    ) : null}
-
-                    <div>
-                      <button type="submit" className="cp-btn cp-btn-secondary cp-btn-sm">
-                        + 添加这条情境锚点
-                      </button>
-                    </div>
-                  </form>
-
-                  {planAnchors.anchors.length > 0 ? (
-                    <div className="cp-grw-anchor-list">
-                      {planAnchors.anchors.map((anchor) => (
-                        <div key={anchor.id} className="cp-grw-anchor-item">
-                          <div className="cp-grw-anchor-copy">
-                            <p className="cp-copy-body">
-                              <span className="cp-grw-anchor-tag">如果</span>
-                              {anchor.situation}
-                            </p>
-                            <p className="cp-copy-soft">
-                              <span className="cp-grw-anchor-tag cp-grw-anchor-tag--calm">就先做</span>
-                              {anchor.action}
-                            </p>
-                          </div>
-                          <div className="cp-row cp-row-tight">
-                            {anchor.cardId ? (
-                              <AppLink
-                                className="cp-text-link"
-                                to={`/companion/training?card_id=${encodeURIComponent(anchor.cardId)}`}
-                              >
-                                打开卡片 →
-                              </AppLink>
-                            ) : null}
-                            <button
-                              type="button"
-                              className="cp-btn cp-btn-ghost cp-btn-sm"
-                              onClick={() => removeIfThenAnchor(anchor.id)}
-                            >
-                              移除
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="cp-help">
-                      写下 1–2 条你最常遇到的家庭情境，就能把好用的动作变成日常顺手习惯。
-                    </p>
-                  )}
-                </section>
-
-                {/* Collapsible Cadence & Schedule Form (Collapsed by default to keep both columns visually balanced) */}
-                <section className="cp-grw-card cp-stack-sm">
-                  <button
-                    type="button"
-                    className="cp-thermo-disclosure-btn"
-                    aria-expanded={showScheduleConfig}
-                    onClick={() => setShowScheduleConfig((v) => !v)}
-                  >
-                    <span>
-                      {showScheduleConfig
-                        ? "− 收起阶段与频次排期配置"
-                        : "＋ 调整阶段、频次与开始日期（可选）"}
-                    </span>
-                    <span className="cp-badge cp-badge-green">
-                      {PHASE_OPTIONS.find((p) => p.value === phase)?.label || "起步阶段"} /{" "}
-                      {CADENCE_OPTIONS.find((c) => c.value === cadence)?.label || "每日 1 次"}
-                    </span>
-                  </button>
-
-                  {showScheduleConfig ? (
-                    <form className="cp-stack-sm" onSubmit={(e) => void handleSaveAssignment(e)}>
-                      {trainingPlan?.assignment?.due_reason ? (
-                        <div className="cp-banner cp-banner-info">
-                          当前排期：{trainingPlan.assignment.cadence_label ? `${trainingPlan.assignment.cadence_label}，` : ""}
-                          {trainingPlan.assignment.due_reason}
-                        </div>
-                      ) : null}
-
-                      <div className="cp-field">
-                        <span className="cp-label">当前所处阶段</span>
-                        <div className="cp-stack-sm">
-                          {PHASE_OPTIONS.map((opt) => (
-                            <label
-                              key={opt.value}
-                              className={`cp-grw-radio-card${phase === opt.value ? " is-selected" : ""}`}
-                            >
-                              <input
-                                type="radio"
-                                name="plan-phase"
-                                checked={phase === opt.value}
-                                onChange={() => setPhase(opt.value)}
-                              />
-                              <div className="cp-stack-xs">
-                                <strong>{opt.label}</strong>
-                                <span className="cp-help">{opt.hint}</span>
-                              </div>
-                            </label>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="cp-grw-form-row">
-                        <label className="cp-field">
-                          <span className="cp-label">练习频次</span>
-                          <select
-                            className="cp-select"
-                            value={cadence}
-                            onChange={(e) => setCadence(e.target.value as TrainingPlanCadence)}
-                          >
-                            {CADENCE_OPTIONS.map((opt) => (
-                              <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-
-                        <label className="cp-field">
-                          <span className="cp-label">方案状态</span>
-                          <select
-                            className="cp-select"
-                            value={planStatus}
-                            onChange={(e) => setPlanStatus(e.target.value as TrainingPlanStatus)}
-                          >
-                            {STATUS_OPTIONS.map((opt) => (
-                              <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-
-                        <label className="cp-field">
-                          <span className="cp-label">开始日期</span>
-                          <input
-                            type="date"
-                            className="cp-input"
-                            value={startDate}
-                            onChange={(e) => setStartDate(e.target.value)}
-                            required
-                          />
-                        </label>
-                      </div>
-
-                      <label className="cp-field">
-                        <span className="cp-label cp-tabular-nums">
-                          本阶段微目标（{goalText.length}/200 字，越具体越容易做到）
-                        </span>
-                        <textarea
-                          className="cp-textarea cp-textarea--compact"
-                          maxLength={200}
-                          value={goalText}
-                          onChange={(e) => setGoalText(e.target.value)}
-                          placeholder="例如：这周作业时间先练 3 次「开口前停三秒」，不求满分，先稳住第一句。"
-                        />
-                      </label>
-
-                      <div>
-                        <button type="submit" className="cp-btn cp-btn-primary" disabled={savingAssignment}>
-                          {savingAssignment ? "保存中…" : "保存 4 周练习节奏"}
-                        </button>
-                      </div>
-
-                      {planMessage ? (
-                        <p className="cp-help cp-copy-success" role="status">
-                          {planMessage}
-                        </p>
-                      ) : null}
-                    </form>
-                  ) : null}
-                </section>
-              </div>
-
-              {/* Right Column: This Week's 1-3 Companion Card Slots + Quiet Sample Preview */}
-              <div className="cp-stack">
-                {highRiskSupportFirst ? (
-                  <div className="cp-banner-safety" role="status">
-                    <h3>安全优先期间，先把节奏放慢</h3>
-                    <p>
-                      当前处于优先支持状态，已自动收起方案进阶推荐。请先照顾好自己与孩子，日常记录随时可用，遇紧急情况请直接拨打官方求助热线。
-                    </p>
-                    <div>
-                      <AppLink className="cp-btn cp-btn-danger cp-btn-sm" to="/emergency">
-                        打开紧急求助（12356 / 120 / 110 / 12338）
-                      </AppLink>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    {/* 1-3 Weekly Companion Card Slots */}
-                    <section className="cp-grw-card" aria-labelledby="weekly-slots-heading">
-                      <div className="cp-row-between">
-                        <div>
-                          <h3 id="weekly-slots-heading">本周陪练卡片</h3>
-                          <p className="cp-help cp-meta-offset cp-tabular-nums">
-                            挑 1–3 张最顺手的小练习放在手边（已选 {activeWeeklyCards.length} / 3 张）
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          className="cp-btn cp-btn-outline cp-btn-sm"
-                          aria-expanded={showCardPicker}
-                          onClick={() => setShowCardPicker((v) => !v)}
-                        >
-                          {showCardPicker ? "收起卡片库" : "+ 挑选卡片"}
-                        </button>
-                      </div>
-
-                      {activeWeeklyCards.length > 0 ? (
-                        <div className="cp-grw-slot-list">
-                          {activeWeeklyCards.map((card, idx) => (
-                            <div key={card.id} className="cp-grw-slot-row">
-                              <span className="cp-grw-slot-index cp-tabular-nums">0{idx + 1}</span>
-                              <div className="cp-grw-slot-main">
-                                <strong>{card.user_facing_title || card.title}</strong>
-                                <span className="cp-help">
-                                  {card.duration_minutes ? `约 ${card.duration_minutes} 分钟` : "轻练习"}
-                                  {card.suitable_scene ? `，适用：${card.suitable_scene}` : ""}
-                                </span>
-                              </div>
-                              <div className="cp-row cp-row-tight">
-                                <AppLink
-                                  className="cp-btn cp-btn-secondary cp-btn-sm"
-                                  to={`/companion/training?card_id=${encodeURIComponent(card.id)}`}
-                                >
-                                  去练习
-                                </AppLink>
-                                <button
-                                  type="button"
-                                  className="cp-btn cp-btn-ghost cp-btn-sm"
-                                  onClick={() => toggleSelectedCard(card.id)}
-                                >
-                                  移出
-                                </button>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="cp-grw-subcard--accent cp-stack-sm">
-                          <p className="cp-copy-soft">
-                            {validOverviewScenes.length > 0
-                              ? `结合你近期常遇到的「${validOverviewScenes[0][0]}」，可以先试下面这组 1–3 分钟起手卡：`
-                              : "不必等做完测评，现在就可以先放 1–3 张顺手的短练习到本周清单里："}
-                          </p>
-                          {suggestedWeeklyCards.length > 0 ? (
-                            <>
-                              <div className="cp-row cp-row-tight">
-                                {suggestedWeeklyCards.map((card) => (
-                                  <AppLink
-                                    key={card.id}
-                                    className="cp-btn cp-btn-outline cp-btn-sm"
-                                    to={`/companion/training?card_id=${encodeURIComponent(card.id)}`}
-                                  >
-                                    {card.user_facing_title || card.title}
-                                  </AppLink>
-                                ))}
-                              </div>
-                              <div>
-                                <button
-                                  type="button"
-                                  className="cp-btn cp-btn-secondary cp-btn-sm"
-                                  onClick={handleAdoptSuggestedCards}
-                                >
-                                  一键填入本周 3 张槽位
-                                </button>
-                              </div>
-                            </>
-                          ) : null}
-                        </div>
-                      )}
-
-                      {showCardPicker ? (
-                        <div className="cp-grw-picker-drawer cp-stack-sm">
-                          <input
-                            type="search"
-                            className="cp-input"
-                            value={cardSearch}
-                            onChange={(e) => setCardSearch(e.target.value)}
-                            placeholder="搜索练习卡名称或场景（如：作业、呼吸、停三秒）"
-                            aria-label="搜索练习卡"
-                          />
-                          <div className="cp-grw-picker-list">
-                            {filteredCatalogCards.map((card) => {
-                              const picked = planAnchors.selectedCardIds.includes(card.id);
-                              const disabled = !picked && planAnchors.selectedCardIds.length >= 3;
-                              return (
-                                <div key={card.id} className="cp-grw-picker-row">
-                                  <div className="cp-grw-slot-main">
-                                    <strong>{card.user_facing_title || card.title}</strong>
-                                    <span className="cp-help">
-                                      {card.duration_minutes ? `约 ${card.duration_minutes} 分钟` : "轻练习"}
-                                      {card.suitable_scene ? `，${card.suitable_scene}` : ""}
-                                    </span>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    className={`cp-btn cp-btn-sm ${picked ? "cp-btn-primary" : "cp-btn-outline"}`}
-                                    disabled={disabled}
-                                    onClick={() => toggleSelectedCard(card.id)}
-                                  >
-                                    {picked ? "已选" : "加入"}
-                                  </button>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      ) : null}
-                    </section>
-
-                    {/* Weekly Companion Goals Card (/api/goals -> /companion/diary?goal_id=) */}
-                    <section className="cp-grw-card cp-grw-goals-card cp-stack-sm" aria-labelledby="weekly-goals-heading">
-                      {!highRiskSupportFirst ? (
-                        <GentleReleaseParticles triggerSeq={goalReleaseSeq} tone="celadon" />
-                      ) : null}
-                      <div className="cp-row-between">
-                        <div>
-                          <h3 id="weekly-goals-heading">本周陪伴小目标</h3>
-                          <p className="cp-help cp-meta-offset">
-                            定一条极小、可做到的目标，写日记时可直接关联追踪。
-                          </p>
-                        </div>
-                        <span className="cp-help cp-tabular-nums">{myGoals.length} 条</span>
-                      </div>
-
-                      <form className="cp-stack-sm" onSubmit={(e) => void handleCreateGoal(e)}>
-                        <div className="cp-pills">
-                          {DIARY_SCENE_OPTIONS.map((sc) => (
-                            <button
-                              key={`goal-sc-${sc}`}
-                              type="button"
-                              className={`cp-pill cp-pill--compact${newGoalScene === sc ? " is-active" : ""}`}
-                              aria-pressed={newGoalScene === sc}
-                              onClick={() => setNewGoalScene(sc)}
-                            >
-                              {sc}
-                            </button>
-                          ))}
-                        </div>
-                        <div className="cp-grw-goal-input-row">
-                          <input
-                            type="text"
-                            maxLength={140}
-                            className="cp-input"
-                            value={newGoalText}
-                            onChange={(e) => {
-                              setNewGoalText(e.target.value);
-                              setGoalNotice("");
-                            }}
-                            placeholder="例如：这周催作业前先停三秒，把第一句话说短一点"
-                            aria-label="写一条本周陪伴小目标"
-                          />
-                          <button
-                            type="submit"
-                            className="cp-btn cp-btn-secondary cp-btn-sm"
-                            disabled={savingGoal}
-                          >
-                            {savingGoal ? "保存中…" : "保存目标"}
-                          </button>
-                        </div>
-                      </form>
-
-                      {goalNotice ? (
-                        <p className="cp-help cp-copy-success" role="status">
-                          {goalNotice}
-                        </p>
-                      ) : null}
-
-                      {myGoals.length > 0 ? (
-                        <div className="cp-grw-hairline-list">
-                          {myGoals.slice(0, 4).map((g) => (
-                            <div key={g.id} className="cp-grw-goal-row">
-                              <div className="cp-stack-xs">
-                                <span className="cp-grw-tag">{g.scene}</span>
-                                <p className="cp-copy-soft cp-copy-flush">{g.smart_goal}</p>
-                              </div>
-                              <AppLink
-                                to={`/companion/diary?goal_id=${encodeURIComponent(g.id)}`}
-                                className="cp-text-link cp-meta-nowrap"
-                              >
-                                带着目标记一件事 →
-                              </AppLink>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="cp-help">还没有设本周目标，选个常见场景写一句就行。</p>
-                      )}
-                    </section>
-
-                    {/* System-Matched Cards (only shown when plan_items exist) */}
-                    {trainingPlan && trainingPlan.plan_items.length > 0 ? (
-                      <section className="cp-grw-card">
-                        <h3>结合近期记录与测评的匹配卡片</h3>
-                        <div className="cp-stack-sm">
-                          {trainingPlan.plan_items.slice(0, 3).map((item, idx) => (
-                            <div key={idx} className="cp-grw-subcard">
-                              <div className="cp-trn-cat-title">
-                                {item.source_type === "profile_cluster" ? "结合近期记录" : "结合测评维度"}：
-                                {item.source_worksheet_title || "近期观察"}
-                              </div>
-                              <p className="cp-copy-soft">{item.reason}</p>
-                              <div className="cp-row cp-row-tight">
-                                {item.cards.map((card) => {
-                                  const picked = planAnchors.selectedCardIds.includes(card.id);
-                                  return (
-                                    <div key={card.id} className="cp-row cp-row-tight">
-                                      <AppLink
-                                        className="cp-btn cp-btn-outline cp-btn-sm"
-                                        to={`/companion/training?card_id=${encodeURIComponent(card.id)}`}
-                                      >
-                                        {card.title}
-                                        {card.recently_completed ? "（近期已练）" : ""}
-                                      </AppLink>
-                                      {!picked && planAnchors.selectedCardIds.length < 3 ? (
-                                        <button
-                                          type="button"
-                                          className="cp-btn cp-btn-ghost cp-btn-sm"
-                                          onClick={() => toggleSelectedCard(card.id)}
-                                        >
-                                          + 放进本周
-                                        </button>
-                                      ) : null}
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </section>
-                    ) : null}
-
-                    {/* Active Commerce Block ONLY when commerceEnabled === true */}
-                    {commerceEnabled ? (
-                      <section className="cp-grw-card">
-                        <h3>我的有效方案与权益</h3>
-                        {entitlements.length > 0 ? (
-                          <div className="cp-stack-sm">
-                            {entitlements.map((ent) => (
-                              <div key={ent.id} className="cp-grw-subcard--accent cp-row-between">
-                                <strong>{ENTITLEMENT_LABELS[ent.entitlement_type] || ent.entitlement_type}</strong>
-                                <span className="cp-grw-tag cp-tabular-nums">
-                                  {ent.ends_at ? `有效至 ${formatShortDate(ent.ends_at)}` : "长期有效"}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        ) : null}
-                        {hasPricedOnSaleSku ? (
-                          <div className="cp-stack-sm">
-                            {skus
-                              .filter((sku) => sku.on_sale && typeof sku.price_fen === "number" && sku.price_fen > 0)
-                              .map((sku) => (
-                                <div key={sku.id} className="cp-grw-subcard">
-                                  <div className="cp-row-between">
-                                    <strong>{sku.name}</strong>
-                                    <span className="cp-grw-tag cp-grw-tag--warm cp-tabular-nums">
-                                      ¥{(Number(sku.price_fen) / 100).toFixed(0)}
-                                    </span>
-                                  </div>
-                                  <span className="cp-help">
-                                    包含内容：
-                                    {sku.entitlements
-                                      .map((e) => ENTITLEMENT_LABELS[e.type] || e.type)
-                                      .join("、")}
-                                  </span>
-                                </div>
-                              ))}
-                          </div>
-                        ) : null}
-                        <div>
-                          <AppLink className="cp-btn cp-btn-secondary cp-btn-sm" to="/h5/checkout">
-                            查看模式图谱样张
-                          </AppLink>
-                        </div>
-                      </section>
-                    ) : (
-                      /* Quiet non-commercial sample preview strip when COMMERCE_ENABLED=0 */
-                      <section className="cp-grw-sample-strip">
-                        <div className="cp-stack-xs">
-                          <strong>模式图谱样张参考</strong>
-                          <p className="cp-help">
-                            连续记录满 {deepDeepenedThreshold} 条后可生成完整的个人压力模式图谱，也可以先浏览一份匿名样张。
-                          </p>
-                        </div>
-                        <AppLink className="cp-btn cp-btn-outline cp-btn-sm" to="/h5/checkout">
-                          查看样张 →
-                        </AppLink>
-                      </section>
-                    )}
-                  </>
-                )}
-              </div>
-            </div>
-          </section>
+          <CapabilityWorkbenchTab
+            highRiskSupportFirst={highRiskSupportFirst}
+            thisWeekStats={thisWeekStats}
+            focusCapability={focusCapability}
+            onSelectFocusCapability={setFocusCapability}
+            phase={phase}
+            onChangePhase={setPhase}
+            cadence={cadence}
+            onChangeCadence={setCadence}
+            planStatus={planStatus}
+            onChangePlanStatus={setPlanStatus}
+            startDate={startDate}
+            onChangeStartDate={setStartDate}
+            goalText={goalText}
+            onChangeGoalText={setGoalText}
+            savingAssignment={savingAssignment}
+            planMessage={planMessage}
+            onSaveAssignment={(ev) => void handleSaveAssignment(ev)}
+            trainingPlan={trainingPlan}
+            notificationConfig={notificationConfig}
+            anchors={workbenchAnchors}
+            selectedCardIds={selectedCardIds}
+            workshopMastery={workshopMastery}
+            syncStatus={workbenchSyncStatus}
+            onUpsertAnchor={upsertAnchor}
+            onSetAnchorReview={setAnchorReviewStatus}
+            onRemoveAnchor={removeAnchor}
+            onSetSelectedCardIds={setSelectedCardIds}
+            onToggleSelectedCard={toggleSelectedCard}
+            allCards={allCards}
+            effectiveCards={effectiveCards}
+            validOverviewScenes={validOverviewScenes}
+            resolveCardTitle={resolveCardTitle}
+            myGoals={myGoals}
+            newGoalScene={newGoalScene}
+            onChangeNewGoalScene={setNewGoalScene}
+            newGoalText={newGoalText}
+            onChangeNewGoalText={(txt) => {
+              setNewGoalText(txt);
+              setGoalNotice("");
+            }}
+            savingGoal={savingGoal}
+            goalNotice={goalNotice}
+            goalReleaseSeq={goalReleaseSeq}
+            onCreateGoal={(ev) => void handleCreateGoal(ev)}
+            commerceEnabled={commerceEnabled}
+            entitlements={entitlements}
+            skus={skus}
+            hasPricedOnSaleSku={hasPricedOnSaleSku}
+            deepDeepenedThreshold={deepDeepenedThreshold}
+          />
         ) : null}
         {/* TAB 5: L0 Supportive Self-Review & Reflection Letter (/api/supportive-review + T-02) */}
         {activeTab === "review" ? (
