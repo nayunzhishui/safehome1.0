@@ -279,22 +279,52 @@ function TrendChart({ visuals }: { visuals?: ProfileVisuals | null }) {
   const items = visuals?.trends || [];
   if (!items.length) return <p>暂无轮次数据。</p>;
   const sx = (index: number) => 35 + (index / Math.max(1, items.length - 1)) * 300;
-  const sy = (value: number) => 240 - ((value - 1) / 4) * 190;
-  const path = items.map((item, index) => `${index ? "L" : "M"}${sx(index).toFixed(1)},${sy(Number(item.state_score || 1)).toFixed(1)}`).join(" ");
+  const sy = (value: number) => 240 - ((clamp(value, 1, 5) - 1) / 4) * 190;
+  const parsed = items.map((item, index) => {
+    const raw = item.state_score;
+    const valid =
+      raw !== null &&
+      raw !== undefined &&
+      String(raw).trim() !== "" &&
+      Number.isFinite(Number(raw));
+    return { item, index, score: valid ? Number(raw) : null };
+  });
+  const segments: string[] = [];
+  let currentSeg: string[] = [];
+  for (const pt of parsed) {
+    if (pt.score === null) {
+      if (currentSeg.length > 0) {
+        segments.push(currentSeg.join(" "));
+        currentSeg = [];
+      }
+      continue;
+    }
+    const cmd = currentSeg.length === 0 ? "M" : "L";
+    currentSeg.push(`${cmd}${sx(pt.index).toFixed(1)},${sy(pt.score).toFixed(1)}`);
+  }
+  if (currentSeg.length > 0) segments.push(currentSeg.join(" "));
+  const hasMissing = parsed.some((pt) => pt.score === null);
+  const hasAnyScore = parsed.some((pt) => pt.score !== null);
+  if (!hasAnyScore) return <p className="muted">当前轮次暂无已填写的状态分。</p>;
   return (
     <div className="chart-box">
       <svg viewBox="0 0 380 280" role="img" aria-label="轮次状态变化">
         <line x1="35" y1="240" x2="340" y2="240" stroke="#9aa6b2" />
         <line x1="35" y1="40" x2="35" y2="240" stroke="#9aa6b2" />
-        <path d={path} fill="none" stroke="#C05621" strokeWidth="2" />
-        {items.map((item, index) => (
-          <circle cx={sx(index)} cy={sy(Number(item.state_score || 1))} fill="#C05621" key={`${item.label}-${index}`} r="4">
-            <title>{item.label}: {item.state_score}</title>
-          </circle>
+        {segments.map((d, idx) => (
+          <path d={d} fill="none" stroke="#C05621" strokeWidth="2" key={`seg-${idx}`} />
         ))}
+        {parsed.map((pt) =>
+          pt.score === null ? null : (
+            <circle cx={sx(pt.index)} cy={sy(pt.score)} fill="#C05621" key={`${pt.item.label}-${pt.index}`} r="4">
+              <title>{pt.item.label}: {pt.score}</title>
+            </circle>
+          ),
+        )}
         <text x="12" y="45" fontSize="11">5</text>
         <text x="12" y="242" fontSize="11">1</text>
       </svg>
+      {hasMissing ? <p className="muted">未填写状态分的随访轮次保持留空，不自动补值或跨空缺连线。</p> : null}
     </div>
   );
 }
@@ -485,7 +515,12 @@ export function AboutStudyPage() {
           </li>
           <li>
             <strong>研究导出严格脱敏并可随时撤回</strong>
-            <p>研究分析默认匿名化处理、剥离强身份信息并保留完整审计记录；你可随时在隐私中心撤回研究授权。</p>
+            <p>研究分析默认匿名化处理、剥离强身份信息并保留完整审计记录；你可随时在隐私中心撤回研究授权，或通过项目联系邮箱{" "}
+              <a className="cp-text-link" href="mailto:3225740550@qq.com">
+                3225740550@qq.com
+              </a>{" "}
+              核实与沟通数据权利。
+            </p>
           </li>
         </ul>
         <div className="cp-row">

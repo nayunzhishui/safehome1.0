@@ -40,6 +40,8 @@ import { SpringNumberTicker } from "../../components/SpringNumberTicker";
 import { playCeladonChime } from "../../utils/gentleAudioCue";
 
 const QUICK_EMOTION_LABELS = ["着急", "烦躁", "生气", "委屈", "疲惫", "担心", "平静", "欣慰"] as const;
+const QUICK_SCENE_LABELS = ["写作业", "睡前", "顶嘴冲突", "手机平板", "起床出门", "伴侣分歧"] as const;
+const SCENE_CODE_RE = /(?:CL|K)-\d+/i;
 
 const SCORE_LEVELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
@@ -274,6 +276,7 @@ export function CompanionThermometerPage() {
   const [arousalLevel, setArousalLevel] = useState<number>(5);
   const [controlLevel, setControlLevel] = useState<number>(5);
   const [emotionLabel, setEmotionLabel] = useState("");
+  const [sceneLabel, setSceneLabel] = useState("");
   const [briefText, setBriefText] = useState("");
 
   const [saving, setSaving] = useState(false);
@@ -473,11 +476,17 @@ export function CompanionThermometerPage() {
   }, [latestSaved]);
 
   const savedHighRisk = Boolean(isHighRiskTriggered(latestSaved) || latestSaved?.risk_level === "high");
-  const quietSafetyMode = savedHighRisk || Boolean(anchorSafeResponse) || intensityLevel >= 8;
+  const receiptPracticeBlocked = latestSaved?.receipt?.practice_available === false;
+  const quietSafetyMode = savedHighRisk || receiptPracticeBlocked || Boolean(anchorSafeResponse) || intensityLevel >= 8;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving) return;
+    const cleanScene = sceneLabel.trim();
+    if (cleanScene && SCENE_CODE_RE.test(cleanScene)) {
+      setSaveError("请填写场景名称，不要使用编码。");
+      return;
+    }
     setSaving(true);
     setSaveError("");
     setTimelineActionNotice("");
@@ -489,12 +498,16 @@ export function CompanionThermometerPage() {
         arousal_level?: number;
         control_level?: number;
         emotion_label?: string;
+        scene_label?: string;
         brief_text?: string;
       } = {
         intensity_level: intensityLevel,
         emotion_label: emotionLabel.trim(),
         brief_text: briefText.trim(),
       };
+      if (cleanScene) {
+        payload.scene_label = cleanScene;
+      }
       if (showDimensions || dimensionsTouched) {
         payload.valence_level = valenceLevel;
         payload.arousal_level = arousalLevel;
@@ -504,9 +517,14 @@ export function CompanionThermometerPage() {
       if (!mountedRef.current) return;
       setLatestSaved(record);
       setEmotionLabel("");
+      setSceneLabel("");
       setBriefText("");
       setDimensionsTouched(false);
-      const isRecordHighRisk = Boolean(isHighRiskTriggered(record) || record.risk_level === "high");
+      const isRecordHighRisk = Boolean(
+        isHighRiskTriggered(record) ||
+          record.risk_level === "high" ||
+          record.receipt?.practice_available === false,
+      );
       if (!isRecordHighRisk && record.intensity_level < 8) {
         setReleaseSeq((seq) => seq + 1);
         if (soundEnabled) {
@@ -781,6 +799,41 @@ export function CompanionThermometerPage() {
             />
           </div>
 
+          {/* Light Scene Tag Chips (Optional, plain Chinese only) */}
+          <div className="cp-field">
+            <label className="cp-label" htmlFor="thermo-scene-label">
+              多半发生在什么场景（可选）
+            </label>
+            <div className="cp-pills" role="group" aria-label="轻场景标签">
+              {QUICK_SCENE_LABELS.map((scene) => (
+                <button
+                  key={scene}
+                  type="button"
+                  className={`cp-pill cp-pill--compact${sceneLabel === scene ? " is-active" : ""}`}
+                  aria-pressed={sceneLabel === scene}
+                  onClick={() => {
+                    setSceneLabel(sceneLabel === scene ? "" : scene);
+                    if (saveError) setSaveError("");
+                  }}
+                >
+                  {scene}
+                </button>
+              ))}
+            </div>
+            <input
+              id="thermo-scene-label"
+              type="text"
+              maxLength={40}
+              value={sceneLabel}
+              onChange={(e) => {
+                setSceneLabel(e.target.value);
+                if (saveError) setSaveError("");
+              }}
+              placeholder="也可以写一句日常场景，例如：晚饭磨蹭、周末安排"
+              className="cp-input"
+            />
+          </div>
+
           {/* Collapsible 3D Sliders Disclosure (Collapsed by default for 10-second flow) */}
           <div className="cp-thermo-disclosure">
             <button
@@ -943,26 +996,42 @@ export function CompanionThermometerPage() {
                   </p>
                 ))}
 
-                <div className="cp-thermo-receipt-actions">
-                  <AppLink to={diaryCarryLink} className="cp-btn cp-btn-primary cp-btn-sm">
-                    带着此刻温度去记一件事 →
-                  </AppLink>
-                  {matchedPracticeCard ? (
-                    <AppLink
-                      to={`/companion/training?card_id=${encodeURIComponent(matchedPracticeCard.id)}`}
-                      className="cp-btn cp-btn-secondary cp-btn-sm"
-                    >
-                      试试「{matchedPracticeCard.user_facing_title || matchedPracticeCard.title}」
-                      {matchedPracticeCard.duration_minutes ? `（约 ${matchedPracticeCard.duration_minutes} 分钟）` : ""}
+                {latestSaved.receipt.practice_available === false ? (
+                  <div className="cp-thermo-receipt-high cp-stack-xs">
+                    <p className="cp-copy-soft cp-copy-flush">
+                      当前优先把安全和稳住呼吸放在前面，暂不推送练习卡。如需进一步协助，可联系官方求助热线或留下督导回访说明。
+                    </p>
+                    <div className="cp-row cp-row-tight">
+                      <AppLink to="/emergency" className="cp-btn cp-btn-danger cp-btn-sm">
+                        紧急求助（12356 / 120 / 110 / 12338）
+                      </AppLink>
+                      <AppLink to="/companion/supervision" className="cp-btn cp-btn-outline cp-btn-sm">
+                        留一条督导回访说明（非实时值班）
+                      </AppLink>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="cp-thermo-receipt-actions">
+                    <AppLink to={diaryCarryLink} className="cp-btn cp-btn-primary cp-btn-sm">
+                      带着此刻温度去记一件事 →
                     </AppLink>
-                  ) : (
-                    <AppLink to="/companion/training" className="cp-btn cp-btn-secondary cp-btn-sm">
-                      挑一张微练习卡
-                    </AppLink>
-                  )}
-                </div>
+                    {matchedPracticeCard ? (
+                      <AppLink
+                        to={`/companion/training?card_id=${encodeURIComponent(matchedPracticeCard.id)}`}
+                        className="cp-btn cp-btn-secondary cp-btn-sm"
+                      >
+                        试试「{matchedPracticeCard.user_facing_title || matchedPracticeCard.title}」
+                        {matchedPracticeCard.duration_minutes ? `（约 ${matchedPracticeCard.duration_minutes} 分钟）` : ""}
+                      </AppLink>
+                    ) : (
+                      <AppLink to="/companion/training" className="cp-btn cp-btn-secondary cp-btn-sm">
+                        挑一张微练习卡
+                      </AppLink>
+                    )}
+                  </div>
+                )}
 
-                {latestSaved.intensity_level >= 8 ? (
+                {latestSaved.intensity_level >= 8 && latestSaved.receipt.practice_available !== false ? (
                   <div className="cp-thermo-receipt-high cp-row cp-row-tight">
                     <button
                       type="button"

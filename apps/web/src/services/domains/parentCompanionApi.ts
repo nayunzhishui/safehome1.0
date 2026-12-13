@@ -237,6 +237,16 @@ export interface UpdateDiaryPayload {
   body_sensation?: string;
   behavior?: string;
   raw_text?: string;
+  expected_updated_at?: string;
+}
+
+export interface DiaryListResponse {
+  items: DiaryRecord[];
+  total?: number;
+  limit?: number;
+  offset?: number;
+  keyword_truncated?: boolean;
+  keyword_scan_limit?: number;
 }
 
 export interface DiaryRecord {
@@ -837,10 +847,19 @@ export function createDiary(payload: CreateDiaryPayload): Promise<DiaryRecord> {
 }
 
 export function listDiaries(
-  params: { date?: string; scene?: string; limit?: number; offset?: number } = {},
-): Promise<{ items: DiaryRecord[]; total?: number }> {
+  params: {
+    date?: string;
+    date_from?: string;
+    date_to?: string;
+    scene?: string;
+    emotion?: string;
+    q?: string;
+    limit?: number;
+    offset?: number;
+  } = {},
+): Promise<DiaryListResponse> {
   const query = buildQuery(params);
-  return requestDomainJson<{ items: DiaryRecord[]; total?: number }>(`/api/diaries${query}`);
+  return requestDomainJson<DiaryListResponse>(`/api/diaries${query}`);
 }
 
 export function updateDiary(id: string, payload: UpdateDiaryPayload): Promise<DiaryRecord> {
@@ -851,11 +870,18 @@ export function updateDiary(id: string, payload: UpdateDiaryPayload): Promise<Di
   });
 }
 
-export function deleteDiary(id: string): Promise<{ id: string; deleted: boolean }> {
-  return requestDomainJson<{ id: string; deleted: boolean }>(`/api/diaries/${encodeURIComponent(id)}`, {
-    method: "DELETE",
-    fallbackMessage: "记录删除暂时没能完成，请稍后再试。",
-  });
+export function deleteDiary(
+  id: string,
+  expectedUpdatedAt?: string,
+): Promise<{ id: string; deleted: boolean }> {
+  const query = expectedUpdatedAt ? buildQuery({ expected_updated_at: expectedUpdatedAt }) : "";
+  return requestDomainJson<{ id: string; deleted: boolean }>(
+    `/api/diaries/${encodeURIComponent(id)}${query}`,
+    {
+      method: "DELETE",
+      fallbackMessage: "记录删除暂时没能完成，请稍后再试。",
+    },
+  );
 }
 
 export function generateFeedback(payload: { diary_id: string }): Promise<FeedbackResult> {

@@ -962,11 +962,19 @@ function PublicPrivacyCenter2C() {
           ) : null}
         </section>
 
-        {/* ==================== ⑤ 轻量底栏非医疗边界与官方求助热线条 ==================== */}
+        {/* ==================== ⑤ 轻量底栏非医疗边界、隐私联系邮箱与官方求助热线条 ==================== */}
         <footer className="cp-privacy-boundary-strip" aria-label="非医疗边界与紧急求助">
-          <p className="cp-privacy-boundary-text">
-            心安处仅用于家庭日常情绪稳态与亲子沟通轻练习，不构成临床诊断、心理治疗或危机干预；遇紧急危险请拨打 24 小时官方求助热线 12356 / 120 / 110 / 12338。
-          </p>
+          <div className="cp-stack-xs">
+            <p className="cp-privacy-boundary-text">
+              心安处仅用于家庭日常情绪稳态与亲子沟通轻练习，不构成临床诊断、心理治疗或危机干预；遇紧急危险请拨打 24 小时官方求助热线 12356 / 120 / 110 / 12338。
+            </p>
+            <p className="cp-help cp-copy-flush">
+              隐私咨询、研究授权与数据权利联系邮箱：{" "}
+              <a className="cp-text-link" href="mailto:3225740550@qq.com">
+                3225740550@qq.com
+              </a>
+            </p>
+          </div>
           <AppLink to="/emergency" className="cp-privacy-boundary-link">
             紧急求助指南
           </AppLink>

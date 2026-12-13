@@ -129,10 +129,17 @@ function sanitizeSourceTitle(raw?: string | null): string {
     .trim();
 }
 
-function getStatusMeta(status?: string | null): {
+function getStatusMeta(
+  status?: string | null,
+  resolutionReason?: string | null,
+): {
   label: string;
   tone: "pending" | "progress" | "replied" | "closed";
 } {
+  const reason = String(resolutionReason || "").trim().toLowerCase();
+  if (reason === "user_withdrawn") {
+    return { label: "已撤回", tone: "closed" };
+  }
   const key = String(status || "").trim().toLowerCase();
   if (key === "replied") return { label: "老师已回复", tone: "replied" };
   if (key === "acknowledged" || key === "in_review") return { label: "已受理", tone: "progress" };
@@ -527,7 +534,7 @@ export function CompanionSupervisionPage() {
       {showTopTurnaroundStrip ? (
         <div className="cp-sup-notice-strip" role="note" aria-label="服务周期提示">
           <span className="cp-sup-notice-copy">
-            这里不是实时聊天，团队老师会在 5 个工作日内查看并温和回复；如遇紧急人身安全风险，请直接
+            这里不是实时聊天，团队老师受理后会按排期查看并温和回复（非实时值班）；如遇紧急人身安全风险，请直接
           </span>
           <AppLink to="/emergency" className="cp-sup-notice-link">
             打开紧急求助（12356 / 120 / 110 / 12338）
@@ -594,7 +601,7 @@ export function CompanionSupervisionPage() {
       {channelStatus === "open" && submittedRecord && !highRiskResult ? (
         <section className="cp-card cp-card-tint cp-stack-sm" role="status" aria-live="polite">
           <div className="cp-row-between">
-            <h2 className="cp-card-title">留言已收到，老师会在 5 个工作日内查看并回复</h2>
+            <h2 className="cp-card-title">留言已收到，团队老师受理后会按排期温和回复</h2>
             <button
               type="button"
               className="cp-btn cp-btn-ghost cp-btn-sm"
@@ -605,7 +612,7 @@ export function CompanionSupervisionPage() {
           </div>
           <p className="cp-copy-soft cp-copy-flush">
             {submittedRecord.sla_notice ||
-              "你可以在右侧「我的督导留言与老师回复」里随时查看处理进度。如存在现实危险，请不要等待，优先联系现实中的可靠支持。"}
+              "团队老师受理后会按排期查看并温和回复（非实时值班）。你可以在右侧「我的督导留言与老师回复」里随时查看处理进度；如存在现实危险，请不要等待，优先联系现实中的可靠支持。"}
           </p>
           <div className="cp-row">
             <AppLink to="/companion" className="cp-btn cp-btn-outline cp-btn-sm">
@@ -923,7 +930,7 @@ export function CompanionSupervisionPage() {
                   <li className="cp-sup-empty-step">
                     <span className="cp-sup-empty-step-num cp-tabular-nums">03</span>
                     <div>
-                      <strong>5 个工作日内温和回复</strong>
+                      <strong>按排期温和回复（非实时值班）</strong>
                       <p className="cp-help cp-copy-flush">回复会以信笺形式留在下方，支持复制或轻声听。</p>
                     </div>
                   </li>
@@ -932,7 +939,7 @@ export function CompanionSupervisionPage() {
             ) : (
               <div className="cp-sup-stream">
                 {myRequests.map((item) => {
-                  const statusMeta = getStatusMeta(item.status);
+                  const statusMeta = getStatusMeta(item.status, item.resolution_reason);
                   const linkedTitle = sanitizeSourceTitle(item.source_title);
                   const replyText = String(item.reply_text || "").trim();
                   const hasReply = Boolean(replyText);

@@ -12,6 +12,7 @@ import {
   getUser,
   subscribeAuthSession,
 } from "../../services/authState";
+import { DomainApiError } from "../../services/domains/httpClient";
 import {
   BODY_NOTE_MAX_LENGTH,
   BODY_REGIONS,
@@ -96,6 +97,7 @@ interface DiaryEditDraft {
   bodySensation: string;
   automaticThought: string;
   behavior: string;
+  expectedUpdatedAt?: string;
 }
 
 const INITIAL_DRAFT: DiaryDraftValues = {
@@ -263,6 +265,85 @@ function buildContextualMatchReason(
   return `贴合「${scene}」的当下处境，几分钟就能顺手练一次。`;
 }
 
+interface PrecisionWorkshopBridge {
+  workshopKey: string;
+  title: string;
+  hint: string;
+}
+
+function pickPrecisionWorkshopBridge(
+  diary: DiaryRecord | null,
+  fb: FeedbackResult | null,
+): PrecisionWorkshopBridge | null {
+  if (!diary) return null;
+  const blob = [
+    diary.scene,
+    diary.event_description,
+    diary.parent_emotion,
+    diary.automatic_thought,
+    diary.behavior,
+    fb?.pattern_summary,
+    fb?.trigger_summary,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  if (/睡前|熬夜|上床|拖延睡觉|关灯/.test(blob)) {
+    return {
+      workshopKey: "bedtime",
+      title: "睡前温和收尾",
+      hint: "把睡前反复催促换成 3 步固定收尾口令。",
+    };
+  }
+  if (/吼|冷战|摔门|发火|事后后悔|道歉|吵完/.test(blob)) {
+    return {
+      workshopKey: "repair",
+      title: "失控后修复工坊",
+      hint: "情绪平复后，用 1 句不自我攻击的话接住关系。",
+    };
+  }
+  if (/自责|内疚|好差|不够好|失职|失败的|没做好|责怪自己/.test(blob)) {
+    return {
+      workshopKey: "referee",
+      title: "内在裁判调音台",
+      hint: "把脑子里苛责自己的声音调低几格，听清它在担心什么。",
+    };
+  }
+  if (/别人家|比较|排名|成绩单|不如别人|掉队|落后/.test(blob)) {
+    return {
+      workshopKey: "compare",
+      title: "少比别人多看孩子",
+      hint: "从横向排名拉回到眼前孩子这周真实的一小步。",
+    };
+  }
+  if (/作业|写字|磨蹭|拖拉|手机|平板|规则|习惯/.test(blob)) {
+    return {
+      workshopKey: "rule",
+      title: "把绝对规则松成指南",
+      hint: "把「必须一次做好」换成可落地的弹性小约定。",
+    };
+  }
+  if (/不放心|帮他|代劳|放手|自己做|收拾/.test(blob)) {
+    return {
+      workshopKey: "handoff",
+      title: "把小事还给孩子",
+      hint: "挑一件低风险小事，练一次不立刻接手。",
+    };
+  }
+  if (/顶嘴|反驳|沟通|不听话|说话|嘴硬|回应/.test(blob)) {
+    return {
+      workshopKey: "phrases",
+      title: "一秒换句库",
+      hint: "把容易顶牛的那句原话，换成一句短而稳的表达。",
+    };
+  }
+  return {
+    workshopKey: "pie",
+    title: "自我价值饼图",
+    hint: "把紧绷感从「全是我的错」松回到生活里的不同角色。",
+  };
+}
+
 export function CompanionDiaryPage() {
   useSyncExternalStore(subscribeAuthSession, getAuthSessionRevision, getAuthSessionRevision);
   const location = useLocationState();
@@ -300,20 +381,35 @@ export function CompanionDiaryPage() {
   const [allCards, setAllCards] = useState<TrainingCardItem[]>([]);
   const [nextStepItems, setNextStepItems] = useState<ContentNextStepItem[]>([]);
   const [history, setHistory] = useState<DiaryRecord[]>([]);
+  const [historyTotal, setHistoryTotal] = useState<number | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState("");
   const [historyPage, setHistoryPage] = useState(1);
   const [sceneFilter, setSceneFilter] = useState<string>("all");
+  const [historyQuery, setHistoryQuery] = useState("");
+  const [historyEmotionFilter, setHistoryEmotionFilter] = useState("");
+  const [historyDateFrom, setHistoryDateFrom] = useState("");
+  const [historyDateTo, setHistoryDateTo] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState<{
+    q: string;
+    emotion: string;
+    date_from: string;
+    date_to: string;
+  }>({ q: "", emotion: "", date_from: "", date_to: "" });
+  const [keywordTruncated, setKeywordTruncated] = useState(false);
+  const [keywordScanLimit, setKeywordScanLimit] = useState<number>(500);
   const [historyActionNotice, setHistoryActionNotice] = useState("");
 
   // Inline edit & two-step delete state for owner accounts
   const [editingDiaryId, setEditingDiaryId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<DiaryEditDraft | null>(null);
   const [editError, setEditError] = useState("");
+  const [editConflict, setEditConflict] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingDiaryId, setDeletingDiaryId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState("");
+  const [deleteConflict, setDeleteConflict] = useState(false);
 
   const mountedRef = useRef(true);
   const historyReqSeqRef = useRef(0);
@@ -432,15 +528,24 @@ export function CompanionDiaryPage() {
     setNextStepItems([]);
     setHistoryPage(1);
     setSceneFilter("all");
+    setHistoryQuery("");
+    setHistoryEmotionFilter("");
+    setHistoryDateFrom("");
+    setHistoryDateTo("");
+    setAppliedSearch({ q: "", emotion: "", date_from: "", date_to: "" });
+    setKeywordTruncated(false);
     setFormError("");
     setEditingDiaryId(null);
     setEditDraft(null);
     setEditError("");
+    setEditConflict(false);
     setConfirmDeleteId(null);
     setDeleteError("");
+    setDeleteConflict(false);
     setHistoryActionNotice("");
     if (!userId) {
       setHistory([]);
+      setHistoryTotal(null);
       setHistoryError("");
       setForm(INITIAL_DRAFT);
       setPrefillNotice("");
@@ -459,33 +564,81 @@ export function CompanionDiaryPage() {
     };
   }, []);
 
-  const refreshHistory = useCallback(() => {
-    const seq = ++historyReqSeqRef.current;
-    if (!userId) {
-      setHistory([]);
-      setHistoryLoading(false);
+  const refreshHistory = useCallback(
+    (overrideSearch?: { q: string; emotion: string; date_from: string; date_to: string }) => {
+      const seq = ++historyReqSeqRef.current;
+      const filters = overrideSearch ?? appliedSearch;
+      if (!userId) {
+        setHistory([]);
+        setHistoryTotal(null);
+        setKeywordTruncated(false);
+        setHistoryLoading(false);
+        setHistoryError("");
+        return;
+      }
+      setHistoryLoading(true);
       setHistoryError("");
-      return;
-    }
-    setHistoryLoading(true);
-    setHistoryError("");
-    listDiaries({ limit: HISTORY_FETCH_LIMIT })
-      .then((res) => {
-        if (!mountedRef.current || seq !== historyReqSeqRef.current) return;
-        setHistory(res.items || []);
-        setHistoryPage(1);
-        setHistoryLoading(false);
+      listDiaries({
+        limit: HISTORY_FETCH_LIMIT,
+        q: filters.q || undefined,
+        emotion: filters.emotion || undefined,
+        date_from: filters.date_from || undefined,
+        date_to: filters.date_to || undefined,
       })
-      .catch((err: unknown) => {
-        if (!mountedRef.current || seq !== historyReqSeqRef.current) return;
-        setHistoryLoading(false);
-        setHistoryError(err instanceof Error ? err.message : "历史记录读取失败，请稍后重试。");
-      });
-  }, [userId]);
+        .then((res) => {
+          if (!mountedRef.current || seq !== historyReqSeqRef.current) return;
+          setHistory(res.items || []);
+          setHistoryTotal(typeof res.total === "number" ? res.total : (res.items || []).length);
+          setKeywordTruncated(Boolean(res.keyword_truncated));
+          if (typeof res.keyword_scan_limit === "number" && res.keyword_scan_limit > 0) {
+            setKeywordScanLimit(res.keyword_scan_limit);
+          }
+          setHistoryPage(1);
+          setHistoryLoading(false);
+        })
+        .catch((err: unknown) => {
+          if (!mountedRef.current || seq !== historyReqSeqRef.current) return;
+          setHistoryLoading(false);
+          setHistoryError(err instanceof Error ? err.message : "历史记录读取失败，请稍后重试。");
+        });
+    },
+    [userId, appliedSearch],
+  );
 
   useEffect(() => {
     refreshHistory();
   }, [refreshHistory]);
+
+  const handleApplyHistorySearch = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const trimmedFrom = historyDateFrom.trim();
+    const trimmedTo = historyDateTo.trim();
+    if (trimmedFrom && trimmedTo && trimmedFrom > trimmedTo) {
+      setHistoryError("开始日期不能晚于结束日期。");
+      return;
+    }
+    const next = {
+      q: historyQuery.trim().slice(0, 60),
+      emotion: historyEmotionFilter.trim(),
+      date_from: trimmedFrom,
+      date_to: trimmedTo,
+    };
+    setSceneFilter("all");
+    setAppliedSearch(next);
+  };
+
+  const handleResetHistorySearch = () => {
+    setHistoryQuery("");
+    setHistoryEmotionFilter("");
+    setHistoryDateFrom("");
+    setHistoryDateTo("");
+    setSceneFilter("all");
+    setAppliedSearch({ q: "", emotion: "", date_from: "", date_to: "" });
+  };
+
+  const hasActiveServerSearch = Boolean(
+    appliedSearch.q || appliedSearch.emotion || appliedSearch.date_from || appliedSearch.date_to,
+  );
 
   const cardById = useMemo(() => {
     const map = new Map<string, TrainingCardItem>();
@@ -761,8 +914,10 @@ export function CompanionDiaryPage() {
   const handleStartEditDiary = (item: DiaryRecord) => {
     setConfirmDeleteId(null);
     setDeleteError("");
+    setDeleteConflict(false);
     setHistoryActionNotice("");
     setEditError("");
+    setEditConflict(false);
     setEditingDiaryId(item.id);
     setEditDraft({
       scene: item.scene || "",
@@ -777,6 +932,7 @@ export function CompanionDiaryPage() {
       bodySensation: item.body_sensation || "",
       automaticThought: item.automatic_thought || "",
       behavior: item.behavior || "",
+      expectedUpdatedAt: item.updated_at || undefined,
     });
   };
 
@@ -784,6 +940,7 @@ export function CompanionDiaryPage() {
     setEditingDiaryId(null);
     setEditDraft(null);
     setEditError("");
+    setEditConflict(false);
   };
 
   const handleToggleEditEmotion = (word: string) => {
@@ -814,6 +971,7 @@ export function CompanionDiaryPage() {
 
     setSavingEdit(true);
     setEditError("");
+    setEditConflict(false);
     try {
       const updated = await updateDiary(diaryId, {
         scene,
@@ -823,11 +981,15 @@ export function CompanionDiaryPage() {
         body_sensation: editDraft.bodySensation.trim(),
         automatic_thought: editDraft.automaticThought.trim(),
         behavior: editDraft.behavior.trim(),
+        ...(editDraft.expectedUpdatedAt
+          ? { expected_updated_at: editDraft.expectedUpdatedAt }
+          : {}),
       });
       if (!mountedRef.current) return;
       setHistory((prev) => prev.map((row) => (row.id === updated.id ? { ...row, ...updated } : row)));
       setEditingDiaryId(null);
       setEditDraft(null);
+      setEditConflict(false);
       setHistoryActionNotice("已更新这条记录。");
 
       if (activeDiary?.id === updated.id) {
@@ -843,26 +1005,37 @@ export function CompanionDiaryPage() {
       }
     } catch (err: unknown) {
       if (!mountedRef.current) return;
-      setEditError(err instanceof Error ? err.message : "修改暂时没能保存，请稍后再试。");
+      if (err instanceof DomainApiError && err.status === 409) {
+        setEditConflict(true);
+        setEditError(
+          "这条记录刚在别处被更新过，你的修改草稿仍保留在输入框里。可点下方「刷新列表并保留草稿」核对后再保存。",
+        );
+      } else {
+        setEditError(err instanceof Error ? err.message : "修改暂时没能保存，请稍后再试。");
+      }
     } finally {
       if (mountedRef.current) setSavingEdit(false);
     }
   };
 
-  const handleConfirmDeleteDiary = async (diaryId: string) => {
+  const handleConfirmDeleteDiary = async (item: DiaryRecord) => {
+    const diaryId = item.id;
     if (deletingDiaryId) return;
     setDeletingDiaryId(diaryId);
     setDeleteError("");
+    setDeleteConflict(false);
     setHistoryActionNotice("");
     try {
-      await deleteDiary(diaryId);
+      await deleteDiary(diaryId, item.updated_at || undefined);
       if (!mountedRef.current) return;
       setHistory((prev) => prev.filter((row) => row.id !== diaryId));
+      setHistoryTotal((prev) => (typeof prev === "number" ? Math.max(0, prev - 1) : prev));
       setConfirmDeleteId(null);
       if (editingDiaryId === diaryId) {
         setEditingDiaryId(null);
         setEditDraft(null);
         setEditError("");
+        setEditConflict(false);
       }
       if (activeDiary?.id === diaryId) {
         feedbackReqSeqRef.current += 1;
@@ -875,7 +1048,12 @@ export function CompanionDiaryPage() {
       setHistoryActionNotice("已删除这条记录。");
     } catch (err: unknown) {
       if (!mountedRef.current) return;
-      setDeleteError(err instanceof Error ? err.message : "删除暂时没能完成，请稍后再试。");
+      if (err instanceof DomainApiError && err.status === 409) {
+        setDeleteConflict(true);
+        setDeleteError("这条记录刚在别处被修改过，请刷新列表核对最新内容后再确认删除。");
+      } else {
+        setDeleteError(err instanceof Error ? err.message : "删除暂时没能完成，请稍后再试。");
+      }
     } finally {
       if (mountedRef.current) setDeletingDiaryId(null);
     }
@@ -888,8 +1066,17 @@ export function CompanionDiaryPage() {
       feedback?.risk_level === "high" ||
       writingFeedback?.crisis_intercept,
   );
-  const highTensionActive = form.parentIntensitySet && form.parentIntensity >= 8;
-  const quietSafetyMode = highRiskActive || highTensionActive;
+  const formHighTension = form.parentIntensitySet && form.parentIntensity >= 8;
+  const activeHighTension =
+    typeof activeDiary?.parent_emotion_intensity === "number" &&
+    activeDiary.parent_emotion_intensity >= 8;
+  const quietSafetyMode = highRiskActive || formHighTension || activeHighTension;
+
+  const precisionWorkshopBridge = useMemo(() => {
+    if (highRiskActive || quietSafetyMode || !activeDiary || !feedback) return null;
+    if (feedback.risk?.allow_recommended_training_cards === false) return null;
+    return pickPrecisionWorkshopBridge(activeDiary, feedback);
+  }, [highRiskActive, quietSafetyMode, activeDiary, feedback]);
 
   const recommendedRule = !highRiskActive
     ? feedback?.training_recommendation_rules?.[0] || null
@@ -1003,7 +1190,7 @@ export function CompanionDiaryPage() {
         <span>8–10 先稳再写</span>
       </div>
 
-      {highTensionActive ? (
+      {formHighTension ? (
         <div className="cp-banner cp-banner-warn" role="status">
           <p className="cp-copy-soft">
             此刻紧绷度已到 {form.parentIntensity} 分。先不急着分析或写长段复盘，可以先用 3 秒急救缓一缓呼吸，落回 6 分以下再回来写；如觉得很难独自承受，随时可联系官方求助热线。
@@ -1723,6 +1910,22 @@ export function CompanionDiaryPage() {
                   </div>
                 ) : null}
 
+                {/* Precision Workshop Bridge (Single clean non-high-risk entry; hidden on high risk or >=8 tension) */}
+                {precisionWorkshopBridge ? (
+                  <div className="cp-diary-workshop-bridge" aria-label="匹配松动完美工坊">
+                    <div className="cp-stack-xs">
+                      <span className="cp-help">想顺手把这一幕再松动一点：</span>
+                      <p className="cp-copy-soft cp-copy-flush">{precisionWorkshopBridge.hint}</p>
+                    </div>
+                    <AppLink
+                      to={`/companion/topic?workshop=${encodeURIComponent(precisionWorkshopBridge.workshopKey)}`}
+                      className="cp-btn cp-btn-outline cp-btn-sm"
+                    >
+                      带入「{precisionWorkshopBridge.title}」深练 3 分钟 →
+                    </AppLink>
+                  </div>
+                ) : null}
+
                 {/* Content Map Next Step (Resolved cleanly via resolveContentRoute) */}
                 {nextStepItems.length > 0 ? (
                   <div className="cp-row cp-row-tight">
@@ -2106,11 +2309,76 @@ export function CompanionDiaryPage() {
             {filteredHistory.length > 0 ? (
               <span className="cp-help cp-tabular-nums">
                 {sceneFilter === "all"
-                  ? `共 ${history.length} 条`
+                  ? `共 ${historyTotal ?? history.length} 条`
                   : `${filteredHistory.length} / ${history.length} 条`}
               </span>
             ) : null}
           </div>
+
+          {/* Cross-Month Search & Filter Bar (q / emotion / date_from / date_to) */}
+          <form className="cp-diary-search-bar" onSubmit={handleApplyHistorySearch}>
+            <div className="cp-diary-search-row">
+              <input
+                type="search"
+                maxLength={60}
+                className="cp-input cp-diary-search-input"
+                value={historyQuery}
+                onChange={(e) => setHistoryQuery(e.target.value)}
+                placeholder="搜关键词（事件、念头、场景…）"
+                aria-label="按关键词搜索历史记录"
+              />
+              <select
+                className="cp-input cp-diary-search-select"
+                value={historyEmotionFilter}
+                onChange={(e) => setHistoryEmotionFilter(e.target.value)}
+                aria-label="按情绪筛选"
+              >
+                <option value="">全部情绪</option>
+                {QUICK_PARENT_EMOTIONS.map((em) => (
+                  <option key={`hf-em-${em}`} value={em}>
+                    {em}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="cp-diary-search-dates">
+              <input
+                type="date"
+                className="cp-input cp-diary-date-input"
+                value={historyDateFrom}
+                onChange={(e) => setHistoryDateFrom(e.target.value)}
+                aria-label="开始日期"
+              />
+              <span className="cp-help">至</span>
+              <input
+                type="date"
+                className="cp-input cp-diary-date-input"
+                value={historyDateTo}
+                onChange={(e) => setHistoryDateTo(e.target.value)}
+                aria-label="结束日期"
+              />
+            </div>
+            <div className="cp-row cp-row-tight">
+              <button type="submit" className="cp-btn cp-btn-secondary cp-btn-sm">
+                检索
+              </button>
+              {hasActiveServerSearch || historyQuery || historyEmotionFilter || historyDateFrom || historyDateTo ? (
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-ghost cp-btn-sm"
+                  onClick={handleResetHistorySearch}
+                >
+                  清空筛选
+                </button>
+              ) : null}
+            </div>
+          </form>
+
+          {keywordTruncated ? (
+            <div className="cp-banner cp-banner-info" role="status">
+              当前关键词仅在最近 {keywordScanLimit} 条记录中检索，更早的记录可配合起止日期缩小范围后查找。
+            </div>
+          ) : null}
 
           {/* Compact Scene Filter Strip with layoutId pill */}
           {availableScenes.length > 1 ? (
@@ -2153,7 +2421,23 @@ export function CompanionDiaryPage() {
 
           {deleteError ? (
             <div className="cp-banner cp-banner-warn" role="alert">
-              {deleteError}
+              <p className="cp-copy-flush">{deleteError}</p>
+              {deleteConflict ? (
+                <div>
+                  <button
+                    type="button"
+                    className="cp-btn cp-btn-secondary cp-btn-sm"
+                    onClick={() => {
+                      setDeleteError("");
+                      setDeleteConflict(false);
+                      setConfirmDeleteId(null);
+                      refreshHistory();
+                    }}
+                  >
+                    刷新列表
+                  </button>
+                </div>
+              ) : null}
             </div>
           ) : null}
 
@@ -2168,7 +2452,7 @@ export function CompanionDiaryPage() {
                 <button
                   type="button"
                   className="cp-btn cp-btn-secondary cp-btn-sm"
-                  onClick={refreshHistory}
+                  onClick={() => refreshHistory()}
                 >
                   重试读取
                 </button>
@@ -2422,6 +2706,46 @@ export function CompanionDiaryPage() {
                             >
                               {savingEdit ? "正在保存…" : "保存修改"}
                             </button>
+                            {editConflict ? (
+                              <button
+                                type="button"
+                                className="cp-btn cp-btn-secondary cp-btn-sm"
+                                disabled={savingEdit}
+                                onClick={() => {
+                                  listDiaries({
+                                    limit: HISTORY_FETCH_LIMIT,
+                                    q: appliedSearch.q || undefined,
+                                    emotion: appliedSearch.emotion || undefined,
+                                    date_from: appliedSearch.date_from || undefined,
+                                    date_to: appliedSearch.date_to || undefined,
+                                  })
+                                    .then((res) => {
+                                      if (!mountedRef.current) return;
+                                      const freshList = res.items || [];
+                                      setHistory(freshList);
+                                      const matched = freshList.find((row) => row.id === item.id);
+                                      if (matched) {
+                                        setEditDraft((prev) =>
+                                          prev
+                                            ? { ...prev, expectedUpdatedAt: matched.updated_at || undefined }
+                                            : prev,
+                                        );
+                                        setEditConflict(false);
+                                        setEditError("已同步最新记录版本，你的草稿已保留，核对后可再次点「保存修改」。");
+                                      } else {
+                                        setEditError("这条记录似乎已在别处被删除，可先复制保留你的文字草稿。");
+                                      }
+                                    })
+                                    .catch(() => {
+                                      if (mountedRef.current) {
+                                        setEditError("刷新失败，你的修改草稿仍保留在输入框中，请稍后再试。");
+                                      }
+                                    });
+                                }}
+                              >
+                                刷新列表并保留草稿
+                              </button>
+                            ) : null}
                             <button
                               type="button"
                               className="cp-btn cp-btn-outline cp-btn-sm"
@@ -2488,7 +2812,7 @@ export function CompanionDiaryPage() {
                                       className="cp-btn cp-btn-danger cp-btn-sm"
                                       disabled={isDeleting}
                                       onClick={() => {
-                                        void handleConfirmDeleteDiary(item.id);
+                                        void handleConfirmDeleteDiary(item);
                                       }}
                                     >
                                       {isDeleting ? "删除中…" : "确认删除"}

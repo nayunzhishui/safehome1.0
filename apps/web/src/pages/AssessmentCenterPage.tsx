@@ -1574,8 +1574,8 @@ function AssessmentHistorySection({
                 />
                 {chartPoints.coords.map((curr, i) => {
                   if (i === 0) return null;
+                  if (!curr.point.comparable_to_previous) return null;
                   const prev = chartPoints.coords[i - 1];
-                  const comparable = curr.point.comparable_to_previous;
                   return (
                     <line
                       key={`seg-${curr.point.id}`}
@@ -1583,7 +1583,7 @@ function AssessmentHistorySection({
                       y1={prev.y}
                       x2={curr.x}
                       y2={curr.y}
-                      className={comparable ? "ac-chart-line" : "ac-chart-line is-break"}
+                      className="ac-chart-line"
                     />
                   );
                 })}
@@ -1622,7 +1622,7 @@ function AssessmentHistorySection({
               </svg>
               {points.some((pt, i) => i > 0 && !pt.comparable_to_previous) ? (
                 <p className="cp-help ac-chart-footnote">
-                  虚线区段表示量表题项或计分版本有调整，不跨版本直接做加减比较。
+                  折线断开处表示量表题项或计分版本有调整，不跨版本连线或直接做加减比较。
                 </p>
               ) : null}
             </div>
@@ -1803,7 +1803,9 @@ function AssessmentResultView({
     risk && (risk.risk_level === "high" || risk.requires_review || risk.safety_route === "crisis"),
   );
   const recommendedCardIds =
-    risk?.allow_recommended_training_cards === false ? [] : result?.recommended_card_ids || [];
+    isHighRisk || risk?.allow_recommended_training_cards === false
+      ? []
+      : result?.recommended_card_ids || [];
 
   const relatedKnowledgeCards = useMemo<RelatedKnowledgeLink[]>(() => {
     if (!explainer?.related_cards?.length) return [];
@@ -1897,7 +1899,13 @@ function AssessmentResultView({
                 <h2>各维度分布</h2>
                 <div className="ac-dim-list">
                   {dimensions.map((dim, idx) => {
-                    const label = dim.label || dim.name || dim.dimension || dim.key || `维度 ${idx + 1}`;
+                    const isRawCode = (s: string) => /^[A-Za-z0-9_.\-\s]+$/.test(s);
+                    const primaryLabel = (dim.label || dim.name || "").trim();
+                    const secondaryDim = (dim.dimension || "").trim();
+                    const label =
+                      primaryLabel ||
+                      (secondaryDim && !isRawCode(secondaryDim) ? secondaryDim : "") ||
+                      `维度 ${idx + 1}`;
                     const { pct, displayVal, rangeText } = computeBarPercent(dim);
                     const matchedGuide = guides.find(
                       (g) =>
