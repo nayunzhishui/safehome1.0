@@ -1,7 +1,7 @@
+// Author: Antigravity | Date: 2026-12-14 | Tool created by Antigravity
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type {
-  PublicationCandidate,
   TherapeuticAssessmentAdultLaunchScope,
   TherapeuticAssessmentAiAssistCandidate,
   TherapeuticAssessmentAiAssistPolicy,
@@ -23,16 +23,36 @@ import type {
   TherapeuticAssessmentStopRecoveryStatus,
   TherapeuticAssessmentWorkQueueItem,
 } from "../../../../shared/types/api";
+import {
+  useWorkbenchShortcuts,
+  WbKpiCard,
+  WbPaginationBar,
+  WbSegmentedTabs,
+  type WbSegmentedOption,
+} from "../components/admin/WorkbenchPrimitives";
 import { PageHeader } from "../components/WebUi";
-import { navigate, useLocationState } from "../router";
-import { formatSafeHomeError, safeHomeApi, SafeHomeApiError } from "../services/safehomeApi";
+import { AppLink, navigate, useLocationState } from "../router";
+import {
+  createIdempotencyKey,
+  DomainApiError,
+  formatTherapeuticError,
+  therapeuticAssessmentWorkbenchApi,
+  type PublicationCandidateStatusCounts,
+} from "../services/domains/therapeuticAssessmentWorkbenchApi";
 
 type SubTabKey = "evidence" | "draft" | "lifecycle" | "assist";
+type LoadState = "idle" | "loading" | "ok" | "error";
 type Filters = TherapeuticAssessmentResearcherDraft["filters"];
 type AuthorizationState = Record<
   "workbench_draft" | "feedback_draft" | "feedback_review",
   TherapeuticAssessmentAuthorizationStatus
 >;
+
+interface StructuredError {
+  status: number;
+  code: string;
+  message: string;
+}
 
 interface ConfirmDialogState {
   kind: "send_feedback" | "withdraw_feedback" | "discard_switch";
@@ -42,6 +62,15 @@ interface ConfirmDialogState {
   danger?: boolean;
   targetCaseId?: string;
 }
+
+interface DraftConflictState {
+  message: string;
+  latestDraft: TherapeuticAssessmentResearcherDraft | null;
+}
+
+const CASES_PAGE_SIZE = 20;
+const EVIDENCE_PAGE_SIZE = 8;
+const ADMIN_REFRESH_EVENT = "safehome:admin-refresh";
 
 const WORKFLOW_LABELS: Record<string, string> = {
   draft_local: "本地草稿",
@@ -227,9 +256,48 @@ const DENIED_AUTHORIZATIONS: AuthorizationState = {
   feedback_review: { authorized: false, task_code: "feedback_review" },
 };
 
+const EMPTY_PUB_COUNTS: PublicationCandidateStatusCounts = {
+  published: 0,
+  approved: 0,
+  blocked: 0,
+};
+
 const DEFAULT_LETTER_TITLE = "给你的阶段性反馈";
 
-function mapLabel(dict: Record<string, string>, raw: string | null | undefined, fallback: string): string {
+function classifyError(error: unknown, fallback: string): StructuredError {
+  if (error instanceof DomainApiError) {
+    if (error.status === 401) {
+      return {
+        status: 401,
+        code: error.code,
+        message: "当前登录会话已过期或尚未认证，请重新登录后继续协作评估。",
+      };
+    }
+    if (error.status === 403) {
+      return {
+        status: 403,
+        code: error.code,
+        message: error.message || "当前账号暂无该协作个案或工作台的访问权限。",
+      };
+    }
+    return {
+      status: error.status,
+      code: error.code,
+      message: formatTherapeuticError(error, fallback),
+    };
+  }
+  return {
+    status: 0,
+    code: "unknown_error",
+    message: formatTherapeuticError(error, fallback),
+  };
+}
+
+function mapLabel(
+  dict: Record<string, string>,
+  raw: string | null | undefined,
+  fallback: string,
+): string {
   const key = String(raw || "").trim();
   if (!key) return fallback;
   return dict[key] || fallback;
@@ -246,6 +314,46 @@ function formatDateTime(value: string | null | undefined): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+function isWithdrawnReceipt(item: TherapeuticAssessmentCase | null | undefined): boolean {
+  if (!item) return false;
+  return item.status === "withdrawn" || item.workflow_state === "withdrawn" || item.consent_status !== "active";
+}
+
+function caseDisplayQuestion(item: TherapeuticAssessmentCase): string {
+  if (isWithdrawnReceipt(item)) {
+    return "该协作记录已撤回授权（仅保留编号与状态回执，历史内容已封存）";
+  }
+  return item.working_question || item.assessment_question || "未填写核心议题";
+}
+
+function caseLevelShort(item: TherapeuticAssessmentCase): string {
+  if (isWithdrawnReceipt(item)) return "已撤回";
+  return item.service_level?.short_name || item.readiness_level || "待分级";
+}
+
+function caseLevelDisplay(item: TherapeuticAssessmentCase): string {
+  if (isWithdrawnReceipt(item)) return "已撤回回执";
+  return item.service_level?.display_name || mapLabel(SERVICE_LEVEL_LABELS, item.readiness_level, "待分级");
+}
+
+function caseTimestamp(item: TherapeuticAssessmentCase): string {
+  const record = item as TherapeuticAssessmentCase & { updated_at?: string };
+  return formatDateTime(item.created_at || record.updated_at);
+}
+
+function normalizeDraftFilters(raw?: Filters | null): Filters {
+  if (!raw || typeof raw !== "object") return {};
+  return {
+    kind: raw.kind || "",
+    review_status: raw.review_status || "",
+    visibility: raw.visibility || "",
+  };
+}
+
+function hasAnyFilter(filters: Filters): boolean {
+  return Boolean(filters.kind || filters.review_status || filters.visibility);
 }
 
 function parseLines(text: string): string[] {
@@ -268,7 +376,7 @@ function textList(items: unknown[]): string[] {
     .filter(Boolean);
 }
 
-function safetyTone(state: string): "ok" | "warn" | "danger" | "neutral" {
+function safetyTone(state?: string): "ok" | "warn" | "danger" | "neutral" {
   if (state === "safety_path") return "danger";
   if (state === "needs_human_review") return "warn";
   if (state === "low_risk" || state === "stabilized" || state === "closed") return "ok";
@@ -276,7 +384,7 @@ function safetyTone(state: string): "ok" | "warn" | "danger" | "neutral" {
 }
 
 function EvidenceCard({ item }: { item: TherapeuticAssessmentEvidenceItem }) {
-  const visibilityText = item.visibility_scope
+  const visibilityText = (item.visibility_scope || [])
     .map((scope) => mapLabel(VISIBILITY_LABELS, scope, "内部受限"))
     .join("、");
   const reviewLabel = mapLabel(REVIEW_STATUS_LABELS, item.review_status, "处理中");
@@ -376,49 +484,70 @@ export function TherapeuticAssessmentWorkbench() {
   const locationState = useLocationState();
   const urlCaseId = useMemo(() => {
     const params = new URLSearchParams(locationState.search);
-    return (params.get("case_id") || "").trim();
+    return (params.get("case_id") || params.get("id") || "").trim();
   }, [locationState.search]);
 
-  // Core state
+  // Cases list & server pagination
   const [cases, setCases] = useState<TherapeuticAssessmentCase[]>([]);
+  const [deepLinkedCase, setDeepLinkedCase] = useState<TherapeuticAssessmentCase | null>(null);
+  const [casesTotal, setCasesTotal] = useState(0);
+  const [casePage, setCasePage] = useState(1);
   const [selectedId, setSelectedId] = useState("");
   const [activeTab, setActiveTab] = useState<SubTabKey>("evidence");
   const [caseKeyword, setCaseKeyword] = useState("");
   const [caseStatusFilter, setCaseStatusFilter] = useState("");
   const [deepLinkNotice, setDeepLinkNotice] = useState("");
 
-  // Non-blocking runtime & KPI state
+  // Runtime & KPI states (explicit load states so failures never silently degrade to "normal")
   const [queueItems, setQueueItems] = useState<TherapeuticAssessmentWorkQueueItem[]>([]);
   const [queueRuntime, setQueueRuntime] = useState<TherapeuticAssessmentQueueRuntime | null>(null);
-  const [publicationCandidates, setPublicationCandidates] = useState<PublicationCandidate[]>([]);
-  const [lifecycleMetrics, setLifecycleMetrics] = useState<TherapeuticAssessmentLifecycleMetrics | null>(null);
-  const [stopRecoveryStatus, setStopRecoveryStatus] = useState<TherapeuticAssessmentStopRecoveryStatus | null>(null);
+  const [queueRuntimeState, setQueueRuntimeState] = useState<LoadState>("loading");
+  const [queueRuntimeError, setQueueRuntimeError] = useState("");
+  const [pubCounts, setPubCounts] = useState<PublicationCandidateStatusCounts>(EMPTY_PUB_COUNTS);
+  const [pubCountsState, setPubCountsState] = useState<LoadState>("loading");
+  const [lifecycleMetrics, setLifecycleMetrics] =
+    useState<TherapeuticAssessmentLifecycleMetrics | null>(null);
+  const [stopRecoveryStatus, setStopRecoveryStatus] =
+    useState<TherapeuticAssessmentStopRecoveryStatus | null>(null);
+  const [stopRecoveryState, setStopRecoveryState] = useState<LoadState>("loading");
+  const [stopRecoveryError, setStopRecoveryError] = useState("");
 
-  // Lazy-loaded policy & protocol state (loaded when <details> expands)
+  // Lazy-loaded policy & protocol state
   const [healthOpen, setHealthOpen] = useState(false);
   const [loadingPolicies, setLoadingPolicies] = useState(false);
-  const [productionContract, setProductionContract] = useState<TherapeuticAssessmentProductionContract | null>(null);
-  const [adultLaunchScope, setAdultLaunchScope] = useState<TherapeuticAssessmentAdultLaunchScope | null>(null);
+  const [productionContract, setProductionContract] =
+    useState<TherapeuticAssessmentProductionContract | null>(null);
+  const [adultLaunchScope, setAdultLaunchScope] =
+    useState<TherapeuticAssessmentAdultLaunchScope | null>(null);
   const [childPolicy, setChildPolicy] = useState<TherapeuticAssessmentChildPolicy | null>(null);
-  const [multiPartyPolicy, setMultiPartyPolicy] = useState<TherapeuticAssessmentMultiPartyPolicy | null>(null);
-  const [aiAssistPolicy, setAiAssistPolicy] = useState<TherapeuticAssessmentAiAssistPolicy | null>(null);
-  const [methodCatalog, setMethodCatalog] = useState<TherapeuticAssessmentMethodCatalog | null>(null);
-  const [researchProtocol, setResearchProtocol] = useState<TherapeuticAssessmentResearchProtocol | null>(null);
+  const [multiPartyPolicy, setMultiPartyPolicy] =
+    useState<TherapeuticAssessmentMultiPartyPolicy | null>(null);
+  const [aiAssistPolicy, setAiAssistPolicy] =
+    useState<TherapeuticAssessmentAiAssistPolicy | null>(null);
+  const [methodCatalog, setMethodCatalog] =
+    useState<TherapeuticAssessmentMethodCatalog | null>(null);
+  const [researchProtocol, setResearchProtocol] =
+    useState<TherapeuticAssessmentResearchProtocol | null>(null);
 
-  // Per-case detail state
+  // Per-case detail state (synchronously cleared on every case switch to prevent cross-case contamination)
+  const [caseDetailReady, setCaseDetailReady] = useState(false);
+  const [loadingCaseDetail, setLoadingCaseDetail] = useState(false);
   const [workbench, setWorkbench] = useState<WorkbenchPayload | null>(null);
   const [allCaseEvidence, setAllCaseEvidence] = useState<TherapeuticAssessmentEvidenceItem[]>([]);
-  const [launchScreening, setLaunchScreening] = useState<TherapeuticAssessmentLaunchScreening | null>(null);
+  const [launchScreening, setLaunchScreening] =
+    useState<TherapeuticAssessmentLaunchScreening | null>(null);
   const [authorizations, setAuthorizations] = useState<AuthorizationState>(DENIED_AUTHORIZATIONS);
-  const [authorizationNotice, setAuthorizationNotice] = useState("");
+  const [authLoadState, setAuthLoadState] = useState<LoadState>("idle");
+  const [authErrorText, setAuthErrorText] = useState("");
   const [filters, setFilters] = useState<Filters>({});
-  const [page, setPage] = useState(1);
+  const [evidencePage, setEvidencePage] = useState(1);
 
-  // Drafting & structured feedback state (no hardcoded fake observations)
+  // Drafting & structured feedback state
   const [internalNotes, setInternalNotes] = useState("");
   const [participantVisibleDraft, setParticipantVisibleDraft] = useState("");
   const [savedInternalNotes, setSavedInternalNotes] = useState("");
   const [savedParticipantDraft, setSavedParticipantDraft] = useState("");
+  const [draftConflict, setDraftConflict] = useState<DraftConflictState | null>(null);
   const [selectedEvidenceIds, setSelectedEvidenceIds] = useState<string[]>([]);
   const [observationsText, setObservationsText] = useState("");
   const [alternativesText, setAlternativesText] = useState("");
@@ -428,7 +557,7 @@ export function TherapeuticAssessmentWorkbench() {
   const [letterTitle, setLetterTitle] = useState(DEFAULT_LETTER_TITLE);
   const [lifecycleNote, setLifecycleNote] = useState("");
 
-  // AI assist candidate state (with proper multi-candidate selection index)
+  // AI assist candidate state
   const [aiCandidates, setAiCandidates] = useState<TherapeuticAssessmentAiAssistCandidate[]>([]);
   const [activeAiBatchId, setActiveAiBatchId] = useState("");
   const [aiTask, setAiTask] = useState<TherapeuticAssessmentAiAssistTask>("question_candidates");
@@ -440,25 +569,102 @@ export function TherapeuticAssessmentWorkbench() {
   const [loading, setLoading] = useState(true);
   const [loadingEvidence, setLoadingEvidence] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [pageError, setPageError] = useState<StructuredError | null>(null);
+  const [actionError, setActionError] = useState<StructuredError | null>(null);
   const [toast, setToast] = useState("");
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
 
+  // Refs for guards, aborts, stable idempotency keys, and shortcuts
   const confirmDialogRef = useRef<HTMLDialogElement>(null);
+  const caseSearchInputRef = useRef<HTMLInputElement | null>(null);
   const loadSeqRef = useRef(0);
-  const workbenchSeqRef = useRef(0);
+  const loadAbortRef = useRef<AbortController | null>(null);
+  const caseReqSeqRef = useRef(0);
+  const caseAbortRef = useRef<AbortController | null>(null);
+  const evidenceReqSeqRef = useRef(0);
+  const evidenceAbortRef = useRef<AbortController | null>(null);
+  const idempotencyKeysRef = useRef<Record<string, { signature: string; key: string }>>({});
+  const selectedIdRef = useRef(selectedId);
   const urlCaseIdRef = useRef(urlCaseId);
   const healthOpenRef = useRef(healthOpen);
   const loadingPoliciesRef = useRef(false);
   const policiesLoadedRef = useRef(false);
 
+  selectedIdRef.current = selectedId;
   urlCaseIdRef.current = urlCaseId;
   healthOpenRef.current = healthOpen;
 
+  const getStableKey = useCallback((slot: string, prefix: string, signature: string): string => {
+    const existing = idempotencyKeysRef.current[slot];
+    if (existing && existing.signature === signature) {
+      return existing.key;
+    }
+    const nextKey = createIdempotencyKey(prefix);
+    idempotencyKeysRef.current[slot] = { signature, key: nextKey };
+    return nextKey;
+  }, []);
+
+  const clearStableKey = useCallback((slot: string) => {
+    delete idempotencyKeysRef.current[slot];
+  }, []);
+
+  // Synchronously wipe every piece of case-specific state before switching cases.
+  const clearCaseScopedState = useCallback((nextCaseId: string) => {
+    caseReqSeqRef.current += 1;
+    evidenceReqSeqRef.current += 1;
+    caseAbortRef.current?.abort();
+    evidenceAbortRef.current?.abort();
+    idempotencyKeysRef.current = {};
+
+    setCaseDetailReady(false);
+    setLoadingCaseDetail(Boolean(nextCaseId));
+    setLoadingEvidence(false);
+    setWorkbench(null);
+    setDraftConflict(null);
+    setActionError(null);
+
+    setInternalNotes("");
+    setParticipantVisibleDraft("");
+    setSavedInternalNotes("");
+    setSavedParticipantDraft("");
+    setAllCaseEvidence([]);
+    setSelectedEvidenceIds([]);
+    setObservationsText("");
+    setAlternativesText("");
+    setUncertaintyText("");
+    setNextStepText("");
+    setFeedbackLayer("layer_1");
+    setLetterTitle(DEFAULT_LETTER_TITLE);
+    setLifecycleNote("");
+
+    setAuthorizations(DENIED_AUTHORIZATIONS);
+    setAuthLoadState(nextCaseId ? "loading" : "idle");
+    setAuthErrorText("");
+
+    setAiCandidates([]);
+    setActiveAiBatchId("");
+    setSelectedCandidateIndex(0);
+    setAiEditedText("");
+    setAiBaselineText("");
+    setLaunchScreening(null);
+
+    setFilters({});
+    setEvidencePage(1);
+  }, []);
+
+  const allLoadedCases = useMemo(() => {
+    if (deepLinkedCase && !cases.some((item) => item.id === deepLinkedCase.id)) {
+      return [deepLinkedCase, ...cases];
+    }
+    return cases;
+  }, [cases, deepLinkedCase]);
+
   const selected = useMemo(
-    () => cases.find((item) => item.id === selectedId) || null,
-    [cases, selectedId],
+    () => allLoadedCases.find((item) => item.id === selectedId) || null,
+    [allLoadedCases, selectedId],
   );
+  const selectedIsWithdrawn = useMemo(() => isWithdrawnReceipt(selected), [selected]);
+
   const latestFeedback = useMemo(
     () => selected?.feedback_versions?.slice(-1)[0] || null,
     [selected],
@@ -468,7 +674,6 @@ export function TherapeuticAssessmentWorkbench() {
     [aiCandidates, activeAiBatchId],
   );
 
-  // Full evidence pool for feedback drafting (allCaseEvidence if fetched, fallback to current page items)
   const evidencePool = useMemo(() => {
     if (allCaseEvidence.length) return allCaseEvidence;
     return workbench?.evidence_items || [];
@@ -476,24 +681,23 @@ export function TherapeuticAssessmentWorkbench() {
 
   const filteredCases = useMemo(() => {
     const kw = caseKeyword.trim().toLowerCase();
-    return cases.filter((item) => {
+    return allLoadedCases.filter((item) => {
       if (caseStatusFilter && item.workflow_state !== caseStatusFilter) return false;
       if (!kw) return true;
       const haystack = [
-        item.assessment_question,
-        item.working_question || "",
+        caseDisplayQuestion(item),
         item.id,
-        item.service_level.display_name,
+        caseLevelDisplay(item),
         WORKFLOW_LABELS[item.workflow_state] || "",
       ]
         .join(" ")
         .toLowerCase();
       return haystack.includes(kw);
     });
-  }, [cases, caseKeyword, caseStatusFilter]);
+  }, [allLoadedCases, caseKeyword, caseStatusFilter]);
 
   const isDirty = useMemo(() => {
-    if (!selected) return false;
+    if (!selected || !caseDetailReady || selectedIsWithdrawn) return false;
     return (
       internalNotes !== savedInternalNotes ||
       participantVisibleDraft !== savedParticipantDraft ||
@@ -507,6 +711,8 @@ export function TherapeuticAssessmentWorkbench() {
     );
   }, [
     selected,
+    caseDetailReady,
+    selectedIsWithdrawn,
     internalNotes,
     savedInternalNotes,
     participantVisibleDraft,
@@ -521,21 +727,29 @@ export function TherapeuticAssessmentWorkbench() {
     aiBaselineText,
   ]);
 
-  const resetCaseLocalForm = useCallback(() => {
-    setSelectedEvidenceIds([]);
-    setObservationsText("");
-    setAlternativesText("");
-    setUncertaintyText("");
-    setNextStepText("");
-    setFeedbackLayer("layer_1");
-    setLetterTitle(DEFAULT_LETTER_TITLE);
-    setLifecycleNote("");
-    setSelectedCandidateIndex(0);
-    setAiEditedText("");
-    setAiBaselineText("");
-    setPage(1);
-    setFilters({});
-  }, []);
+  // Safety lock: whenever stop-recovery failed/unknown OR ordinary flow paused OR queue paused, lock all writes.
+  const safetyWriteLocked = useMemo(() => {
+    if (stopRecoveryState !== "ok" || !stopRecoveryStatus) return true;
+    if (!stopRecoveryStatus.ordinary_flow_enabled) return true;
+    if (queueRuntime?.paused) return true;
+    return false;
+  }, [queueRuntime, stopRecoveryState, stopRecoveryStatus]);
+
+  const workbenchMatchesSelected = Boolean(
+    selected &&
+      workbench &&
+      workbench.case?.id === selected.id &&
+      workbench.draft?.case_id === selected.id,
+  );
+
+  const canWriteSelectedCase = Boolean(
+    selected &&
+      !selectedIsWithdrawn &&
+      caseDetailReady &&
+      !loadingCaseDetail &&
+      !safetyWriteLocked &&
+      authLoadState === "ok",
+  );
 
   const loadPolicies = useCallback(async (force = false) => {
     if (loadingPoliciesRef.current) return;
@@ -545,13 +759,13 @@ export function TherapeuticAssessmentWorkbench() {
     try {
       const [contractRes, launchRes, childRes, multiRes, aiRes, methodRes, protocolRes] =
         await Promise.allSettled([
-          safeHomeApi.getTherapeuticAssessmentProductionContract(),
-          safeHomeApi.getTherapeuticAssessmentAdultLaunchScope(),
-          safeHomeApi.getTherapeuticAssessmentChildPolicy(),
-          safeHomeApi.getTherapeuticAssessmentMultiPartyPolicy(),
-          safeHomeApi.getTherapeuticAssessmentAiAssistPolicy(),
-          safeHomeApi.getTherapeuticAssessmentMethodLibrary(),
-          safeHomeApi.getTherapeuticAssessmentResearchProtocol(),
+          therapeuticAssessmentWorkbenchApi.getProductionContract(),
+          therapeuticAssessmentWorkbenchApi.getAdultLaunchScope(),
+          therapeuticAssessmentWorkbenchApi.getChildPolicy(),
+          therapeuticAssessmentWorkbenchApi.getMultiPartyPolicy(),
+          therapeuticAssessmentWorkbenchApi.getAiAssistPolicy(),
+          therapeuticAssessmentWorkbenchApi.getMethodLibrary(),
+          therapeuticAssessmentWorkbenchApi.getResearchProtocol(),
         ]);
       if (contractRes.status === "fulfilled") setProductionContract(contractRes.value);
       if (launchRes.status === "fulfilled") setAdultLaunchScope(launchRes.value);
@@ -567,148 +781,341 @@ export function TherapeuticAssessmentWorkbench() {
     }
   }, []);
 
-  const loadCases = useCallback(async () => {
-    const seq = ++loadSeqRef.current;
-    const requestedCaseId = urlCaseIdRef.current;
-    setLoading(true);
-    setError("");
-    setDeepLinkNotice("");
+  const loadRuntimeAndKpis = useCallback(async (signal?: AbortSignal) => {
+    setStopRecoveryState("loading");
+    setStopRecoveryError("");
+    setQueueRuntimeState("loading");
+    setQueueRuntimeError("");
+    setPubCountsState("loading");
 
-    // Fire non-blocking secondary runtime & KPI calls via Promise.allSettled in parallel
-    const runtimePromise = Promise.allSettled([
-      safeHomeApi.listTherapeuticAssessmentWorkQueue(),
-      safeHomeApi.getTherapeuticAssessmentQueueRuntime(),
-      safeHomeApi.listPublicationCandidates(),
-      safeHomeApi.getTherapeuticAssessmentLifecycleMetrics(),
-      safeHomeApi.getTherapeuticAssessmentStopRecoveryStatus(),
+    const [queueRes, runtimeRes, pubRes, lifecycleRes, stopRes] = await Promise.allSettled([
+      therapeuticAssessmentWorkbenchApi.listWorkQueue("", { signal }),
+      therapeuticAssessmentWorkbenchApi.getQueueRuntime({ signal }),
+      therapeuticAssessmentWorkbenchApi.getPublicationCandidateStatusCounts({ signal }),
+      therapeuticAssessmentWorkbenchApi.getLifecycleMetrics({ signal }),
+      therapeuticAssessmentWorkbenchApi.getStopRecoveryStatus({ signal }),
     ]);
 
-    try {
-      // Primary blocking request: only load authorized cases list
-      const result = await safeHomeApi.listTherapeuticAssessmentCases();
-      if (seq !== loadSeqRef.current) return;
-      setCases(result.items);
+    if (signal?.aborted) return;
 
-      setSelectedId((current) => {
-        if (requestedCaseId && result.items.some((item) => item.id === requestedCaseId)) {
-          return requestedCaseId;
-        }
-        if (current && result.items.some((item) => item.id === current)) {
-          return current;
-        }
-        return result.items[0]?.id || "";
-      });
-
-      if (requestedCaseId && !result.items.some((item) => item.id === requestedCaseId)) {
-        setDeepLinkNotice(`链接指定的个案编号（${requestedCaseId}）不在当前账号可访问列表中，已展示全部授权个案。`);
-      }
-    } catch (caught) {
-      if (seq === loadSeqRef.current) {
-        setError(formatSafeHomeError(caught, "协作记录暂时无法读取。"));
-      }
-    } finally {
-      if (seq === loadSeqRef.current) setLoading(false);
+    if (queueRes.status === "fulfilled") {
+      setQueueItems(queueRes.value.items);
     }
 
-    // Apply settled KPI/runtime results without ever blocking or crashing the page
-    const [queueRes, runtimeRes, pubRes, lifecycleRes, stopRes] = await runtimePromise;
-    if (seq !== loadSeqRef.current) return;
-    if (queueRes.status === "fulfilled") setQueueItems(queueRes.value.items);
-    if (runtimeRes.status === "fulfilled") setQueueRuntime(runtimeRes.value);
-    if (pubRes.status === "fulfilled") setPublicationCandidates(pubRes.value.items);
-    if (lifecycleRes.status === "fulfilled") setLifecycleMetrics(lifecycleRes.value);
-    if (stopRes.status === "fulfilled") setStopRecoveryStatus(stopRes.value);
-
-    if (healthOpenRef.current) {
-      void loadPolicies(true);
-    }
-  }, [loadPolicies]);
-
-  const loadWorkbench = useCallback(async (caseId: string, nextFilters: Filters, nextPage: number) => {
-    const seq = ++workbenchSeqRef.current;
-    setLoadingEvidence(true);
-    setError("");
-    try {
-      const result = await safeHomeApi.getTherapeuticAssessmentResearcherWorkbench(caseId, {
-        ...nextFilters,
-        page: nextPage,
-        page_size: 8,
-      });
-      if (seq !== workbenchSeqRef.current) return;
-      setWorkbench(result);
-      setInternalNotes(result.draft.internal_notes);
-      setParticipantVisibleDraft(result.draft.participant_visible_draft);
-      setSavedInternalNotes(result.draft.internal_notes);
-      setSavedParticipantDraft(result.draft.participant_visible_draft);
-    } catch (caught) {
-      if (seq === workbenchSeqRef.current) {
-        setWorkbench(null);
-        setError(formatSafeHomeError(caught, "证据工作台暂时无法读取。"));
-      }
-    } finally {
-      if (seq === workbenchSeqRef.current) setLoadingEvidence(false);
-    }
-  }, []);
-
-  const loadAuthorizations = useCallback(async (caseId: string) => {
-    setAuthorizationNotice("");
-    try {
-      const [workbenchDraft, feedbackDraft, feedbackReview] = await Promise.all([
-        safeHomeApi.getTherapeuticAssessmentAuthorizationStatus(caseId, "workbench_draft"),
-        safeHomeApi.getTherapeuticAssessmentAuthorizationStatus(caseId, "feedback_draft"),
-        safeHomeApi.getTherapeuticAssessmentAuthorizationStatus(caseId, "feedback_review"),
-      ]);
-      setAuthorizations({
-        workbench_draft: workbenchDraft,
-        feedback_draft: feedbackDraft,
-        feedback_review: feedbackReview,
-      });
-    } catch {
-      setAuthorizations(DENIED_AUTHORIZATIONS);
-      setAuthorizationNotice("当前账号尚未开通此个案的写入授权，页面仅作只读浏览。");
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadCases();
-  }, [loadCases]);
-
-  // React to URL ?case_id=... deep-link changes
-  useEffect(() => {
-    if (!urlCaseId || !cases.length) return;
-    if (cases.some((item) => item.id === urlCaseId) && selectedId !== urlCaseId) {
-      resetCaseLocalForm();
-      setSelectedId(urlCaseId);
-      setDeepLinkNotice("");
-    }
-  }, [urlCaseId, cases, selectedId, resetCaseLocalForm]);
-
-  useEffect(() => {
-    if (selectedId) {
-      void loadWorkbench(selectedId, filters, page);
+    if (runtimeRes.status === "fulfilled") {
+      setQueueRuntime(runtimeRes.value);
+      setQueueRuntimeState("ok");
+      setQueueRuntimeError("");
     } else {
-      setWorkbench(null);
+      setQueueRuntime(null);
+      setQueueRuntimeState("error");
+      setQueueRuntimeError(classifyError(runtimeRes.reason, "队列运行状态读取失败。").message);
     }
-  }, [selectedId, filters.kind, filters.review_status, filters.visibility, page, loadWorkbench]);
 
+    if (pubRes.status === "fulfilled") {
+      setPubCounts(pubRes.value);
+      setPubCountsState("ok");
+    } else {
+      setPubCounts(EMPTY_PUB_COUNTS);
+      setPubCountsState("error");
+    }
+
+    if (lifecycleRes.status === "fulfilled") {
+      setLifecycleMetrics(lifecycleRes.value);
+    }
+
+    if (stopRes.status === "fulfilled") {
+      setStopRecoveryStatus(stopRes.value);
+      setStopRecoveryState("ok");
+      setStopRecoveryError("");
+    } else {
+      // Critical P1: never degrade stop-recovery failure into "normal operation".
+      setStopRecoveryStatus(null);
+      setStopRecoveryState("error");
+      const structured = classifyError(stopRes.reason, "安全暂停保护状态读取失败。");
+      setStopRecoveryError(structured.message);
+      if (structured.status === 401) {
+        setPageError(structured);
+      }
+    }
+  }, []);
+
+  const loadCasesPage = useCallback(
+    async (targetPage: number, options: { preserveSelection?: boolean } = {}) => {
+      const seq = ++loadSeqRef.current;
+      loadAbortRef.current?.abort();
+      const controller = new AbortController();
+      loadAbortRef.current = controller;
+
+      const requestedCaseId = urlCaseIdRef.current;
+      setLoading(true);
+      setPageError(null);
+      setDeepLinkNotice("");
+
+      const runtimePromise = loadRuntimeAndKpis(controller.signal);
+
+      try {
+        const offset = (targetPage - 1) * CASES_PAGE_SIZE;
+        const result = await therapeuticAssessmentWorkbenchApi.listCases(
+          { limit: CASES_PAGE_SIZE, offset },
+          { signal: controller.signal },
+        );
+        if (seq !== loadSeqRef.current) return;
+        setCases(result.items);
+        setCasesTotal(Number(result.total ?? result.count ?? result.items.length));
+
+        const currentSelected = selectedIdRef.current;
+
+        if (requestedCaseId) {
+          const foundInPage = result.items.find((item) => item.id === requestedCaseId);
+          if (foundInPage) {
+            setDeepLinkedCase(null);
+            if (currentSelected !== foundInPage.id) {
+              clearCaseScopedState(foundInPage.id);
+              setSelectedId(foundInPage.id);
+            }
+          } else {
+            // Strict ?case_id= lookup: try direct fetch, never silently fall back to another case!
+            try {
+              const directCase = await therapeuticAssessmentWorkbenchApi.getCase(requestedCaseId, {
+                signal: controller.signal,
+              });
+              if (seq !== loadSeqRef.current) return;
+              setDeepLinkedCase(directCase);
+              if (currentSelected !== directCase.id) {
+                clearCaseScopedState(directCase.id);
+                setSelectedId(directCase.id);
+              }
+            } catch (directErr) {
+              if (directErr instanceof DomainApiError && directErr.code === "aborted") return;
+              if (seq !== loadSeqRef.current) return;
+              setDeepLinkedCase(null);
+              clearCaseScopedState("");
+              setSelectedId("");
+              const errInfo = classifyError(
+                directErr,
+                `链接指定的个案编号（${requestedCaseId}）不在当前账号可访问范围内。`,
+              );
+              setDeepLinkNotice(
+                `链接指定的个案编号（${requestedCaseId}）无法打开：${errInfo.message} 已锁定不自动切换至其他个案。`,
+              );
+            }
+          }
+        } else {
+          setDeepLinkedCase(null);
+          if (
+            options.preserveSelection &&
+            currentSelected &&
+            result.items.some((item) => item.id === currentSelected)
+          ) {
+            // Keep current selected case without wiping unsaved draft!
+          } else if (
+            currentSelected &&
+            result.items.some((item) => item.id === currentSelected)
+          ) {
+            // Still on this page
+          } else {
+            const firstId = result.items[0]?.id || "";
+            if (firstId !== currentSelected) {
+              clearCaseScopedState(firstId);
+              setSelectedId(firstId);
+            }
+          }
+        }
+      } catch (caught) {
+        if (caught instanceof DomainApiError && caught.code === "aborted") return;
+        if (seq !== loadSeqRef.current) return;
+        setCases([]);
+        setCasesTotal(0);
+        setDeepLinkedCase(null);
+        clearCaseScopedState("");
+        setSelectedId("");
+        setPageError(classifyError(caught, "协作记录列表暂时无法读取。"));
+      } finally {
+        if (seq === loadSeqRef.current) setLoading(false);
+      }
+
+      await runtimePromise;
+      if (seq === loadSeqRef.current && healthOpenRef.current) {
+        void loadPolicies(true);
+      }
+    },
+    [clearCaseScopedState, loadPolicies, loadRuntimeAndKpis],
+  );
+
+  // Fetch evidence page ONLY (when paging or changing evidence filters) — NEVER overwrites unsaved draft text!
+  const fetchEvidencePageOnly = useCallback(
+    async (caseId: string, nextFilters: Filters, nextPage: number) => {
+      const seq = ++evidenceReqSeqRef.current;
+      evidenceAbortRef.current?.abort();
+      const controller = new AbortController();
+      evidenceAbortRef.current = controller;
+
+      setLoadingEvidence(true);
+      try {
+        const result = await therapeuticAssessmentWorkbenchApi.getResearcherWorkbench(
+          caseId,
+          {
+            ...nextFilters,
+            page: nextPage,
+            page_size: EVIDENCE_PAGE_SIZE,
+          },
+          { signal: controller.signal },
+        );
+        if (seq !== evidenceReqSeqRef.current || caseId !== selectedIdRef.current) return;
+        setWorkbench((prev) => {
+          if (!prev || prev.case.id !== caseId) return result;
+          return {
+            ...result,
+            // Preserve the draft reference version currently being edited so paging never silently clobbers draft state
+            draft: prev.draft,
+          };
+        });
+      } catch (caught) {
+        if (caught instanceof DomainApiError && caught.code === "aborted") return;
+        if (seq !== evidenceReqSeqRef.current || caseId !== selectedIdRef.current) return;
+        const structured = classifyError(caught, "证据分页读取失败，请重试。");
+        setActionError(structured);
+        if (structured.status === 401) setPageError(structured);
+      } finally {
+        if (seq === evidenceReqSeqRef.current) setLoadingEvidence(false);
+      }
+    },
+    [],
+  );
+
+  // Load authorizations for a specific case with strict 500/network vs 200-denied distinction
+  const loadAuthorizationsForCase = useCallback(
+    async (caseId: string, seq: number, signal?: AbortSignal) => {
+      setAuthLoadState("loading");
+      setAuthErrorText("");
+      try {
+        const [workbenchDraft, feedbackDraft, feedbackReview] = await Promise.all([
+          therapeuticAssessmentWorkbenchApi.getAuthorizationStatus(caseId, "workbench_draft", {
+            signal,
+          }),
+          therapeuticAssessmentWorkbenchApi.getAuthorizationStatus(caseId, "feedback_draft", {
+            signal,
+          }),
+          therapeuticAssessmentWorkbenchApi.getAuthorizationStatus(caseId, "feedback_review", {
+            signal,
+          }),
+        ]);
+        if (seq !== caseReqSeqRef.current || caseId !== selectedIdRef.current) return;
+        setAuthorizations({
+          workbench_draft: workbenchDraft,
+          feedback_draft: feedbackDraft,
+          feedback_review: feedbackReview,
+        });
+        setAuthLoadState("ok");
+        setAuthErrorText("");
+      } catch (caught) {
+        if (caught instanceof DomainApiError && caught.code === "aborted") return;
+        if (seq !== caseReqSeqRef.current || caseId !== selectedIdRef.current) return;
+        const structured = classifyError(caught, "个案任务授权状态读取失败。");
+        setAuthorizations(DENIED_AUTHORIZATIONS);
+        setAuthLoadState("error");
+        setAuthErrorText(structured.message);
+        if (structured.status === 401) {
+          setPageError(structured);
+        }
+      }
+    },
+    [],
+  );
+
+  // Initial load for a newly selected case (hydrates draft, restores saved filters & selected evidence, loads auth/evidence/AI/screening)
   useEffect(() => {
     if (!selectedId) {
-      setAllCaseEvidence([]);
-      setAuthorizations(DENIED_AUTHORIZATIONS);
-      setAiCandidates([]);
-      setActiveAiBatchId("");
-      setLaunchScreening(null);
+      setCaseDetailReady(false);
+      setLoadingCaseDetail(false);
       return;
     }
-    let active = true;
-    void loadAuthorizations(selectedId);
 
-    void Promise.allSettled([
-      safeHomeApi.listTherapeuticAssessmentEvidence(selectedId),
-      safeHomeApi.listTherapeuticAssessmentAiAssistCandidates(selectedId),
-      safeHomeApi.getTherapeuticAssessmentLaunchScreening(selectedId),
+    const currentCase = allLoadedCases.find((item) => item.id === selectedId);
+    if (isWithdrawnReceipt(currentCase)) {
+      setCaseDetailReady(false);
+      setLoadingCaseDetail(false);
+      setAuthLoadState("idle");
+      return;
+    }
+
+    const seq = ++caseReqSeqRef.current;
+    caseAbortRef.current?.abort();
+    const controller = new AbortController();
+    caseAbortRef.current = controller;
+
+    setCaseDetailReady(false);
+    setLoadingCaseDetail(true);
+    setLoadingEvidence(true);
+
+    const authPromise = loadAuthorizationsForCase(selectedId, seq, controller.signal);
+
+    const primaryPromise = therapeuticAssessmentWorkbenchApi
+      .getResearcherWorkbench(
+        selectedId,
+        { page: 1, page_size: EVIDENCE_PAGE_SIZE },
+        { signal: controller.signal },
+      )
+      .then(async (initialWorkbench) => {
+        if (seq !== caseReqSeqRef.current || selectedId !== selectedIdRef.current) return;
+
+        // Hydrate draft & restore saved filters and selected evidence (P2)
+        const restoredFilters = normalizeDraftFilters(initialWorkbench.draft.filters);
+        const restoredEvidenceId = initialWorkbench.draft.selected_evidence_id || null;
+
+        setInternalNotes(initialWorkbench.draft.internal_notes || "");
+        setParticipantVisibleDraft(initialWorkbench.draft.participant_visible_draft || "");
+        setSavedInternalNotes(initialWorkbench.draft.internal_notes || "");
+        setSavedParticipantDraft(initialWorkbench.draft.participant_visible_draft || "");
+        setDraftConflict(null);
+        setFilters(restoredFilters);
+        setEvidencePage(1);
+        setSelectedEvidenceIds(restoredEvidenceId ? [restoredEvidenceId] : []);
+
+        if (hasAnyFilter(restoredFilters)) {
+          try {
+            const filteredWorkbench =
+              await therapeuticAssessmentWorkbenchApi.getResearcherWorkbench(
+                selectedId,
+                {
+                  ...restoredFilters,
+                  page: 1,
+                  page_size: EVIDENCE_PAGE_SIZE,
+                },
+                { signal: controller.signal },
+              );
+            if (seq !== caseReqSeqRef.current || selectedId !== selectedIdRef.current) return;
+            setWorkbench(filteredWorkbench);
+          } catch {
+            if (seq !== caseReqSeqRef.current || selectedId !== selectedIdRef.current) return;
+            setWorkbench(initialWorkbench);
+          }
+        } else {
+          setWorkbench(initialWorkbench);
+        }
+        setCaseDetailReady(true);
+      })
+      .catch((caught) => {
+        if (caught instanceof DomainApiError && caught.code === "aborted") return;
+        if (seq !== caseReqSeqRef.current || selectedId !== selectedIdRef.current) return;
+        setWorkbench(null);
+        setCaseDetailReady(false);
+        const structured = classifyError(caught, "证据工作台暂时无法读取。");
+        setActionError(structured);
+        if (structured.status === 401) setPageError(structured);
+      });
+
+    const secondaryPromise = Promise.allSettled([
+      therapeuticAssessmentWorkbenchApi.listEvidence(selectedId, { signal: controller.signal }),
+      therapeuticAssessmentWorkbenchApi.listAiAssistCandidates(selectedId, {
+        signal: controller.signal,
+      }),
+      therapeuticAssessmentWorkbenchApi.getLaunchScreening(selectedId, {
+        signal: controller.signal,
+      }),
     ]).then(([evRes, aiRes, screenRes]) => {
-      if (!active) return;
+      if (seq !== caseReqSeqRef.current || selectedId !== selectedIdRef.current) return;
       if (evRes.status === "fulfilled") {
         setAllCaseEvidence(evRes.value.items);
       } else {
@@ -746,19 +1153,50 @@ export function TherapeuticAssessmentWorkbench() {
       }
     });
 
-    return () => {
-      active = false;
-    };
-  }, [selectedId, loadAuthorizations]);
+    void Promise.allSettled([authPromise, primaryPromise, secondaryPromise]).finally(() => {
+      if (seq === caseReqSeqRef.current) {
+        setLoadingCaseDetail(false);
+        setLoadingEvidence(false);
+      }
+    });
 
-  // Auto-dismiss floating Toast
+    return () => {
+      controller.abort();
+    };
+    // Intentionally keyed ONLY on selectedId so paging/filtering or list refreshes NEVER re-trigger full case reset!
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId, loadAuthorizationsForCase]);
+
+  useEffect(() => {
+    void loadCasesPage(casePage, { preserveSelection: true });
+    return () => {
+      loadAbortRef.current?.abort();
+    };
+  }, [casePage, loadCasesPage]);
+
+  // Listen to external URL ?case_id= changes
+  useEffect(() => {
+    if (!urlCaseId || urlCaseId === selectedIdRef.current) return;
+    void loadCasesPage(casePage, { preserveSelection: false });
+  }, [urlCaseId, casePage, loadCasesPage]);
+
+  // Listen to global admin shell refresh event (preserves unsaved draft in active case)
+  useEffect(() => {
+    const onGlobalRefresh = () => {
+      setToast("");
+      setActionError(null);
+      void loadCasesPage(casePage, { preserveSelection: true });
+    };
+    window.addEventListener(ADMIN_REFRESH_EVENT, onGlobalRefresh);
+    return () => window.removeEventListener(ADMIN_REFRESH_EVENT, onGlobalRefresh);
+  }, [casePage, loadCasesPage]);
+
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(""), 4500);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  // Sync native <dialog> confirmation modal
   useEffect(() => {
     const dialog = confirmDialogRef.current;
     if (!dialog) return;
@@ -771,53 +1209,95 @@ export function TherapeuticAssessmentWorkbench() {
 
   const commitCaseSwitch = useCallback(
     (nextCaseId: string) => {
-      resetCaseLocalForm();
+      clearCaseScopedState(nextCaseId);
       setSelectedId(nextCaseId);
       setDeepLinkNotice("");
       if (urlCaseId !== nextCaseId) {
-        navigate(`/research/therapeutic-assessment?case_id=${encodeURIComponent(nextCaseId)}`, {
-          replace: true,
-          preserveScroll: true,
-        });
+        navigate(
+          nextCaseId
+            ? `/research/therapeutic-assessment?case_id=${encodeURIComponent(nextCaseId)}`
+            : "/research/therapeutic-assessment",
+          { replace: true, preserveScroll: true },
+        );
       }
     },
-    [resetCaseLocalForm, urlCaseId],
+    [clearCaseScopedState, urlCaseId],
   );
 
-  const requestSelectCase = (nextCaseId: string) => {
-    if (nextCaseId === selectedId) return;
-    if (isDirty) {
-      setConfirmDialog({
-        kind: "discard_switch",
-        title: "当前个案存在未保存草稿",
-        body: "切换至其他个案后，当前尚未保存的工作台备注、书面反馈结构化字段或人工修订文本将会丢失。是否放弃更改并切换？",
-        confirmLabel: "放弃更改并切换",
-        danger: true,
-        targetCaseId: nextCaseId,
-      });
-      return;
-    }
-    commitCaseSwitch(nextCaseId);
-  };
+  const requestSelectCase = useCallback(
+    (nextCaseId: string) => {
+      if (nextCaseId === selectedIdRef.current) return;
+      if (isDirty) {
+        setConfirmDialog({
+          kind: "discard_switch",
+          title: "当前个案存在未保存草稿",
+          body: "切换至其他个案后，当前尚未保存的工作台备注、书面反馈结构化字段或人工修订文本将会丢失。是否放弃更改并切换？",
+          confirmLabel: "放弃更改并切换",
+          danger: true,
+          targetCaseId: nextCaseId,
+        });
+        return;
+      }
+      commitCaseSwitch(nextCaseId);
+    },
+    [commitCaseSwitch, isDirty],
+  );
+
+  const handleStepCase = useCallback(
+    (step: -1 | 1) => {
+      if (!filteredCases.length) return;
+      const idx = filteredCases.findIndex((item) => item.id === selectedIdRef.current);
+      const nextIdx =
+        idx < 0 ? 0 : Math.max(0, Math.min(filteredCases.length - 1, idx + step));
+      const target = filteredCases[nextIdx];
+      if (target) requestSelectCase(target.id);
+    },
+    [filteredCases, requestSelectCase],
+  );
+
+  useWorkbenchShortcuts({
+    enabled: true,
+    onNext: () => handleStepCase(1),
+    onPrev: () => handleStepCase(-1),
+    onFocusSearch: () => caseSearchInputRef.current?.focus(),
+    onEscape: () => {
+      if (!saving) setConfirmDialog(null);
+    },
+  });
 
   const changeFilter = (name: keyof Filters, value: string) => {
-    setFilters((current) => ({ ...current, [name]: value }));
-    setPage(1);
+    if (!selected || selectedIsWithdrawn) return;
+    const nextFilters: Filters = { ...filters, [name]: value };
+    setFilters(nextFilters);
+    setEvidencePage(1);
+    void fetchEvidencePageOnly(selected.id, nextFilters, 1);
+  };
+
+  const changeEvidencePage = (nextPage: number) => {
+    if (!selected || selectedIsWithdrawn) return;
+    setEvidencePage(nextPage);
+    void fetchEvidencePageOnly(selected.id, filters, nextPage);
   };
 
   const toggleEvidenceSelection = (evidenceId: string) => {
     setSelectedEvidenceIds((current) =>
-      current.includes(evidenceId) ? current.filter((id) => id !== evidenceId) : [...current, evidenceId],
+      current.includes(evidenceId)
+        ? current.filter((id) => id !== evidenceId)
+        : [...current, evidenceId],
     );
   };
 
   const buildStructuredFromSelectedEvidence = (alsoFillParticipantDraft: boolean) => {
     const picked = evidencePool.filter((item) => selectedEvidenceIds.includes(item.id));
     if (!picked.length) {
-      setError("请先在上方勾选至少一条真实的 O / P / H / U 证据条目。");
+      setActionError({
+        status: 400,
+        code: "validation_error",
+        message: "请先在上方勾选至少一条真实的 O / P / H / U 证据条目。",
+      });
       return;
     }
-    setError("");
+    setActionError(null);
 
     const observations: string[] = [];
     const alternatives: string[] = [];
@@ -837,7 +1317,11 @@ export function TherapeuticAssessmentWorkbench() {
             if (counter.trim()) alternatives.push(`反证线索：${counter.trim()}`);
           });
         }
-        if (!item.alternative_explanations.length && !item.counter_evidence.length && item.content.trim()) {
+        if (
+          !item.alternative_explanations.length &&
+          !item.counter_evidence.length &&
+          item.content.trim()
+        ) {
           alternatives.push(`待核对视角：${item.content.trim()}`);
         }
       } else if (item.kind === "U") {
@@ -861,13 +1345,19 @@ export function TherapeuticAssessmentWorkbench() {
     if (alsoFillParticipantDraft) {
       const sections: string[] = [];
       if (observations.length) {
-        sections.push(`一、我们共同整理到的观察线索：\n${observations.map((v, i) => `${i + 1}. ${v}`).join("\n")}`);
+        sections.push(
+          `一、我们共同整理到的观察线索：\n${observations.map((v, i) => `${i + 1}. ${v}`).join("\n")}`,
+        );
       }
       if (alternatives.length) {
-        sections.push(`二、可供一起核对的其他理解角度：\n${alternatives.map((v, i) => `${i + 1}. ${v}`).join("\n")}`);
+        sections.push(
+          `二、可供一起核对的其他理解角度：\n${alternatives.map((v, i) => `${i + 1}. ${v}`).join("\n")}`,
+        );
       }
       if (uncertainties.length) {
-        sections.push(`三、当前仍需共同确认的未知项与范围局限：\n${uncertainties.join("；")}`);
+        sections.push(
+          `三、当前仍需共同确认的未知项与范围局限：\n${uncertainties.join("；")}`,
+        );
       }
       if (nextStepText.trim()) {
         sections.push(`四、建议的下一小步：\n${nextStepText.trim()}`);
@@ -884,82 +1374,214 @@ export function TherapeuticAssessmentWorkbench() {
   };
 
   const saveDraft = async () => {
-    if (!selected || !workbench) return;
+    if (
+      !selected ||
+      !workbench ||
+      !canWriteSelectedCase ||
+      !workbenchMatchesSelected ||
+      selected.id !== selectedIdRef.current
+    ) {
+      return;
+    }
+    const targetCaseId = selected.id;
+    const primaryEvidenceId = selectedEvidenceIds[0] || null;
+    const payload = {
+      internal_notes: internalNotes,
+      participant_visible_draft: participantVisibleDraft,
+      filters,
+      selected_evidence_id: primaryEvidenceId,
+      expected_version: workbench.draft.version,
+    };
+    const signature = JSON.stringify({ caseId: targetCaseId, ...payload });
+    const key = getStableKey("workbench_draft", "web-ta-wb", signature);
+
     setSaving(true);
-    setError("");
+    setActionError(null);
+    setDraftConflict(null);
     try {
-      const draft = await safeHomeApi.saveTherapeuticAssessmentResearcherDraft(
-        selected.id,
-        {
-          internal_notes: internalNotes,
-          participant_visible_draft: participantVisibleDraft,
-          filters,
-          expected_version: workbench.draft.version,
-        },
-        `web-ta-workbench-${selected.id}-${Date.now()}`,
+      const draft = await therapeuticAssessmentWorkbenchApi.saveResearcherDraft(
+        targetCaseId,
+        payload,
+        key,
       );
-      setWorkbench({ ...workbench, draft });
+      if (targetCaseId !== selectedIdRef.current) return;
+      clearStableKey("workbench_draft");
+      setWorkbench((prev) => (prev && prev.case.id === targetCaseId ? { ...prev, draft } : prev));
       setSavedInternalNotes(draft.internal_notes);
       setSavedParticipantDraft(draft.participant_visible_draft);
-      setToast("工作台草稿已保存。");
+      setToast(`工作台草稿已保存（第 ${draft.version} 版）。`);
     } catch (caught) {
-      setError(caught instanceof SafeHomeApiError ? caught.message : "工作台草稿保存失败。");
+      if (targetCaseId !== selectedIdRef.current) return;
+      if (caught instanceof DomainApiError && caught.status === 409) {
+        if (caught.code === "idempotency_conflict") {
+          clearStableKey("workbench_draft");
+        }
+        // Fetch fresh server draft metadata WITHOUT overwriting user's local textarea!
+        let latestDraft: TherapeuticAssessmentResearcherDraft | null = null;
+        try {
+          const fresh = await therapeuticAssessmentWorkbenchApi.getResearcherWorkbench(
+            targetCaseId,
+            { ...filters, page: evidencePage, page_size: EVIDENCE_PAGE_SIZE },
+          );
+          if (targetCaseId === selectedIdRef.current) {
+            latestDraft = fresh.draft;
+          }
+        } catch {
+          latestDraft = null;
+        }
+        setDraftConflict({
+          message: caught.message || "工作台草稿版本号发生冲突，请选择保留本地草稿或放弃重载。",
+          latestDraft,
+        });
+      } else {
+        const structured = classifyError(caught, "工作台草稿保存失败。");
+        setActionError(structured);
+        if (structured.status === 401) setPageError(structured);
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const resolveDraftConflictKeepLocal = () => {
+    if (!draftConflict || !selected) return;
+    if (draftConflict.latestDraft) {
+      const latest = draftConflict.latestDraft;
+      setWorkbench((prev) => (prev && prev.case.id === selected.id ? { ...prev, draft: latest } : prev));
+      clearStableKey("workbench_draft");
+      setDraftConflict(null);
+      setToast(`已保留您的本地编辑并同步至最新版本号（第 ${latest.version} 版），请重新点击「保存工作台草稿」。`);
+    } else {
+      // Retry fetching latest version if initial refresh failed
+      void therapeuticAssessmentWorkbenchApi
+        .getResearcherWorkbench(selected.id, { ...filters, page: evidencePage, page_size: EVIDENCE_PAGE_SIZE })
+        .then((fresh) => {
+          if (selected.id !== selectedIdRef.current) return;
+          setWorkbench((prev) =>
+            prev && prev.case.id === selected.id ? { ...prev, draft: fresh.draft } : prev,
+          );
+          clearStableKey("workbench_draft");
+          setDraftConflict(null);
+          setToast(
+            `已保留本地编辑并同步至最新版本号（第 ${fresh.draft.version} 版），请重新点击保存。`,
+          );
+        })
+        .catch((caught) => {
+          setActionError(classifyError(caught, "同步最新版本号失败，请重试。"));
+        });
+    }
+  };
+
+  const resolveDraftConflictReloadServer = async () => {
+    if (!selected) return;
+    setSaving(true);
+    try {
+      const fresh = await therapeuticAssessmentWorkbenchApi.getResearcherWorkbench(selected.id, {
+        ...filters,
+        page: evidencePage,
+        page_size: EVIDENCE_PAGE_SIZE,
+      });
+      if (selected.id !== selectedIdRef.current) return;
+      setWorkbench(fresh);
+      setInternalNotes(fresh.draft.internal_notes || "");
+      setParticipantVisibleDraft(fresh.draft.participant_visible_draft || "");
+      setSavedInternalNotes(fresh.draft.internal_notes || "");
+      setSavedParticipantDraft(fresh.draft.participant_visible_draft || "");
+      setFilters(normalizeDraftFilters(fresh.draft.filters));
+      setSelectedEvidenceIds(
+        fresh.draft.selected_evidence_id ? [fresh.draft.selected_evidence_id] : [],
+      );
+      clearStableKey("workbench_draft");
+      setDraftConflict(null);
+      setToast(`已放弃本地草稿并重载服务端最新版本（第 ${fresh.draft.version} 版）。`);
+    } catch (caught) {
+      setActionError(classifyError(caught, "重载服务端草稿失败，请重试。"));
     } finally {
       setSaving(false);
     }
   };
 
   const createFeedbackDraft = async () => {
-    if (!selected) return;
+    if (!selected || !canWriteSelectedCase || !workbenchMatchesSelected) return;
     const pickedEvidence = evidencePool.filter((item) => selectedEvidenceIds.includes(item.id));
     if (!pickedEvidence.length) {
-      setError("请至少勾选一条当前个案的真实 O / P / H / U 证据条目作为反馈依据。");
+      setActionError({
+        status: 400,
+        code: "validation_error",
+        message: "请至少勾选一条当前个案的真实 O / P / H / U 证据条目作为反馈依据。",
+      });
       return;
     }
     const observations = parseLines(observationsText);
     const alternatives = parseLines(alternativesText);
     if (!observations.length) {
-      setError("请填写真实的观察要点（O / P），或点击上方按钮从勾选证据生成。");
+      setActionError({
+        status: 400,
+        code: "validation_error",
+        message: "请填写真实的观察要点（O / P），或点击上方按钮从勾选证据生成。",
+      });
       return;
     }
     if (!alternatives.length) {
-      setError("给出观察要点时，请至少填写一条其他可能解释或反证线索（H）。");
+      setActionError({
+        status: 400,
+        code: "validation_error",
+        message: "给出观察要点时，请至少填写一条其他可能解释或反证线索（H）。",
+      });
       return;
     }
     if (!uncertaintyText.trim()) {
-      setError("请填写当前资料的未知项与范围局限（U）。");
+      setActionError({
+        status: 400,
+        code: "validation_error",
+        message: "请填写当前资料的未知项与范围局限（U）。",
+      });
       return;
     }
     if (!nextStepText.trim()) {
-      setError("请填写具体的下一步共议邀请。");
+      setActionError({
+        status: 400,
+        code: "validation_error",
+        message: "请填写具体的下一步共议邀请。",
+      });
       return;
     }
     if (!participantVisibleDraft.trim()) {
-      setError("请填写参与者书面反馈草稿正文。");
+      setActionError({
+        status: 400,
+        code: "validation_error",
+        message: "请填写参与者书面反馈草稿正文。",
+      });
       return;
     }
 
+    const targetCaseId = selected.id;
     const evidenceRefs = pickedEvidence.map((item) => item.source_ref || item.id);
+    const input = {
+      source: "human" as const,
+      feedback_layer: feedbackLayer,
+      recipient_user_id: selected.participant_user_id,
+      letter_title: letterTitle.trim() || DEFAULT_LETTER_TITLE,
+      observations,
+      evidence: evidenceRefs,
+      alternatives,
+      uncertainty: uncertaintyText.trim(),
+      next_step: nextStepText.trim(),
+      human_discussion: internalNotes.trim() ? [internalNotes.trim()] : [],
+      participant_content: participantVisibleDraft.trim(),
+    };
+    const key = getStableKey(
+      "create_feedback",
+      "web-ta-fb",
+      JSON.stringify({ caseId: targetCaseId, ...input }),
+    );
+
     setSaving(true);
-    setError("");
+    setActionError(null);
     try {
-      await safeHomeApi.createTherapeuticAssessmentFeedback(
-        selected.id,
-        {
-          source: "human",
-          feedback_layer: feedbackLayer,
-          recipient_user_id: selected.participant_user_id,
-          letter_title: letterTitle.trim() || DEFAULT_LETTER_TITLE,
-          observations,
-          evidence: evidenceRefs,
-          alternatives,
-          uncertainty: uncertaintyText.trim(),
-          next_step: nextStepText.trim(),
-          human_discussion: internalNotes.trim() ? [internalNotes.trim()] : [],
-          participant_content: participantVisibleDraft.trim(),
-        },
-        `web-ta-feedback-${selected.id}-${Date.now()}`,
-      );
+      await therapeuticAssessmentWorkbenchApi.createFeedback(targetCaseId, input, key);
+      if (targetCaseId !== selectedIdRef.current) return;
+      clearStableKey("create_feedback");
       setObservationsText("");
       setAlternativesText("");
       setUncertaintyText("");
@@ -967,39 +1589,67 @@ export function TherapeuticAssessmentWorkbench() {
       setLetterTitle(DEFAULT_LETTER_TITLE);
       setToast("已提交为待复核反馈草稿，经另一位专业成员复核后即可发送。");
       setActiveTab("lifecycle");
-      await loadCases();
+      await loadCasesPage(casePage, { preserveSelection: true });
     } catch (caught) {
-      setError(caught instanceof SafeHomeApiError ? caught.message : "提交反馈草稿失败。");
+      if (caught instanceof DomainApiError && caught.code === "idempotency_conflict") {
+        clearStableKey("create_feedback");
+      }
+      const structured = classifyError(caught, "提交反馈草稿失败。");
+      setActionError(structured);
+      if (structured.status === 401) setPageError(structured);
+      if (structured.status === 409) {
+        await loadCasesPage(casePage, { preserveSelection: true });
+      }
     } finally {
       setSaving(false);
     }
   };
 
-  const runFeedbackAction = async (action: "review" | "send" | "revise" | "withdraw" | "resend") => {
-    if (!latestFeedback) return;
+  const runFeedbackAction = async (
+    action: "review" | "request_changes" | "send" | "revise" | "withdraw" | "resend",
+  ) => {
+    if (!latestFeedback || !selected || !canWriteSelectedCase) return;
+    const targetFeedbackId = latestFeedback.id;
+    const slot = `feedback_${action}`;
+    const signature = JSON.stringify({
+      action,
+      feedbackId: targetFeedbackId,
+      version: latestFeedback.lifecycle_version,
+      note: lifecycleNote.trim(),
+      draft: action === "revise" ? participantVisibleDraft.trim() : "",
+      title: action === "revise" ? letterTitle.trim() : "",
+    });
+    const key = getStableKey(slot, `web-ta-${action}`, signature);
+
     setSaving(true);
-    setError("");
+    setActionError(null);
     try {
-      const key = `web-ta-${action}-${latestFeedback.id}-${Date.now()}`;
       if (action === "review") {
-        await safeHomeApi.reviewTherapeuticAssessmentFeedback(latestFeedback.id, "approved", key);
+        await therapeuticAssessmentWorkbenchApi.reviewFeedback(targetFeedbackId, "approved", key);
+      } else if (action === "request_changes") {
+        await therapeuticAssessmentWorkbenchApi.reviewFeedback(
+          targetFeedbackId,
+          "changes_requested",
+          key,
+        );
       } else if (action === "send") {
-        await safeHomeApi.sendTherapeuticAssessmentFeedback(latestFeedback.id, key);
+        await therapeuticAssessmentWorkbenchApi.sendFeedback(targetFeedbackId, key);
       } else if (action === "revise") {
-        await safeHomeApi.reviseTherapeuticAssessmentFeedback(
-          latestFeedback.id,
+        await therapeuticAssessmentWorkbenchApi.reviseFeedback(
+          targetFeedbackId,
           {
             expected_lifecycle_version: latestFeedback.lifecycle_version,
             revision_reason: lifecycleNote.trim() || "根据参与者核对意见修订",
             feedback_layer: latestFeedback.feedback_layer === "layer_2" ? "layer_2" : "layer_1",
-            participant_content: participantVisibleDraft.trim() || latestFeedback.participant_content,
+            participant_content:
+              participantVisibleDraft.trim() || latestFeedback.participant_content,
             letter_title: letterTitle.trim() || latestFeedback.letter_title,
           },
           key,
         );
       } else if (action === "withdraw") {
-        await safeHomeApi.withdrawTherapeuticAssessmentFeedback(
-          latestFeedback.id,
+        await therapeuticAssessmentWorkbenchApi.withdrawFeedback(
+          targetFeedbackId,
           {
             expected_lifecycle_version: latestFeedback.lifecycle_version,
             reason: lifecycleNote.trim() || "需修订内容，暂时撤回",
@@ -1007,20 +1657,31 @@ export function TherapeuticAssessmentWorkbench() {
           key,
         );
       } else {
-        await safeHomeApi.resendTherapeuticAssessmentFeedback(latestFeedback.id, key);
+        await therapeuticAssessmentWorkbenchApi.resendFeedback(targetFeedbackId, key);
       }
+
+      clearStableKey(slot);
       setLifecycleNote("");
       const actionToast: Record<typeof action, string> = {
         review: "已记录专业复核通过，现在可以确认发送给参与者。",
+        request_changes: "已退回修改，该反馈保持草稿状态等待进一步修订。",
         send: "书面反馈已正式发送给参与者。",
         revise: "已基于当前版本创建新的修订草稿。",
         withdraw: "该书面反馈已撤回，并记录撤回原因。",
         resend: "已向参与者重新发送当前书面反馈。",
       };
       setToast(actionToast[action]);
-      await loadCases();
+      await loadCasesPage(casePage, { preserveSelection: true });
     } catch (caught) {
-      setError(caught instanceof SafeHomeApiError ? caught.message : "反馈操作失败。");
+      if (caught instanceof DomainApiError && caught.code === "idempotency_conflict") {
+        clearStableKey(slot);
+      }
+      const structured = classifyError(caught, "反馈流转操作失败。");
+      setActionError(structured);
+      if (structured.status === 401) setPageError(structured);
+      if (structured.status === 409) {
+        await loadCasesPage(casePage, { preserveSelection: true });
+      }
     } finally {
       setSaving(false);
     }
@@ -1031,7 +1692,9 @@ export function TherapeuticAssessmentWorkbench() {
     setConfirmDialog({
       kind: "send_feedback",
       title: "确认发送书面反馈给参与者？",
-      body: `即将向参与者发送「${latestFeedback.letter_title}」（${latestFeedback.feedback_layer === "layer_2" ? "第二层新线索" : "第一层一致理解"}）。发送后将生成正式交付回执并在参与者端可见。`,
+      body: `即将向参与者发送「${latestFeedback.letter_title}」（${
+        latestFeedback.feedback_layer === "layer_2" ? "第二层新线索" : "第一层一致理解"
+      }）。发送后将生成正式交付回执并在参与者端可见。`,
       confirmLabel: "确认发送给参与者",
       danger: false,
     });
@@ -1063,19 +1726,32 @@ export function TherapeuticAssessmentWorkbench() {
   };
 
   const createAiCandidates = async () => {
-    if (!selected) return;
+    if (!selected || !canWriteSelectedCase) return;
+    const targetCaseId = selected.id;
+    const sourceField: "assessment_question" | "working_question" = selected.working_question
+      ? "working_question"
+      : "assessment_question";
+    const input = {
+      task_type: aiTask,
+      source_field: sourceField,
+      expected_case_version: selected.version,
+    };
+    const key = getStableKey(
+      "ai_create",
+      "web-ta-ai",
+      JSON.stringify({ caseId: targetCaseId, ...input }),
+    );
+
     setSaving(true);
-    setError("");
+    setActionError(null);
     try {
-      const item = await safeHomeApi.createTherapeuticAssessmentAiAssistCandidates(
-        selected.id,
-        {
-          task_type: aiTask,
-          source_field: selected.working_question ? "working_question" : "assessment_question",
-          expected_case_version: selected.version,
-        },
-        `web-ta-ai-${selected.id}-${Date.now()}`,
+      const item = await therapeuticAssessmentWorkbenchApi.createAiAssistCandidates(
+        targetCaseId,
+        input,
+        key,
       );
+      if (targetCaseId !== selectedIdRef.current) return;
+      clearStableKey("ai_create");
       setAiCandidates((current) => [item, ...current]);
       setActiveAiBatchId(item.id);
       setSelectedCandidateIndex(0);
@@ -1084,7 +1760,15 @@ export function TherapeuticAssessmentWorkbench() {
       setAiBaselineText(firstText);
       setToast("已生成参考候选，人工选择或修改确认后才会保留。");
     } catch (caught) {
-      setError(caught instanceof SafeHomeApiError ? caught.message : "辅助整理候选生成失败。");
+      if (caught instanceof DomainApiError && caught.code === "idempotency_conflict") {
+        clearStableKey("ai_create");
+      }
+      const structured = classifyError(caught, "辅助整理候选生成失败。");
+      setActionError(structured);
+      if (structured.status === 401) setPageError(structured);
+      if (structured.status === 409) {
+        await loadCasesPage(casePage, { preserveSelection: true });
+      }
     } finally {
       setSaving(false);
     }
@@ -1114,21 +1798,36 @@ export function TherapeuticAssessmentWorkbench() {
     item: TherapeuticAssessmentAiAssistCandidate,
     decision: "accepted" | "modified" | "none_fit",
   ) => {
-    const safeIndex = Math.max(0, Math.min(selectedCandidateIndex, Math.max(0, item.candidates.length - 1)));
+    if (!selected || !canWriteSelectedCase || item.case_id !== selected.id) return;
+    const safeIndex = Math.max(
+      0,
+      Math.min(selectedCandidateIndex, Math.max(0, item.candidates.length - 1)),
+    );
+    const input = {
+      decision,
+      selected_candidate_index: decision === "none_fit" ? undefined : safeIndex,
+      modified_text: decision === "modified" ? aiEditedText.trim() : undefined,
+      expected_version: item.version,
+    };
+    const key = getStableKey(
+      `ai_decide_${item.id}`,
+      "web-ta-aid",
+      JSON.stringify({ candidateId: item.id, ...input }),
+    );
+
     setSaving(true);
-    setError("");
+    setActionError(null);
     try {
-      const updated = await safeHomeApi.decideTherapeuticAssessmentAiAssistCandidate(
+      const updated = await therapeuticAssessmentWorkbenchApi.decideAiAssistCandidate(
         item.id,
-        {
-          decision,
-          selected_candidate_index: decision === "none_fit" ? undefined : safeIndex,
-          modified_text: decision === "modified" ? aiEditedText.trim() : undefined,
-          expected_version: item.version,
-        },
-        `web-ta-ai-decision-${item.id}-${Date.now()}`,
+        input,
+        key,
       );
-      setAiCandidates((current) => current.map((candidate) => (candidate.id === item.id ? updated : candidate)));
+      if (selected.id !== selectedIdRef.current) return;
+      clearStableKey(`ai_decide_${item.id}`);
+      setAiCandidates((current) =>
+        current.map((candidate) => (candidate.id === item.id ? updated : candidate)),
+      );
       if (decision === "modified") {
         setAiBaselineText(aiEditedText.trim());
       } else if (decision === "accepted") {
@@ -1146,22 +1845,59 @@ export function TherapeuticAssessmentWorkbench() {
             : `已基于第 ${safeIndex + 1} 条候选保存人工修订文本。`,
       );
     } catch (caught) {
-      setError(caught instanceof SafeHomeApiError ? caught.message : "保存决定失败。");
+      if (caught instanceof DomainApiError && caught.code === "idempotency_conflict") {
+        clearStableKey(`ai_decide_${item.id}`);
+      }
+      const structured = classifyError(caught, "保存候选人工决定失败。");
+      setActionError(structured);
+      if (structured.status === 401) setPageError(structured);
+      if (structured.status === 409 && selected) {
+        // Refresh AI candidate versions cleanly without wiping unsaved workbench notes
+        void therapeuticAssessmentWorkbenchApi
+          .listAiAssistCandidates(selected.id)
+          .then((res) => {
+            if (selected.id === selectedIdRef.current) {
+              setAiCandidates(res.items);
+            }
+          })
+          .catch(() => undefined);
+      }
     } finally {
       setSaving(false);
     }
   };
 
-  // Live health status badge for collapsed disclosure bar
+  // Honest health badge: never show "正常运行" if stop-recovery status is unknown/failed!
   const healthBadge = useMemo(() => {
-    const flowPaused = stopRecoveryStatus && !stopRecoveryStatus.ordinary_flow_enabled;
+    if (stopRecoveryState === "error") {
+      return {
+        tone: "wbPill--danger",
+        dot: "wbDot--danger",
+        label: "安全暂停状态未知（已锁定写入）",
+      };
+    }
+    if (stopRecoveryState === "loading") {
+      return {
+        tone: "wbPill--neutral",
+        dot: "wbDot--neutral",
+        label: "核验安全保护状态中",
+      };
+    }
+    const flowPaused = !stopRecoveryStatus?.ordinary_flow_enabled;
     const queuePaused = Boolean(queueRuntime?.paused);
     const overdueCount = queueRuntime?.overdue_count || 0;
     if (flowPaused || queuePaused) {
       return {
         tone: "wbPill--danger",
         dot: "wbDot--danger",
-        label: flowPaused ? "保护暂停中" : "队列已暂停",
+        label: flowPaused ? "保护暂停中（已锁定写入）" : "队列已暂停（已锁定写入）",
+      };
+    }
+    if (queueRuntimeState === "error") {
+      return {
+        tone: "wbPill--warn",
+        dot: "wbDot--warn",
+        label: "队列状态读取异常",
       };
     }
     if (overdueCount > 0) {
@@ -1171,95 +1907,241 @@ export function TherapeuticAssessmentWorkbench() {
         label: `超时 ${overdueCount} 项`,
       };
     }
-    if (queueRuntime || stopRecoveryStatus) {
-      return {
-        tone: "wbPill--teal",
-        dot: "wbDot--ok",
-        label: "正常运行",
-      };
-    }
     return {
-      tone: "wbPill--neutral",
-      dot: "wbDot--neutral",
-      label: "待同步状态",
+      tone: "wbPill--teal",
+      dot: "wbDot--ok",
+      label: "正常运行",
     };
-  }, [stopRecoveryStatus, queueRuntime]);
+  }, [queueRuntime, queueRuntimeState, stopRecoveryState, stopRecoveryStatus]);
 
-  const publishedCount = useMemo(
-    () => publicationCandidates.filter((item) => item.status === "published").length,
-    [publicationCandidates],
+  const subTabOptions = useMemo<ReadonlyArray<WbSegmentedOption<SubTabKey>>>(
+    () => [
+      {
+        value: "evidence",
+        label: "证据时间线 (O/P/H/U)",
+        count: workbench?.evidence_total ?? evidencePool.length,
+      },
+      { value: "draft", label: "书面反馈起草（内外隔离）" },
+      {
+        value: "lifecycle",
+        label: "复核与发布流转",
+        count: selected?.feedback_versions?.length ?? 0,
+      },
+      {
+        value: "assist",
+        label: "AI 辅助与小行动随访",
+        count: selected?.actions?.length ?? 0,
+      },
+    ],
+    [evidencePool.length, selected, workbench?.evidence_total],
   );
-  const blockedPubCount = useMemo(
-    () => publicationCandidates.filter((item) => item.status === "blocked").length,
-    [publicationCandidates],
-  );
-  const approvedPubCount = useMemo(
-    () => publicationCandidates.filter((item) => item.status === "approved").length,
-    [publicationCandidates],
-  );
+
+  const casesHasMore = casePage * CASES_PAGE_SIZE < casesTotal;
+
+  function renderAuthPill(label: string, statusObj: TherapeuticAssessmentAuthorizationStatus) {
+    if (authLoadState === "loading") {
+      return <span className="wbPill wbPill--neutral">{label}：核验中...</span>;
+    }
+    if (authLoadState === "error") {
+      return <span className="wbPill wbPill--danger">{label}：读取失败</span>;
+    }
+    return (
+      <span className={`wbPill ${statusObj.authorized ? "wbPill--teal" : "wbPill--neutral"}`}>
+        {label}：{statusObj.authorized ? "已授权" : "未授权"}
+      </span>
+    );
+  }
 
   return (
-    <section className="dashboardShell therapeuticAssessmentWorkbench researchNotebook" aria-labelledby="ta-title">
+    <section
+      className="dashboardShell therapeuticAssessmentWorkbench researchNotebook"
+      aria-labelledby="ta-title"
+    >
       <PageHeader className="dashboardHeader taWorkbenchHeader">
         <div>
           <h1 id="ta-title">协作式评估工作台</h1>
-          <p className="summary">围绕参与者提出的核心议题，按时间线梳理观察证据、反证与未知项，完成双人复核并发送书面反馈。</p>
+          <p className="summary">
+            围绕参与者提出的核心议题，按时间线梳理观察证据、反证与未知项，完成双人复核并发送书面反馈。
+          </p>
         </div>
         <div className="dashboardActions">
-          <a className="secondaryButton" href="/research/therapeutic-assessment/quality">
+          <AppLink className="secondaryButton" to="/research/therapeutic-assessment/quality">
             质量监督队列
-          </a>
-          <button className="primaryButton" type="button" onClick={() => void loadCases()} disabled={loading}>
+          </AppLink>
+          <button
+            className="primaryButton"
+            type="button"
+            onClick={() => void loadCasesPage(casePage, { preserveSelection: true })}
+            disabled={loading}
+          >
             {loading ? "同步中..." : "刷新工作台"}
           </button>
         </div>
       </PageHeader>
 
-      {error ? (
-        <div className="status error" role="alert">
-          {error}
+      {pageError ? (
+        <div className="wbToast wbToast--error" role="alert">
+          <div className="wbDetailBlock">
+            <strong>
+              {pageError.status === 401
+                ? "登录会话已失效"
+                : pageError.status === 403
+                  ? "权限边界提示"
+                  : "工作台读取失败"}
+            </strong>
+            <p className="wbMutedNote">{pageError.message}</p>
+            <div className="wbPillGroup">
+              {pageError.status === 401 ? (
+                <AppLink className="primaryButton" to="/login">
+                  前往重新登录
+                </AppLink>
+              ) : (
+                <button
+                  type="button"
+                  className="secondaryButton"
+                  onClick={() => void loadCasesPage(casePage, { preserveSelection: true })}
+                >
+                  重新读取工作台
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       ) : null}
-      {deepLinkNotice ? (
-        <div className="wbToast wbToast--info" role="status">
-          <span>{deepLinkNotice}</span>
-          <button type="button" className="wbToastDismiss" onClick={() => setDeepLinkNotice("")} aria-label="关闭提示">
+
+      {actionError && (!pageError || actionError.message !== pageError.message) ? (
+        <div className="wbToast wbToast--error" role="alert">
+          <span>{actionError.message}</span>
+          <button
+            type="button"
+            className="wbToastDismiss"
+            onClick={() => setActionError(null)}
+            aria-label="关闭错误提示"
+          >
             ×
           </button>
         </div>
       ) : null}
-      {toast ? (
-        <div className="wbToast wbToast--success wbFloatingToast" role="status">
-          <span>{toast}</span>
-          <button type="button" className="wbToastDismiss" onClick={() => setToast("")} aria-label="关闭通知">
-            ×
-          </button>
+
+      {stopRecoveryState === "error" ? (
+        <div className="wbToast wbToast--error" role="alert">
+          <div className="wbDetailBlock">
+            <strong>安全暂停状态未知，已锁定写入</strong>
+            <p className="wbMutedNote">
+              {stopRecoveryError || "未能核验保护暂停接口，为防止绕过安全熔断机制，所有写入、复核与发送操作已自动禁用。"}
+            </p>
+            <div className="wbPillGroup">
+              <button
+                type="button"
+                className="secondaryButton"
+                onClick={() => void loadRuntimeAndKpis()}
+              >
+                重试核验安全状态
+              </button>
+            </div>
+          </div>
         </div>
-      ) : null}
-      {stopRecoveryStatus && !stopRecoveryStatus.ordinary_flow_enabled ? (
+      ) : stopRecoveryState === "ok" && stopRecoveryStatus && !stopRecoveryStatus.ordinary_flow_enabled ? (
         <div className="status error" role="alert">
-          <strong>当前保护机制已暂停新流程：</strong>
+          <strong>当前保护机制已暂停新流程（已锁定写入）：</strong>
           {stopRecoveryStatus.participant_message}
         </div>
       ) : null}
 
-      <div className="metricGrid" aria-label="协作工作台概况">
-        <article className="metricCard">
-          <span>授权协作个案</span>
-          <strong className="wbTabular">{cases.length}</strong>
-        </article>
-        <article className="metricCard">
-          <span>待处理队列任务</span>
-          <strong className="wbTabular">{queueRuntime?.pending_count ?? queueItems.length}</strong>
-        </article>
-        <article className="metricCard">
-          <span>已发布反馈候选</span>
-          <strong className="wbTabular">{publishedCount}</strong>
-        </article>
-        <article className="metricCard">
-          <span>交付回执总数</span>
-          <strong className="wbTabular">{Number(lifecycleMetrics?.process_quality.delivery_receipt_count || 0)}</strong>
-        </article>
+      {deepLinkNotice ? (
+        <div className="wbToast wbToast--info" role="status">
+          <span>{deepLinkNotice}</span>
+          <div className="wbPillGroup">
+            <button
+              type="button"
+              className="secondaryButton wbCompactBtn"
+              onClick={() => {
+                setDeepLinkNotice("");
+                navigate("/research/therapeutic-assessment", { replace: true });
+                void loadCasesPage(1, { preserveSelection: false });
+              }}
+            >
+              返回当前页授权个案
+            </button>
+            <button
+              type="button"
+              className="wbToastDismiss"
+              onClick={() => setDeepLinkNotice("")}
+              aria-label="关闭提示"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {toast ? (
+        <div className="wbToast wbToast--success wbFloatingToast" role="status">
+          <span>{toast}</span>
+          <button
+            type="button"
+            className="wbToastDismiss"
+            onClick={() => setToast("")}
+            aria-label="关闭通知"
+          >
+            ×
+          </button>
+        </div>
+      ) : null}
+
+      <div className="wbKpiStrip wbKpiStrip--4" aria-label="协作工作台概况">
+        <WbKpiCard
+          label="授权协作个案"
+          value={casesTotal}
+          meta={`本页展示 ${cases.length} 例（按服务端分页）`}
+          tone="teal"
+        />
+        <WbKpiCard
+          label="待处理队列任务"
+          value={
+            queueRuntimeState === "ok" && queueRuntime
+              ? queueRuntime.pending_count
+              : queueRuntimeState === "error"
+                ? "读取失败"
+                : queueItems.length
+          }
+          meta={
+            queueRuntimeState === "error"
+              ? "队列运行状态异常"
+              : queueRuntime?.paused
+                ? "队列已暂停受理"
+                : `超时 ${queueRuntime?.overdue_count || 0} 项`
+          }
+          tone={
+            queueRuntimeState === "error" || queueRuntime?.paused
+              ? "danger"
+              : (queueRuntime?.overdue_count || 0) > 0
+                ? "warn"
+                : "default"
+          }
+        />
+        <WbKpiCard
+          label="已发布反馈候选"
+          value={
+            pubCountsState === "ok"
+              ? pubCounts.published
+              : pubCountsState === "error"
+                ? "读取失败"
+                : "..."
+          }
+          meta={
+            pubCountsState === "ok"
+              ? `仅统计当前范围计数（待发 ${pubCounts.approved} / 拦截 ${pubCounts.blocked}）`
+              : "按最小权限读取统计计数"
+          }
+          tone={pubCountsState === "error" ? "warn" : "teal"}
+        />
+        <WbKpiCard
+          label="交付回执总数"
+          value={Number(lifecycleMetrics?.process_quality.delivery_receipt_count || 0)}
+          meta={safetyWriteLocked ? "当前处于安全写入锁定态" : "普通协作写入已就绪"}
+          tone={safetyWriteLocked ? "danger" : "default"}
+        />
       </div>
 
       <details
@@ -1279,7 +2161,7 @@ export function TherapeuticAssessmentWorkbench() {
               <span className={`wbDot ${healthBadge.dot}`} aria-hidden="true" />
               {healthBadge.label}
             </span>
-            {queueRuntime ? (
+            {queueRuntimeState === "ok" && queueRuntime ? (
               <span className="wbPill wbPill--neutral wbTabular">
                 待办 {queueRuntime.pending_count} / 超时 {queueRuntime.overdue_count}
               </span>
@@ -1290,18 +2172,36 @@ export function TherapeuticAssessmentWorkbench() {
           <div className="taHealthGrid">
             <div className="taHealthItem">
               <span>服务流程</span>
-              <strong>{stopRecoveryStatus?.ordinary_flow_enabled === false ? "保护暂停中" : "正常运行"}</strong>
+              <strong>
+                {stopRecoveryState === "error"
+                  ? "安全暂停状态未知（已锁定写入）"
+                  : stopRecoveryState === "loading"
+                    ? "核验中..."
+                    : stopRecoveryStatus?.ordinary_flow_enabled === false
+                      ? "保护暂停中"
+                      : "正常运行"}
+              </strong>
             </div>
             <div className="taHealthItem">
               <span>队列运行状态</span>
               <strong className="wbTabular">
-                {queueRuntime?.paused ? "已暂停受理" : `运行可用（超时 ${queueRuntime?.overdue_count || 0} 项）`}
+                {queueRuntimeState === "error"
+                  ? queueRuntimeError || "读取失败"
+                  : queueRuntimeState === "loading"
+                    ? "核验中..."
+                    : queueRuntime?.paused
+                      ? "已暂停受理"
+                      : `运行可用（超时 ${queueRuntime?.overdue_count || 0} 项）`}
               </strong>
             </div>
             <div className="taHealthItem">
-              <span>发布通道统计</span>
+              <span>发布通道统计（当前范围计数）</span>
               <strong className="wbTabular">
-                已拦截 {blockedPubCount} / 待发 {approvedPubCount} / 已发 {publishedCount}
+                {pubCountsState === "ok"
+                  ? `已拦截 ${pubCounts.blocked} / 待发 ${pubCounts.approved} / 已发 ${pubCounts.published}`
+                  : pubCountsState === "error"
+                    ? "统计读取失败"
+                    : "读取中..."}
               </strong>
             </div>
             <div className="taHealthItem">
@@ -1314,7 +2214,9 @@ export function TherapeuticAssessmentWorkbench() {
               <span>当前个案首发筛查</span>
               <strong>
                 {selected
-                  ? mapLabel(SCREENING_DECISION_LABELS, launchScreening?.decision, "待完成首发筛查")
+                  ? selectedIsWithdrawn
+                    ? "已撤回授权"
+                    : mapLabel(SCREENING_DECISION_LABELS, launchScreening?.decision, "待完成首发筛查")
                   : "未选定个案"}
               </strong>
             </div>
@@ -1378,19 +2280,20 @@ export function TherapeuticAssessmentWorkbench() {
           <div className="wbPaneHeader">
             <h2>参与者议题</h2>
             <span className="countBadge wbTabular">
-              {filteredCases.length === cases.length
-                ? `${cases.length} 例`
-                : `${filteredCases.length} / ${cases.length} 例`}
+              {filteredCases.length === allLoadedCases.length
+                ? `${allLoadedCases.length} / ${casesTotal} 例`
+                : `筛选 ${filteredCases.length} / 本页 ${allLoadedCases.length} 例`}
             </span>
           </div>
 
           <div className="taRailFilters">
             <div className="wbSearchBox">
               <input
+                ref={caseSearchInputRef}
                 type="search"
                 value={caseKeyword}
                 onChange={(event) => setCaseKeyword(event.target.value)}
-                placeholder="搜索议题关键词或个案号"
+                placeholder="按 / 搜索本页议题关键词或个案号"
                 aria-label="搜索参与者议题"
               />
               {caseKeyword ? (
@@ -1420,23 +2323,24 @@ export function TherapeuticAssessmentWorkbench() {
           </div>
 
           {loading ? <p className="wbMuted">正在读取授权个案...</p> : null}
-          {!loading && !cases.length ? (
+          {!loading && !allLoadedCases.length ? (
             <div className="wbEmptyPane">
               <strong>暂无协作记录</strong>
               <p>参与者提交问题并确认共享范围后，个案会出现在此处。</p>
             </div>
           ) : null}
-          {!loading && cases.length > 0 && !filteredCases.length ? (
+          {!loading && allLoadedCases.length > 0 && !filteredCases.length ? (
             <div className="wbEmptyPane">
-              <strong>未找到匹配个案</strong>
-              <p>请调整关键词或切换工作流状态筛选。</p>
+              <strong>本页未找到匹配个案</strong>
+              <p>请调整关键词、切换状态筛选或翻页查找。</p>
             </div>
           ) : null}
 
           <div className="wbListScroll" role="list">
             {filteredCases.map((item) => {
               const isSelected = selected?.id === item.id;
-              const sTone = safetyTone(item.safety_state);
+              const withdrawn = isWithdrawnReceipt(item);
+              const sTone = withdrawn ? "neutral" : safetyTone(item.safety_state);
               return (
                 <button
                   type="button"
@@ -1450,17 +2354,31 @@ export function TherapeuticAssessmentWorkbench() {
                       <span className={`wbDot wbDot--${sTone}`} aria-hidden="true" />
                       <span>{mapLabel(WORKFLOW_LABELS, item.workflow_state, "处理中")}</span>
                     </span>
-                    <span className="wbPill wbPill--neutral">{item.service_level.short_name || item.readiness_level}</span>
+                    <span className={`wbPill ${withdrawn ? "wbPill--danger" : "wbPill--neutral"}`}>
+                      {caseLevelShort(item)}
+                    </span>
                   </div>
-                  <p className="wbListRowExcerpt">{item.working_question || item.assessment_question}</p>
+                  <p className="wbListRowExcerpt">{caseDisplayQuestion(item)}</p>
                   <div className="wbListRowMeta">
                     <span className="wbMono">{item.id.slice(0, 10)}</span>
-                    <span>第 {item.version} 版 / {formatDateTime(item.created_at)}</span>
+                    <span>
+                      第 {item.version} 版 / {caseTimestamp(item)}
+                    </span>
                   </div>
                 </button>
               );
             })}
           </div>
+
+          <WbPaginationBar
+            page={casePage}
+            pageSize={CASES_PAGE_SIZE}
+            total={casesTotal}
+            hasMore={casesHasMore}
+            busy={loading}
+            onPageChange={(nextPage) => setCasePage(nextPage)}
+            summaryLabel="授权个案"
+          />
         </aside>
 
         <main className="wbPane taDetailPane" aria-label="协作个案详情工作台">
@@ -1470,7 +2388,7 @@ export function TherapeuticAssessmentWorkbench() {
                 <div className="taFocusTop">
                   <div className="wbPillGroup">
                     <span className="wbPill wbPill--teal">
-                      {selected.service_level.display_name} / 第 {selected.version} 版
+                      {caseLevelDisplay(selected)} / 第 {selected.version} 版
                     </span>
                     <span className="wbPill wbPill--neutral">
                       {mapLabel(WORKFLOW_LABELS, selected.workflow_state, "处理中")}
@@ -1478,763 +2396,955 @@ export function TherapeuticAssessmentWorkbench() {
                     <code className="wbPill wbPill--neutral wbMono" title={selected.id}>
                       {selected.id.slice(0, 12)}
                     </code>
+                    {loadingCaseDetail ? (
+                      <span className="wbPill wbPill--warn">个案数据同步中（写入已锁定）</span>
+                    ) : null}
                     {isDirty ? <span className="wbPill wbPill--warn">有未保存草稿</span> : null}
                   </div>
-                  <span className={`wbPill ${selected.consent_status === "active" ? "wbPill--teal" : "wbPill--danger"}`}>
+                  <span
+                    className={`wbPill ${
+                      selected.consent_status === "active" ? "wbPill--teal" : "wbPill--danger"
+                    }`}
+                  >
                     {selected.consent_status === "active" ? "知情同意有效" : "参与者已撤回授权"}
                   </span>
                 </div>
 
-                <h2 className="taFocusQuestion">{selected.working_question || selected.assessment_question}</h2>
+                <h2 className="taFocusQuestion">{caseDisplayQuestion(selected)}</h2>
 
-                <div className="taMetaRow">
-                  <span>
-                    共享范围：
-                    {selected.shared_scope.length
-                      ? selected.shared_scope.map((s) => mapLabel(SHARED_SCOPE_LABELS, s, "已授权资料")).join("、")
-                      : "未配置"}
-                  </span>
-                  <span>
-                    当前理解：{mapLabel(HYPOTHESIS_STATE_LABELS, selected.hypothesis_state, "仅整理观察")}
-                  </span>
-                  <span>
-                    安全状态：
-                    <strong className="wbTabular">
-                      {" "}
-                      {mapLabel(SAFETY_STATE_LABELS, selected.safety_state, "待评估")}
-                    </strong>
-                  </span>
-                </div>
-
-                <div className="taAuthStrip" aria-label="当前任务授权">
-                  <span>个案任务授权</span>
-                  <div className="wbPillGroup">
-                    <span className={`wbPill ${authorizations.workbench_draft.authorized ? "wbPill--teal" : "wbPill--neutral"}`}>
-                      工作台整理：{authorizations.workbench_draft.authorized ? "已授权" : "未授权"}
-                    </span>
-                    <span className={`wbPill ${authorizations.feedback_draft.authorized ? "wbPill--teal" : "wbPill--neutral"}`}>
-                      反馈起草：{authorizations.feedback_draft.authorized ? "已授权" : "未授权"}
-                    </span>
-                    <span className={`wbPill ${authorizations.feedback_review.authorized ? "wbPill--teal" : "wbPill--neutral"}`}>
-                      反馈复核：{authorizations.feedback_review.authorized ? "已授权" : "未授权"}
-                    </span>
-                  </div>
-                  {authorizationNotice ? <span className="wbMuted">{authorizationNotice}</span> : null}
-                </div>
-              </header>
-
-              <div className="taTabBar">
-                <div className="wbSegmented" role="tablist" aria-label="协作工作台功能分区">
-                  <button
-                    type="button"
-                    role="tab"
-                    className="wbSegmentedBtn"
-                    aria-selected={activeTab === "evidence"}
-                    onClick={() => setActiveTab("evidence")}
-                  >
-                    证据时间线 (O/P/H/U)
-                    <span className="wbSegmentedCount">{workbench?.evidence_total ?? evidencePool.length}</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    className="wbSegmentedBtn"
-                    aria-selected={activeTab === "draft"}
-                    onClick={() => setActiveTab("draft")}
-                  >
-                    书面反馈起草（内外隔离）
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    className="wbSegmentedBtn"
-                    aria-selected={activeTab === "lifecycle"}
-                    onClick={() => setActiveTab("lifecycle")}
-                  >
-                    复核与发布流转
-                    <span className="wbSegmentedCount">{selected.feedback_versions.length}</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    className="wbSegmentedBtn"
-                    aria-selected={activeTab === "assist"}
-                    onClick={() => setActiveTab("assist")}
-                  >
-                    AI 辅助与小行动随访
-                    <span className="wbSegmentedCount">{selected.actions.length}</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="taTabBody" role="tabpanel">
-                {activeTab === "evidence" ? (
+                {!selectedIsWithdrawn ? (
                   <>
-                    {workbench?.evidence_summary ? (
-                      <div className="taEvidenceSummaryBar">
-                        <span className="wbTabular">
-                          共 {workbench.evidence_summary.item_count} 条证据（O 观察 {workbench.evidence_summary.kind_counts.O} / P 模式{" "}
-                          {workbench.evidence_summary.kind_counts.P} / H 假设 {workbench.evidence_summary.kind_counts.H} / U 未知项{" "}
-                          {workbench.evidence_summary.kind_counts.U}）
-                        </span>
-                        <span className="wbTabular">
-                          来源覆盖率 {Math.round((workbench.evidence_summary.source_coverage_rate || 0) * 100)}%
-                        </span>
-                      </div>
-                    ) : null}
-
-                    <div className="taFilterRow" aria-label="证据筛选">
-                      <label className="wbFormField">
-                        <span>证据类型</span>
-                        <select value={filters.kind || ""} onChange={(event) => changeFilter("kind", event.target.value)}>
-                          <option value="">全部类型</option>
-                          {Object.entries(KIND_LABELS).map(([value, label]) => (
-                            <option key={value} value={value}>
-                              {value}（{label}）
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label className="wbFormField">
-                        <span>复核状态</span>
-                        <select
-                          value={filters.review_status || ""}
-                          onChange={(event) => changeFilter("review_status", event.target.value)}
-                        >
-                          <option value="">全部状态</option>
-                          {Object.entries(REVIEW_STATUS_LABELS).map(([value, label]) => (
-                            <option key={value} value={value}>
-                              {label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label className="wbFormField">
-                        <span>可见范围</span>
-                        <select
-                          value={filters.visibility || ""}
-                          onChange={(event) => changeFilter("visibility", event.target.value)}
-                        >
-                          <option value="">全部范围</option>
-                          {Object.entries(VISIBILITY_LABELS).map(([value, label]) => (
-                            <option key={value} value={value}>
-                              {label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                    <div className="taMetaRow">
+                      <span>
+                        共享范围：
+                        {selected.shared_scope?.length
+                          ? selected.shared_scope
+                              .map((s) => mapLabel(SHARED_SCOPE_LABELS, s, "已授权资料"))
+                              .join("、")
+                          : "未配置"}
+                      </span>
+                      <span>
+                        当前理解：
+                        {mapLabel(HYPOTHESIS_STATE_LABELS, selected.hypothesis_state, "仅整理观察")}
+                      </span>
+                      <span>
+                        安全状态：
+                        <strong className="wbTabular">
+                          {" "}
+                          {mapLabel(SAFETY_STATE_LABELS, selected.safety_state, "待评估")}
+                        </strong>
+                      </span>
                     </div>
 
-                    {loadingEvidence ? (
-                      <div className="status loading" role="status">
-                        正在读取证据记录...
+                    <div className="taAuthStrip" aria-label="当前任务授权">
+                      <span>个案任务授权</span>
+                      <div className="wbPillGroup">
+                        {renderAuthPill("工作台整理", authorizations.workbench_draft)}
+                        {renderAuthPill("反馈起草", authorizations.feedback_draft)}
+                        {renderAuthPill("反馈复核", authorizations.feedback_review)}
                       </div>
-                    ) : null}
-                    {!loadingEvidence && !workbench?.evidence_items.length ? (
-                      <div className="wbEmptyPane">
-                        <strong>当前筛选条件下暂无证据</strong>
-                        <p>可放宽筛选条件，或先记录具体观察与待确认事项。</p>
-                      </div>
-                    ) : null}
-                    <div className="taEvidenceTimeline">
-                      {workbench?.evidence_items.map((item) => (
-                        <EvidenceCard key={item.id} item={item} />
-                      ))}
-                    </div>
-                    {workbench && workbench.evidence_total > workbench.page_size ? (
-                      <nav className="taPagination" aria-label="证据分页">
-                        <button
-                          type="button"
-                          className="secondaryButton"
-                          disabled={page === 1 || loadingEvidence}
-                          onClick={() => setPage((value) => value - 1)}
-                        >
-                          上一页
-                        </button>
-                        <span className="wbTabular">
-                          第 {page} 页，共 {workbench.evidence_total} 条
-                        </span>
-                        <button
-                          type="button"
-                          className="secondaryButton"
-                          disabled={!workbench.has_more || loadingEvidence}
-                          onClick={() => setPage((value) => value + 1)}
-                        >
-                          下一页
-                        </button>
-                      </nav>
-                    ) : null}
-                  </>
-                ) : null}
-
-                {activeTab === "draft" ? (
-                  <>
-                    <section className="taEvidencePicker" aria-label="勾选当前个案真实证据">
-                      <div className="taEvidencePickerHeader">
-                        <div>
-                          <strong>第一步：勾选当前个案的 O / P / H / U 真实证据</strong>
-                          <p className="wbMuted" style={{ margin: "2px 0 0" }}>
-                            已选 {selectedEvidenceIds.length} / {evidencePool.length} 条（反馈提交必须关联真实授权依据，严禁占位空话）
-                          </p>
-                        </div>
+                      {authLoadState === "error" ? (
                         <div className="wbPillGroup">
+                          <span className="wbFieldError" role="alert">
+                            授权状态读取失败（{authErrorText || "网络或服务异常"}），已锁定写入。
+                          </span>
                           <button
                             type="button"
-                            className="wbGhostBtn"
-                            disabled={!evidencePool.length}
+                            className="secondaryButton wbCompactBtn"
                             onClick={() =>
-                              setSelectedEvidenceIds(
-                                selectedEvidenceIds.length === evidencePool.length
-                                  ? []
-                                  : evidencePool.map((item) => item.id),
-                              )
+                              void loadAuthorizationsForCase(selected.id, caseReqSeqRef.current)
                             }
                           >
-                            {selectedEvidenceIds.length === evidencePool.length && evidencePool.length > 0
-                              ? "取消全选"
-                              : "全选证据"}
-                          </button>
-                          <button
-                            type="button"
-                            className="wbTonalBtn"
-                            disabled={!selectedEvidenceIds.length}
-                            onClick={() => buildStructuredFromSelectedEvidence(false)}
-                          >
-                            提取至结构化要点
-                          </button>
-                          <button
-                            type="button"
-                            className="wbTonalBtn"
-                            disabled={!selectedEvidenceIds.length}
-                            onClick={() => buildStructuredFromSelectedEvidence(true)}
-                          >
-                            拼装写入参与者草稿
+                            重试读取授权
                           </button>
                         </div>
-                      </div>
-
-                      {!evidencePool.length ? (
-                        <p className="wbMuted" style={{ margin: 0 }}>
-                          当前个案尚无 O / P / H / U 证据条目，请先补充观察记录后再起草书面反馈。
-                        </p>
-                      ) : (
-                        <div className="taEvidencePickerList">
-                          {evidencePool.map((item) => {
-                            const checked = selectedEvidenceIds.includes(item.id);
-                            return (
-                              <label key={item.id} className={`taEvidencePickRow ${checked ? "isChecked" : ""}`}>
-                                <input
-                                  type="checkbox"
-                                  checked={checked}
-                                  onChange={() => toggleEvidenceSelection(item.id)}
-                                />
-                                <div className="taEvidencePickMain">
-                                  <div className="taEvidencePickTop">
-                                    <span className="wbPill wbPill--neutral">
-                                      {item.kind}（{KIND_LABELS[item.kind]}）
-                                    </span>
-                                    <span className="wbMuted">{mapLabel(REVIEW_STATUS_LABELS, item.review_status, "已记录")}</span>
-                                    {item.source_ref ? <code className="wbMono wbMuted">{item.source_ref}</code> : null}
-                                  </div>
-                                  <span>{item.content}</span>
-                                </div>
-                              </label>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </section>
-
-                    <section className="wbEditorGrid2" aria-label="结构化反馈要点">
-                      <label className="wbFormField">
-                        <span>观察要点（O / P，每行一条）</span>
-                        <textarea
-                          rows={4}
-                          value={observationsText}
-                          onChange={(event) => setObservationsText(event.target.value)}
-                          placeholder="勾选上方 O / P 证据后点击提取，或据实填写具体观察事实"
-                        />
-                      </label>
-                      <label className="wbFormField">
-                        <span>替代解释与反证（H，每行一条）</span>
-                        <textarea
-                          rows={4}
-                          value={alternativesText}
-                          onChange={(event) => setAlternativesText(event.target.value)}
-                          placeholder="写明至少一种其他可能理解或已注意到的反证线索"
-                        />
-                      </label>
-                      <label className="wbFormField">
-                        <span>未知项与方法局限（U）</span>
-                        <textarea
-                          rows={3}
-                          value={uncertaintyText}
-                          onChange={(event) => setUncertaintyText(event.target.value)}
-                          placeholder="明确当前资料尚不能判断之处与信息缺口"
-                        />
-                      </label>
-                      <label className="wbFormField">
-                        <span>下一步共议邀请</span>
-                        <textarea
-                          rows={3}
-                          value={nextStepText}
-                          onChange={(event) => setNextStepText(event.target.value)}
-                          placeholder="例如：邀请参与者核对上述理解，标记最贴近或需要修正的部分"
-                        />
-                      </label>
-                    </section>
-
-                    <section className="taDraftSplit" aria-label="工作备注与反馈起草内外隔离">
-                      <label className="taDraftBox taDraftBox--internal wbFormField">
-                        <span>
-                          内部研究备注
-                          <small style={{ display: "block", marginTop: "2px" }}>仅团队内部留存，绝不向参与者展示</small>
+                      ) : authLoadState === "ok" &&
+                        !authorizations.workbench_draft.authorized &&
+                        !authorizations.feedback_draft.authorized &&
+                        !authorizations.feedback_review.authorized ? (
+                        <span className="wbMuted">
+                          当前账号尚未开通此个案的写入授权，页面仅作只读浏览。
                         </span>
-                        <textarea
-                          value={internalNotes}
-                          onChange={(event) => setInternalNotes(event.target.value)}
-                          rows={7}
-                        />
-                      </label>
-                      <label className="taDraftBox taDraftBox--participant wbFormField">
-                        <span>
-                          参与者书面反馈草稿
-                          <small style={{ display: "block", marginTop: "2px" }}>提交后须经另一位专业成员复核方可发送</small>
-                        </span>
-                        <textarea
-                          value={participantVisibleDraft}
-                          onChange={(event) => setParticipantVisibleDraft(event.target.value)}
-                          rows={7}
-                        />
-                      </label>
-                    </section>
-
-                    <section className="wbEditorGrid2" aria-label="反馈层级与标题">
-                      <label className="wbFormField">
-                        <span>反馈层级</span>
-                        <select
-                          value={feedbackLayer}
-                          onChange={(event) => setFeedbackLayer(event.target.value as "layer_1" | "layer_2")}
-                        >
-                          <option value="layer_1">第一层（与当前理解一致）</option>
-                          <option value="layer_2">第二层（可共同探讨的新线索）</option>
-                        </select>
-                      </label>
-                      <label className="wbFormField">
-                        <span>书面反馈标题</span>
-                        <input
-                          value={letterTitle}
-                          maxLength={120}
-                          onChange={(event) => setLetterTitle(event.target.value)}
-                        />
-                      </label>
-                    </section>
-
-                    <div className="dashboardActions">
-                      <button
-                        className="secondaryButton"
-                        type="button"
-                        disabled={saving || !workbench || !authorizations.workbench_draft.authorized}
-                        onClick={() => void saveDraft()}
-                      >
-                        保存工作台草稿
-                      </button>
-                      <button
-                        className="primaryButton"
-                        type="button"
-                        disabled={saving || !workbench || !authorizations.feedback_draft.authorized}
-                        onClick={() => void createFeedbackDraft()}
-                      >
-                        提交待复核反馈
-                      </button>
-                    </div>
-                  </>
-                ) : null}
-
-                {activeTab === "lifecycle" ? (
-                  <>
-                    <div className="wbDetailBlock">
-                      <h3 className="wbDetailBlockTitle">当前最新书面反馈版本</h3>
-                      {!latestFeedback ? (
-                        <div className="wbEmptyPane">
-                          <strong>当前尚未提交书面反馈版本</strong>
-                          <p>请先在「书面反馈起草（内外隔离）」页签勾选真实证据并提交待复核反馈。</p>
-                        </div>
-                      ) : (
-                        <div className="taVersionCard">
-                          <div className="taFocusTop">
-                            <strong>
-                              第 {latestFeedback.version_no} 版：{latestFeedback.letter_title}
-                            </strong>
-                            <div className="wbPillGroup">
-                              <span className="wbPill wbPill--neutral">
-                                {latestFeedback.feedback_layer === "layer_2" ? "第二层新线索" : "第一层一致理解"}
-                              </span>
-                              <span
-                                className={`wbPill ${
-                                  latestFeedback.status === "sent"
-                                    ? "wbPill--teal"
-                                    : latestFeedback.status === "withdrawn"
-                                      ? "wbPill--danger"
-                                      : "wbPill--warn"
-                                }`}
-                              >
-                                {mapLabel(FEEDBACK_STATUS_LABELS, latestFeedback.status, "处理中")}
-                              </span>
-                            </div>
-                          </div>
-
-                          <div className="wbSourceExcerpt">
-                            <p>{latestFeedback.participant_content}</p>
-                          </div>
-
-                          <div className="wbDetailKvList">
-                            <div className="wbDetailKvRow">
-                              <span className="wbDetailKvLabel">关联依据</span>
-                              <span className="wbDetailKvValue wbMono">
-                                {latestFeedback.evidence.length ? latestFeedback.evidence.join(" / ") : "无"}
-                              </span>
-                            </div>
-                            <div className="wbDetailKvRow">
-                              <span className="wbDetailKvLabel">观察要点</span>
-                              <span className="wbDetailKvValue">
-                                {latestFeedback.observations.length ? latestFeedback.observations.join("\n") : "无"}
-                              </span>
-                            </div>
-                            <div className="wbDetailKvRow">
-                              <span className="wbDetailKvLabel">替代解释</span>
-                              <span className="wbDetailKvValue">
-                                {latestFeedback.alternatives.length ? latestFeedback.alternatives.join("\n") : "无"}
-                              </span>
-                            </div>
-                            <div className="wbDetailKvRow">
-                              <span className="wbDetailKvLabel">未知项与局限</span>
-                              <span className="wbDetailKvValue">{latestFeedback.uncertainty || "无"}</span>
-                            </div>
-                            <div className="wbDetailKvRow">
-                              <span className="wbDetailKvLabel">参与者核对反馈</span>
-                              <span className="wbDetailKvValue">
-                                {latestFeedback.participant_responses?.length ? (
-                                  <>
-                                    {mapLabel(
-                                      FEEDBACK_RECOGNITION_LABELS,
-                                      latestFeedback.participant_responses.slice(-1)[0].recognition,
-                                      "已提交核对",
-                                    )}
-                                    {latestFeedback.participant_responses.slice(-1)[0].disagreement_note
-                                      ? `（补充说明：${latestFeedback.participant_responses.slice(-1)[0].disagreement_note}）`
-                                      : ""}
-                                  </>
-                                ) : (
-                                  "等待参与者核对"
-                                )}
-                              </span>
-                            </div>
-                            {latestFeedback.sent_at ? (
-                              <div className="wbDetailKvRow">
-                                <span className="wbDetailKvLabel">最近发送时间</span>
-                                <span className="wbDetailKvValue wbTabular">{formatDateTime(latestFeedback.sent_at)}</span>
-                              </div>
-                            ) : null}
-                            {latestFeedback.withdrawal_reason ? (
-                              <div className="wbDetailKvRow">
-                                <span className="wbDetailKvLabel">撤回原因</span>
-                                <span className="wbDetailKvValue">{latestFeedback.withdrawal_reason}</span>
-                              </div>
-                            ) : null}
-                          </div>
-
-                          <label className="wbFormField">
-                            <span>修订或撤回原因</span>
-                            <input
-                              value={lifecycleNote}
-                              onChange={(event) => setLifecycleNote(event.target.value)}
-                              placeholder="简述本次新建修订版或撤回的具体依据"
-                            />
-                          </label>
-
-                          <div className="dashboardActions">
-                            <button
-                              type="button"
-                              className="secondaryButton"
-                              disabled={saving || latestFeedback.status !== "draft" || !authorizations.feedback_review.authorized}
-                              onClick={() => void runFeedbackAction("review")}
-                            >
-                              复核通过
-                            </button>
-                            <button
-                              type="button"
-                              className="primaryButton"
-                              disabled={saving || latestFeedback.status !== "reviewed" || !authorizations.feedback_review.authorized}
-                              onClick={requestSendFeedback}
-                            >
-                              发送给参与者
-                            </button>
-                            <button
-                              type="button"
-                              className="secondaryButton"
-                              disabled={saving || !authorizations.feedback_draft.authorized}
-                              onClick={() => void runFeedbackAction("revise")}
-                            >
-                              新建修订版
-                            </button>
-                            <button
-                              type="button"
-                              className="wbDangerOutlineBtn"
-                              disabled={
-                                saving ||
-                                latestFeedback.status === "withdrawn" ||
-                                !(latestFeedback.status === "sent"
-                                  ? authorizations.feedback_review.authorized
-                                  : authorizations.feedback_draft.authorized)
-                              }
-                              onClick={requestWithdrawFeedback}
-                            >
-                              撤回反馈
-                            </button>
-                            <button
-                              type="button"
-                              className="secondaryButton"
-                              disabled={saving || latestFeedback.status !== "sent" || !authorizations.feedback_review.authorized}
-                              onClick={() => void runFeedbackAction("resend")}
-                            >
-                              重新发送
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    {selected.feedback_versions.length > 1 ? (
-                      <div className="wbDetailBlock">
-                        <h3 className="wbDetailBlockTitle">历史版本记录（共 {selected.feedback_versions.length} 版）</h3>
-                        <table className="wbMiniTable">
-                          <thead>
-                            <tr>
-                              <th scope="col">版本号</th>
-                              <th scope="col">标题</th>
-                              <th scope="col">层级</th>
-                              <th scope="col">状态</th>
-                              <th scope="col">发送时间</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {[...selected.feedback_versions].reverse().map((ver) => (
-                              <tr key={ver.id}>
-                                <td className="wbTabular">第 {ver.version_no} 版</td>
-                                <td>{ver.letter_title}</td>
-                                <td>{ver.feedback_layer === "layer_2" ? "第二层" : "第一层"}</td>
-                                <td>{mapLabel(FEEDBACK_STATUS_LABELS, ver.status, "处理中")}</td>
-                                <td className="wbTabular">{ver.sent_at ? formatDateTime(ver.sent_at) : "未发送"}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    ) : null}
-                  </>
-                ) : null}
-
-                {activeTab === "assist" ? (
-                  <>
-                    <section className="wbDetailBlock" aria-label="AI 辅助整理候选">
-                      <h3 className="wbDetailBlockTitle">AI 辅助整理候选（仅作草稿参考，须人工选择确认）</h3>
-                      <div className="wbToolbar wbToolbar--split">
-                        <label className="wbFormField" style={{ flex: "1 1 240px" }}>
-                          <span>辅助任务类型</span>
-                          <select
-                            value={aiTask}
-                            onChange={(event) => setAiTask(event.target.value as TherapeuticAssessmentAiAssistTask)}
-                          >
-                            {Object.entries(AI_TASK_LABELS).map(([value, label]) => (
-                              <option key={value} value={value}>
-                                {label}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <button
-                          className="primaryButton"
-                          type="button"
-                          disabled={saving}
-                          onClick={() => void createAiCandidates()}
-                        >
-                          生成参考候选
-                        </button>
-                      </div>
-
-                      {aiCandidates.length > 1 ? (
-                        <div className="wbFilterChipRow" aria-label="历史候选批次">
-                          {aiCandidates.map((batch, idx) => (
-                            <button
-                              key={batch.id}
-                              type="button"
-                              className={`wbFilterChip ${activeAiCandidate?.id === batch.id ? "isActive" : ""}`}
-                              onClick={() => selectAiBatch(batch)}
-                            >
-                              <span>{AI_TASK_LABELS[batch.task_type] || "辅助候选"}</span>
-                              <span className="wbTabular">#{aiCandidates.length - idx}</span>
-                            </button>
-                          ))}
-                        </div>
                       ) : null}
+                    </div>
+                  </>
+                ) : null}
+              </header>
 
-                      {activeAiCandidate ? (
-                        <div className="taVersionCard">
-                          <div className="taFocusTop">
-                            <strong>{AI_TASK_LABELS[activeAiCandidate.task_type] || "辅助整理候选"}</strong>
-                            <span className="wbPill wbPill--neutral">
-                              {mapLabel(AI_STATUS_LABELS, activeAiCandidate.status, "待人工决定")}
+              {selectedIsWithdrawn ? (
+                <div className="wbEmptyPane" style={{ margin: "20px" }} role="status">
+                  <strong>该个案知情同意已撤回（只读回执）</strong>
+                  <p>
+                    参与者已撤回协作授权，系统已封存历史证据、草稿与反馈内容并禁止任何读取与写入操作，当前仅保留状态回执用于合规追踪。
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="taTabBar">
+                    <WbSegmentedTabs
+                      options={subTabOptions}
+                      value={activeTab}
+                      onChange={setActiveTab}
+                      ariaLabel="协作工作台功能分区"
+                      layoutId="admin18-ta-tabs"
+                      compact
+                    />
+                  </div>
+
+                  <div className="taTabBody" role="tabpanel">
+                    {activeTab === "evidence" ? (
+                      <>
+                        {workbench?.evidence_summary ? (
+                          <div className="taEvidenceSummaryBar">
+                            <span className="wbTabular">
+                              共 {workbench.evidence_summary.item_count} 条证据（O 观察{" "}
+                              {workbench.evidence_summary.kind_counts.O} / P 模式{" "}
+                              {workbench.evidence_summary.kind_counts.P} / H 假设{" "}
+                              {workbench.evidence_summary.kind_counts.H} / U 未知项{" "}
+                              {workbench.evidence_summary.kind_counts.U}）
+                            </span>
+                            <span className="wbTabular">
+                              来源覆盖率{" "}
+                              {Math.round((workbench.evidence_summary.source_coverage_rate || 0) * 100)}%
                             </span>
                           </div>
+                        ) : null}
 
-                          <div className="wbSoftBand">
-                            <span className="wbMuted">参与者原始表述</span>
-                            <p style={{ margin: 0 }}>{activeAiCandidate.original_text}</p>
-                          </div>
-
-                          <div className="taAiCandidateList" role="radiogroup" aria-label="选择要采纳或修订的候选条目">
-                            {activeAiCandidate.candidates.map((candidate, index) => {
-                              const isPicked = selectedCandidateIndex === index;
-                              return (
-                                <button
-                                  key={`${activeAiCandidate.id}-${candidate.kind}-${index}`}
-                                  type="button"
-                                  role="radio"
-                                  aria-checked={isPicked}
-                                  className={`taAiCandidateCard ${isPicked ? "isSelected" : ""}`}
-                                  onClick={() => selectCandidateOption(index, candidate.text)}
-                                >
-                                  <span className="taAiRadioDot" aria-hidden="true" />
-                                  <div className="taAiCandidateBody">
-                                    <div className="wbPillGroup">
-                                      <span className={`wbPill ${isPicked ? "wbPill--teal" : "wbPill--neutral"}`}>
-                                        候选 {index + 1}
-                                      </span>
-                                      <span className="wbMuted">
-                                        {mapLabel(AI_CANDIDATE_KIND_LABELS, candidate.kind, "草稿参考")}
-                                      </span>
-                                    </div>
-                                    <p>{candidate.text}</p>
-                                  </div>
-                                </button>
-                              );
-                            })}
-                          </div>
-
+                        <div className="taFilterRow" aria-label="证据筛选">
                           <label className="wbFormField">
-                            <span>人工修订文本（当前基于候选 {selectedCandidateIndex + 1}）</span>
+                            <span>证据类型</span>
+                            <select
+                              value={filters.kind || ""}
+                              disabled={loadingCaseDetail}
+                              onChange={(event) => changeFilter("kind", event.target.value)}
+                            >
+                              <option value="">全部类型</option>
+                              {Object.entries(KIND_LABELS).map(([value, label]) => (
+                                <option key={value} value={value}>
+                                  {value}（{label}）
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="wbFormField">
+                            <span>复核状态</span>
+                            <select
+                              value={filters.review_status || ""}
+                              disabled={loadingCaseDetail}
+                              onChange={(event) => changeFilter("review_status", event.target.value)}
+                            >
+                              <option value="">全部状态</option>
+                              {Object.entries(REVIEW_STATUS_LABELS).map(([value, label]) => (
+                                <option key={value} value={value}>
+                                  {label}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="wbFormField">
+                            <span>可见范围</span>
+                            <select
+                              value={filters.visibility || ""}
+                              disabled={loadingCaseDetail}
+                              onChange={(event) => changeFilter("visibility", event.target.value)}
+                            >
+                              <option value="">全部范围</option>
+                              {Object.entries(VISIBILITY_LABELS).map(([value, label]) => (
+                                <option key={value} value={value}>
+                                  {label}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        </div>
+
+                        {loadingEvidence || loadingCaseDetail ? (
+                          <div className="status loading" role="status">
+                            正在读取当前个案证据记录...
+                          </div>
+                        ) : null}
+                        {!loadingEvidence && !loadingCaseDetail && !workbench?.evidence_items.length ? (
+                          <div className="wbEmptyPane">
+                            <strong>当前筛选条件下暂无证据</strong>
+                            <p>可放宽筛选条件，或先记录具体观察与待确认事项。</p>
+                          </div>
+                        ) : null}
+                        <div className="taEvidenceTimeline">
+                          {workbench?.evidence_items.map((item) => (
+                            <EvidenceCard key={item.id} item={item} />
+                          ))}
+                        </div>
+                        {workbench ? (
+                          <WbPaginationBar
+                            page={evidencePage}
+                            pageSize={workbench.page_size || EVIDENCE_PAGE_SIZE}
+                            total={workbench.evidence_total}
+                            hasMore={workbench.has_more}
+                            busy={loadingEvidence || loadingCaseDetail}
+                            onPageChange={changeEvidencePage}
+                            summaryLabel="证据时间线"
+                          />
+                        ) : null}
+                      </>
+                    ) : null}
+
+                    {activeTab === "draft" ? (
+                      <>
+                        {draftConflict ? (
+                          <div className="wbToast wbToast--error" role="alert">
+                            <div className="wbDetailBlock">
+                              <strong>工作台草稿版本冲突（409）</strong>
+                              <p className="wbMutedNote">
+                                {draftConflict.message}
+                                {draftConflict.latestDraft
+                                  ? `（服务端最新为第 ${draftConflict.latestDraft.version} 版，更新时间：${formatDateTime(draftConflict.latestDraft.updated_at)}）`
+                                  : ""}
+                              </p>
+                              <div className="wbPillGroup">
+                                <button
+                                  type="button"
+                                  className="primaryButton"
+                                  disabled={saving}
+                                  onClick={resolveDraftConflictKeepLocal}
+                                >
+                                  保留本地草稿并同步最新版本号
+                                </button>
+                                <button
+                                  type="button"
+                                  className="secondaryButton"
+                                  disabled={saving}
+                                  onClick={() => void resolveDraftConflictReloadServer()}
+                                >
+                                  放弃本地草稿并重载服务端版本
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        ) : null}
+
+                        <section className="taEvidencePicker" aria-label="勾选当前个案真实证据">
+                          <div className="taEvidencePickerHeader">
+                            <div>
+                              <strong>第一步：勾选当前个案的 O / P / H / U 真实证据</strong>
+                              <p className="wbMuted" style={{ margin: "2px 0 0" }}>
+                                已选 {selectedEvidenceIds.length} / {evidencePool.length} 条（反馈提交必须关联真实授权依据，保存草稿时将记住首条选中证据与筛选条件）
+                              </p>
+                            </div>
+                            <div className="wbPillGroup">
+                              <button
+                                type="button"
+                                className="wbGhostBtn"
+                                disabled={!evidencePool.length || loadingCaseDetail}
+                                onClick={() =>
+                                  setSelectedEvidenceIds(
+                                    selectedEvidenceIds.length === evidencePool.length
+                                      ? []
+                                      : evidencePool.map((item) => item.id),
+                                  )
+                                }
+                              >
+                                {selectedEvidenceIds.length === evidencePool.length &&
+                                evidencePool.length > 0
+                                  ? "取消全选"
+                                  : "全选证据"}
+                              </button>
+                              <button
+                                type="button"
+                                className="wbTonalBtn"
+                                disabled={!selectedEvidenceIds.length || loadingCaseDetail}
+                                onClick={() => buildStructuredFromSelectedEvidence(false)}
+                              >
+                                提取至结构化要点
+                              </button>
+                              <button
+                                type="button"
+                                className="wbTonalBtn"
+                                disabled={!selectedEvidenceIds.length || loadingCaseDetail}
+                                onClick={() => buildStructuredFromSelectedEvidence(true)}
+                              >
+                                拼装写入参与者草稿
+                              </button>
+                            </div>
+                          </div>
+
+                          {!evidencePool.length ? (
+                            <p className="wbMuted" style={{ margin: 0 }}>
+                              {loadingCaseDetail
+                                ? "正在读取个案证据..."
+                                : "当前个案尚无 O / P / H / U 证据条目，请先补充观察记录后再起草书面反馈。"}
+                            </p>
+                          ) : (
+                            <div className="taEvidencePickerList">
+                              {evidencePool.map((item) => {
+                                const checked = selectedEvidenceIds.includes(item.id);
+                                return (
+                                  <label
+                                    key={item.id}
+                                    className={`taEvidencePickRow ${checked ? "isChecked" : ""}`}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      disabled={loadingCaseDetail}
+                                      onChange={() => toggleEvidenceSelection(item.id)}
+                                    />
+                                    <div className="taEvidencePickMain">
+                                      <div className="taEvidencePickTop">
+                                        <span className="wbPill wbPill--neutral">
+                                          {item.kind}（{KIND_LABELS[item.kind]}）
+                                        </span>
+                                        <span className="wbMuted">
+                                          {mapLabel(REVIEW_STATUS_LABELS, item.review_status, "已记录")}
+                                        </span>
+                                        {item.source_ref ? (
+                                          <code className="wbMono wbMuted">{item.source_ref}</code>
+                                        ) : null}
+                                      </div>
+                                      <span>{item.content}</span>
+                                    </div>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </section>
+
+                        <section className="wbEditorGrid2" aria-label="结构化反馈要点">
+                          <label className="wbFormField">
+                            <span>观察要点（O / P，每行一条）</span>
                             <textarea
                               rows={4}
-                              value={aiEditedText}
-                              onChange={(event) => setAiEditedText(event.target.value)}
-                              placeholder="选择上方任一候选后可直接修订，再保存人工决定"
+                              disabled={loadingCaseDetail}
+                              value={observationsText}
+                              onChange={(event) => setObservationsText(event.target.value)}
+                              placeholder="勾选上方 O / P 证据后点击提取，或据实填写具体观察事实"
                             />
                           </label>
+                          <label className="wbFormField">
+                            <span>替代解释与反证（H，每行一条）</span>
+                            <textarea
+                              rows={4}
+                              disabled={loadingCaseDetail}
+                              value={alternativesText}
+                              onChange={(event) => setAlternativesText(event.target.value)}
+                              placeholder="写明至少一种其他可能理解或已注意到的反证线索"
+                            />
+                          </label>
+                          <label className="wbFormField">
+                            <span>未知项与方法局限（U）</span>
+                            <textarea
+                              rows={3}
+                              disabled={loadingCaseDetail}
+                              value={uncertaintyText}
+                              onChange={(event) => setUncertaintyText(event.target.value)}
+                              placeholder="明确当前资料尚不能判断之处与信息缺口"
+                            />
+                          </label>
+                          <label className="wbFormField">
+                            <span>下一步共议邀请</span>
+                            <textarea
+                              rows={3}
+                              disabled={loadingCaseDetail}
+                              value={nextStepText}
+                              onChange={(event) => setNextStepText(event.target.value)}
+                              placeholder="例如：邀请参与者核对上述理解，标记最贴近或需要修正的部分"
+                            />
+                          </label>
+                        </section>
 
-                          <div className="dashboardActions">
-                            <button
-                              className="wbTonalBtn"
-                              type="button"
-                              disabled={saving || !activeAiCandidate.candidates.length}
-                              onClick={() => void decideAiCandidate(activeAiCandidate, "accepted")}
+                        <section className="taDraftSplit" aria-label="工作备注与反馈起草内外隔离">
+                          <label className="taDraftBox taDraftBox--internal wbFormField">
+                            <span>
+                              内部研究备注
+                              <small style={{ display: "block", marginTop: "2px" }}>
+                                仅团队内部留存，绝不向参与者展示
+                              </small>
+                            </span>
+                            <textarea
+                              disabled={loadingCaseDetail}
+                              value={internalNotes}
+                              onChange={(event) => setInternalNotes(event.target.value)}
+                              rows={7}
+                            />
+                          </label>
+                          <label className="taDraftBox taDraftBox--participant wbFormField">
+                            <span>
+                              参与者书面反馈草稿
+                              <small style={{ display: "block", marginTop: "2px" }}>
+                                提交后须经另一位专业成员复核方可发送
+                              </small>
+                            </span>
+                            <textarea
+                              disabled={loadingCaseDetail}
+                              value={participantVisibleDraft}
+                              onChange={(event) => setParticipantVisibleDraft(event.target.value)}
+                              rows={7}
+                            />
+                          </label>
+                        </section>
+
+                        <section className="wbEditorGrid2" aria-label="反馈层级与标题">
+                          <label className="wbFormField">
+                            <span>反馈层级</span>
+                            <select
+                              disabled={loadingCaseDetail}
+                              value={feedbackLayer}
+                              onChange={(event) =>
+                                setFeedbackLayer(event.target.value as "layer_1" | "layer_2")
+                              }
                             >
-                              直接采纳候选 {selectedCandidateIndex + 1}
-                            </button>
+                              <option value="layer_1">第一层（与当前理解一致）</option>
+                              <option value="layer_2">第二层（可共同探讨的新线索）</option>
+                            </select>
+                          </label>
+                          <label className="wbFormField">
+                            <span>书面反馈标题</span>
+                            <input
+                              disabled={loadingCaseDetail}
+                              value={letterTitle}
+                              maxLength={120}
+                              onChange={(event) => setLetterTitle(event.target.value)}
+                            />
+                          </label>
+                        </section>
+
+                        <div className="dashboardActions">
+                          <button
+                            className="secondaryButton"
+                            type="button"
+                            disabled={
+                              saving ||
+                              !canWriteSelectedCase ||
+                              !workbenchMatchesSelected ||
+                              !authorizations.workbench_draft.authorized
+                            }
+                            onClick={() => void saveDraft()}
+                          >
+                            {saving ? "保存中..." : "保存工作台草稿"}
+                          </button>
+                          <button
+                            className="primaryButton"
+                            type="button"
+                            disabled={
+                              saving ||
+                              !canWriteSelectedCase ||
+                              !workbenchMatchesSelected ||
+                              !authorizations.feedback_draft.authorized
+                            }
+                            onClick={() => void createFeedbackDraft()}
+                          >
+                            提交待复核反馈
+                          </button>
+                        </div>
+                      </>
+                    ) : null}
+
+                    {activeTab === "lifecycle" ? (
+                      <>
+                        <div className="wbDetailBlock">
+                          <h3 className="wbDetailBlockTitle">当前最新书面反馈版本</h3>
+                          {!latestFeedback ? (
+                            <div className="wbEmptyPane">
+                              <strong>当前尚未提交书面反馈版本</strong>
+                              <p>
+                                请先在「书面反馈起草（内外隔离）」页签勾选真实证据并提交待复核反馈。
+                              </p>
+                            </div>
+                          ) : (
+                            <div className="taVersionCard">
+                              <div className="taFocusTop">
+                                <strong>
+                                  第 {latestFeedback.version_no} 版：{latestFeedback.letter_title}
+                                </strong>
+                                <div className="wbPillGroup">
+                                  <span className="wbPill wbPill--neutral">
+                                    {latestFeedback.feedback_layer === "layer_2"
+                                      ? "第二层新线索"
+                                      : "第一层一致理解"}
+                                  </span>
+                                  <span
+                                    className={`wbPill ${
+                                      latestFeedback.status === "sent"
+                                        ? "wbPill--teal"
+                                        : latestFeedback.status === "withdrawn"
+                                          ? "wbPill--danger"
+                                          : "wbPill--warn"
+                                    }`}
+                                  >
+                                    {mapLabel(FEEDBACK_STATUS_LABELS, latestFeedback.status, "处理中")}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div className="wbSourceExcerpt">
+                                <p>{latestFeedback.participant_content}</p>
+                              </div>
+
+                              <div className="wbDetailKvList">
+                                <div className="wbDetailKvRow">
+                                  <span className="wbDetailKvLabel">关联依据</span>
+                                  <span className="wbDetailKvValue wbMono">
+                                    {latestFeedback.evidence.length
+                                      ? latestFeedback.evidence.join(" / ")
+                                      : "无"}
+                                  </span>
+                                </div>
+                                <div className="wbDetailKvRow">
+                                  <span className="wbDetailKvLabel">观察要点</span>
+                                  <span className="wbDetailKvValue">
+                                    {latestFeedback.observations.length
+                                      ? latestFeedback.observations.join("\n")
+                                      : "无"}
+                                  </span>
+                                </div>
+                                <div className="wbDetailKvRow">
+                                  <span className="wbDetailKvLabel">替代解释</span>
+                                  <span className="wbDetailKvValue">
+                                    {latestFeedback.alternatives.length
+                                      ? latestFeedback.alternatives.join("\n")
+                                      : "无"}
+                                  </span>
+                                </div>
+                                <div className="wbDetailKvRow">
+                                  <span className="wbDetailKvLabel">未知项与局限</span>
+                                  <span className="wbDetailKvValue">
+                                    {latestFeedback.uncertainty || "无"}
+                                  </span>
+                                </div>
+                                <div className="wbDetailKvRow">
+                                  <span className="wbDetailKvLabel">下一步共议邀请</span>
+                                  <span className="wbDetailKvValue">
+                                    {latestFeedback.next_step || "未填写"}
+                                  </span>
+                                </div>
+                                <div className="wbDetailKvRow">
+                                  <span className="wbDetailKvLabel">参与者核对反馈</span>
+                                  <span className="wbDetailKvValue">
+                                    {latestFeedback.participant_responses?.length ? (
+                                      <>
+                                        {mapLabel(
+                                          FEEDBACK_RECOGNITION_LABELS,
+                                          latestFeedback.participant_responses.slice(-1)[0]
+                                            .recognition,
+                                          "已提交核对",
+                                        )}
+                                        {latestFeedback.participant_responses.slice(-1)[0]
+                                          .disagreement_note
+                                          ? `（补充说明：${latestFeedback.participant_responses.slice(-1)[0].disagreement_note}）`
+                                          : ""}
+                                      </>
+                                    ) : (
+                                      "等待参与者核对"
+                                    )}
+                                  </span>
+                                </div>
+                                {latestFeedback.sent_at ? (
+                                  <div className="wbDetailKvRow">
+                                    <span className="wbDetailKvLabel">最近发送时间</span>
+                                    <span className="wbDetailKvValue wbTabular">
+                                      {formatDateTime(latestFeedback.sent_at)}
+                                    </span>
+                                  </div>
+                                ) : null}
+                                {latestFeedback.withdrawal_reason ? (
+                                  <div className="wbDetailKvRow">
+                                    <span className="wbDetailKvLabel">撤回原因</span>
+                                    <span className="wbDetailKvValue">
+                                      {latestFeedback.withdrawal_reason}
+                                    </span>
+                                  </div>
+                                ) : null}
+                              </div>
+
+                              <label className="wbFormField">
+                                <span>修订或撤回原因</span>
+                                <input
+                                  value={lifecycleNote}
+                                  disabled={loadingCaseDetail}
+                                  onChange={(event) => setLifecycleNote(event.target.value)}
+                                  placeholder="简述本次新建修订版或撤回的具体依据"
+                                />
+                              </label>
+
+                              <div className="dashboardActions">
+                                <button
+                                  type="button"
+                                  className="secondaryButton"
+                                  disabled={
+                                    saving ||
+                                    !canWriteSelectedCase ||
+                                    latestFeedback.status !== "draft" ||
+                                    !authorizations.feedback_review.authorized
+                                  }
+                                  onClick={() => void runFeedbackAction("review")}
+                                >
+                                  复核通过
+                                </button>
+                                <button
+                                  type="button"
+                                  className="secondaryButton"
+                                  disabled={
+                                    saving ||
+                                    !canWriteSelectedCase ||
+                                    latestFeedback.status !== "draft" ||
+                                    !authorizations.feedback_review.authorized
+                                  }
+                                  onClick={() => void runFeedbackAction("request_changes")}
+                                >
+                                  退回修改
+                                </button>
+                                <button
+                                  type="button"
+                                  className="primaryButton"
+                                  disabled={
+                                    saving ||
+                                    !canWriteSelectedCase ||
+                                    latestFeedback.status !== "reviewed" ||
+                                    !authorizations.feedback_review.authorized
+                                  }
+                                  onClick={requestSendFeedback}
+                                >
+                                  发送给参与者
+                                </button>
+                                <button
+                                  type="button"
+                                  className="secondaryButton"
+                                  disabled={
+                                    saving ||
+                                    !canWriteSelectedCase ||
+                                    !authorizations.feedback_draft.authorized
+                                  }
+                                  onClick={() => void runFeedbackAction("revise")}
+                                >
+                                  新建修订版
+                                </button>
+                                <button
+                                  type="button"
+                                  className="wbDangerOutlineBtn"
+                                  disabled={
+                                    saving ||
+                                    !canWriteSelectedCase ||
+                                    latestFeedback.status === "withdrawn" ||
+                                    !(latestFeedback.status === "sent"
+                                      ? authorizations.feedback_review.authorized
+                                      : authorizations.feedback_draft.authorized)
+                                  }
+                                  onClick={requestWithdrawFeedback}
+                                >
+                                  撤回反馈
+                                </button>
+                                <button
+                                  type="button"
+                                  className="secondaryButton"
+                                  disabled={
+                                    saving ||
+                                    !canWriteSelectedCase ||
+                                    latestFeedback.status !== "sent" ||
+                                    !authorizations.feedback_review.authorized
+                                  }
+                                  onClick={() => void runFeedbackAction("resend")}
+                                >
+                                  重新发送
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+
+                        {selected.feedback_versions.length > 1 ? (
+                          <div className="wbDetailBlock">
+                            <h3 className="wbDetailBlockTitle">
+                              历史版本记录（共 {selected.feedback_versions.length} 版）
+                            </h3>
+                            <table className="wbMiniTable">
+                              <thead>
+                                <tr>
+                                  <th scope="col">版本号</th>
+                                  <th scope="col">标题</th>
+                                  <th scope="col">层级</th>
+                                  <th scope="col">状态</th>
+                                  <th scope="col">发送时间</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {[...selected.feedback_versions].reverse().map((ver) => (
+                                  <tr key={ver.id}>
+                                    <td className="wbTabular">第 {ver.version_no} 版</td>
+                                    <td>{ver.letter_title}</td>
+                                    <td>{ver.feedback_layer === "layer_2" ? "第二层" : "第一层"}</td>
+                                    <td>{mapLabel(FEEDBACK_STATUS_LABELS, ver.status, "处理中")}</td>
+                                    <td className="wbTabular">
+                                      {ver.sent_at ? formatDateTime(ver.sent_at) : "未发送"}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        ) : null}
+                      </>
+                    ) : null}
+
+                    {activeTab === "assist" ? (
+                      <>
+                        <section className="wbDetailBlock" aria-label="AI 辅助整理候选">
+                          <h3 className="wbDetailBlockTitle">
+                            AI 辅助整理候选（仅作草稿参考，须人工选择确认）
+                          </h3>
+                          <div className="wbToolbar wbToolbar--split">
+                            <label className="wbFormField" style={{ flex: "1 1 240px" }}>
+                              <span>辅助任务类型</span>
+                              <select
+                                disabled={loadingCaseDetail}
+                                value={aiTask}
+                                onChange={(event) =>
+                                  setAiTask(event.target.value as TherapeuticAssessmentAiAssistTask)
+                                }
+                              >
+                                {Object.entries(AI_TASK_LABELS).map(([value, label]) => (
+                                  <option key={value} value={value}>
+                                    {label}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
                             <button
                               className="primaryButton"
                               type="button"
-                              disabled={saving || !aiEditedText.trim()}
-                              onClick={() => void decideAiCandidate(activeAiCandidate, "modified")}
+                              disabled={
+                                saving ||
+                                !canWriteSelectedCase ||
+                                !authorizations.workbench_draft.authorized
+                              }
+                              onClick={() => void createAiCandidates()}
                             >
-                              保存人工修订（候选 {selectedCandidateIndex + 1}）
-                            </button>
-                            <button
-                              className="secondaryButton"
-                              type="button"
-                              disabled={saving}
-                              onClick={() => void decideAiCandidate(activeAiCandidate, "none_fit")}
-                            >
-                              均不采纳
+                              生成参考候选
                             </button>
                           </div>
-                        </div>
-                      ) : (
-                        <div className="wbEmptyPane">
-                          <strong>尚未生成整理候选</strong>
-                          <p>选择上方辅助任务类型后，可生成仅供人工参考的可拒绝候选。</p>
-                        </div>
-                      )}
-                    </section>
 
-                    <section className="wbDetailBlock" aria-label="参与者小行动与随访">
-                      <h3 className="wbDetailBlockTitle">参与者小行动与随访</h3>
-                      {!selected.actions.length ? (
-                        <div className="wbEmptyPane">
-                          <strong>参与者尚未选定下一步小行动</strong>
-                          <p>参与者核对书面反馈并自愿选择低压力小步骤后，记录将在此展示。</p>
-                        </div>
-                      ) : (
-                        <div className="taEvidenceTimeline">
-                          {selected.actions.map((action) => (
-                            <article className="taVersionCard" key={action.id}>
+                          {aiCandidates.length > 1 ? (
+                            <div className="wbFilterChipRow" aria-label="历史候选批次">
+                              {aiCandidates.map((batch, idx) => (
+                                <button
+                                  key={batch.id}
+                                  type="button"
+                                  className={`wbFilterChip ${
+                                    activeAiCandidate?.id === batch.id ? "isActive" : ""
+                                  }`}
+                                  onClick={() => selectAiBatch(batch)}
+                                >
+                                  <span>{AI_TASK_LABELS[batch.task_type] || "辅助候选"}</span>
+                                  <span className="wbTabular">#{aiCandidates.length - idx}</span>
+                                </button>
+                              ))}
+                            </div>
+                          ) : null}
+
+                          {activeAiCandidate ? (
+                            <div className="taVersionCard">
                               <div className="taFocusTop">
-                                <strong>{action.action_text}</strong>
-                                <div className="wbPillGroup">
-                                  <span
-                                    className={`wbPill ${
-                                      action.status === "completed"
-                                        ? "wbPill--teal"
-                                        : action.status === "stopped" || action.status === "declined"
-                                          ? "wbPill--warn"
-                                          : "wbPill--neutral"
-                                    }`}
-                                  >
-                                    {mapLabel(ACTION_STATUS_LABELS, action.status, "进行中")}
-                                  </span>
-                                  <span className="wbPill wbPill--neutral">
-                                    {mapLabel(REMINDER_MODE_LABELS, action.reminder_mode, "不开启提醒")}
-                                  </span>
-                                </div>
+                                <strong>
+                                  {AI_TASK_LABELS[activeAiCandidate.task_type] || "辅助整理候选"}
+                                </strong>
+                                <span className="wbPill wbPill--neutral">
+                                  {mapLabel(AI_STATUS_LABELS, activeAiCandidate.status, "待人工决定")}
+                                </span>
                               </div>
-                              <p style={{ margin: 0 }}>{action.purpose_text}</p>
-                              <div className="wbDetailKvList">
-                                <div className="wbDetailKvRow">
-                                  <span className="wbDetailKvLabel">停止条件</span>
-                                  <span className="wbDetailKvValue">
-                                    {action.stop_conditions.length ? action.stop_conditions.join("；") : "出现不适随时停止"}
-                                  </span>
-                                </div>
-                                <div className="wbDetailKvRow">
-                                  <span className="wbDetailKvLabel">退路安排</span>
-                                  <span className="wbDetailKvValue">{action.setback_plan}</span>
-                                </div>
-                                {action.planned_date ? (
-                                  <div className="wbDetailKvRow">
-                                    <span className="wbDetailKvLabel">计划尝试日期</span>
-                                    <span className="wbDetailKvValue wbTabular">{action.planned_date}</span>
-                                  </div>
-                                ) : null}
-                                {action.followup_note ? (
-                                  <div className="wbDetailKvRow">
-                                    <span className="wbDetailKvLabel">随访回看</span>
-                                    <span className="wbDetailKvValue">{action.followup_note}</span>
-                                  </div>
-                                ) : null}
+
+                              <div className="wbSoftBand">
+                                <span className="wbMuted">参与者原始表述</span>
+                                <p style={{ margin: 0 }}>{activeAiCandidate.original_text}</p>
                               </div>
-                            </article>
-                          ))}
-                        </div>
-                      )}
-                    </section>
-                  </>
-                ) : null}
-              </div>
+
+                              <div
+                                className="taAiCandidateList"
+                                role="radiogroup"
+                                aria-label="选择要采纳或修订的候选条目"
+                              >
+                                {activeAiCandidate.candidates.map((candidate, index) => {
+                                  const isPicked = selectedCandidateIndex === index;
+                                  return (
+                                    <button
+                                      key={`${activeAiCandidate.id}-${candidate.kind}-${index}`}
+                                      type="button"
+                                      role="radio"
+                                      aria-checked={isPicked}
+                                      className={`taAiCandidateCard ${isPicked ? "isSelected" : ""}`}
+                                      onClick={() => selectCandidateOption(index, candidate.text)}
+                                    >
+                                      <span className="taAiRadioDot" aria-hidden="true" />
+                                      <div className="taAiCandidateBody">
+                                        <div className="wbPillGroup">
+                                          <span
+                                            className={`wbPill ${
+                                              isPicked ? "wbPill--teal" : "wbPill--neutral"
+                                            }`}
+                                          >
+                                            候选 {index + 1}
+                                          </span>
+                                          <span className="wbMuted">
+                                            {mapLabel(
+                                              AI_CANDIDATE_KIND_LABELS,
+                                              candidate.kind,
+                                              "草稿参考",
+                                            )}
+                                          </span>
+                                        </div>
+                                        <p>{candidate.text}</p>
+                                      </div>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+
+                              <label className="wbFormField">
+                                <span>人工修订文本（当前基于候选 {selectedCandidateIndex + 1}）</span>
+                                <textarea
+                                  rows={4}
+                                  disabled={loadingCaseDetail}
+                                  value={aiEditedText}
+                                  onChange={(event) => setAiEditedText(event.target.value)}
+                                  placeholder="选择上方任一候选后可直接修订，再保存人工决定"
+                                />
+                              </label>
+
+                              <div className="dashboardActions">
+                                <button
+                                  className="wbTonalBtn"
+                                  type="button"
+                                  disabled={
+                                    saving ||
+                                    !canWriteSelectedCase ||
+                                    !authorizations.workbench_draft.authorized ||
+                                    !activeAiCandidate.candidates.length ||
+                                    activeAiCandidate.status !== "pending_human_decision"
+                                  }
+                                  onClick={() => void decideAiCandidate(activeAiCandidate, "accepted")}
+                                >
+                                  直接采纳候选 {selectedCandidateIndex + 1}
+                                </button>
+                                <button
+                                  className="primaryButton"
+                                  type="button"
+                                  disabled={
+                                    saving ||
+                                    !canWriteSelectedCase ||
+                                    !authorizations.workbench_draft.authorized ||
+                                    !aiEditedText.trim() ||
+                                    activeAiCandidate.status !== "pending_human_decision"
+                                  }
+                                  onClick={() => void decideAiCandidate(activeAiCandidate, "modified")}
+                                >
+                                  保存人工修订（候选 {selectedCandidateIndex + 1}）
+                                </button>
+                                <button
+                                  className="secondaryButton"
+                                  type="button"
+                                  disabled={
+                                    saving ||
+                                    !canWriteSelectedCase ||
+                                    !authorizations.workbench_draft.authorized ||
+                                    activeAiCandidate.status !== "pending_human_decision"
+                                  }
+                                  onClick={() => void decideAiCandidate(activeAiCandidate, "none_fit")}
+                                >
+                                  均不采纳
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="wbEmptyPane">
+                              <strong>尚未生成整理候选</strong>
+                              <p>选择上方辅助任务类型后，可生成仅供人工参考的可拒绝候选。</p>
+                            </div>
+                          )}
+                        </section>
+
+                        <section className="wbDetailBlock" aria-label="参与者小行动与随访">
+                          <h3 className="wbDetailBlockTitle">参与者小行动与随访</h3>
+                          {!selected.actions.length ? (
+                            <div className="wbEmptyPane">
+                              <strong>参与者尚未选定下一步小行动</strong>
+                              <p>
+                                参与者核对书面反馈并自愿选择低压力小步骤后，记录将在此展示。
+                              </p>
+                            </div>
+                          ) : (
+                            <div className="taEvidenceTimeline">
+                              {selected.actions.map((action) => (
+                                <article className="taVersionCard" key={action.id}>
+                                  <div className="taFocusTop">
+                                    <strong>{action.action_text}</strong>
+                                    <div className="wbPillGroup">
+                                      <span
+                                        className={`wbPill ${
+                                          action.status === "completed"
+                                            ? "wbPill--teal"
+                                            : action.status === "stopped" ||
+                                                action.status === "declined"
+                                              ? "wbPill--warn"
+                                              : "wbPill--neutral"
+                                        }`}
+                                      >
+                                        {mapLabel(ACTION_STATUS_LABELS, action.status, "进行中")}
+                                      </span>
+                                      <span className="wbPill wbPill--neutral">
+                                        {mapLabel(
+                                          REMINDER_MODE_LABELS,
+                                          action.reminder_mode,
+                                          "不开启提醒",
+                                        )}
+                                      </span>
+                                    </div>
+                                  </div>
+                                  <p style={{ margin: 0 }}>{action.purpose_text}</p>
+                                  <div className="wbDetailKvList">
+                                    <div className="wbDetailKvRow">
+                                      <span className="wbDetailKvLabel">停止条件</span>
+                                      <span className="wbDetailKvValue">
+                                        {action.stop_conditions.length
+                                          ? action.stop_conditions.join("；")
+                                          : "出现不适随时停止"}
+                                      </span>
+                                    </div>
+                                    <div className="wbDetailKvRow">
+                                      <span className="wbDetailKvLabel">退路安排</span>
+                                      <span className="wbDetailKvValue">{action.setback_plan}</span>
+                                    </div>
+                                    {action.planned_date ? (
+                                      <div className="wbDetailKvRow">
+                                        <span className="wbDetailKvLabel">计划尝试日期</span>
+                                        <span className="wbDetailKvValue wbTabular">
+                                          {action.planned_date}
+                                        </span>
+                                      </div>
+                                    ) : null}
+                                    {action.followup_note ? (
+                                      <div className="wbDetailKvRow">
+                                        <span className="wbDetailKvLabel">随访回看</span>
+                                        <span className="wbDetailKvValue">
+                                          {action.followup_note}
+                                        </span>
+                                      </div>
+                                    ) : null}
+                                  </div>
+                                </article>
+                              ))}
+                            </div>
+                          )}
+                        </section>
+                      </>
+                    ) : null}
+                  </div>
+                </>
+              )}
             </>
           ) : (
             <div className="wbEmptyPane" style={{ margin: "20px" }}>
               <strong>请从左侧选择一位参与者的协作议题</strong>
-              <p>选定个案后，可在此分标签查看证据时间线、起草内外隔离书面反馈、流转复核与跟踪小行动随访。</p>
+              <p>
+                选定个案后，可在此分标签查看证据时间线、起草内外隔离书面反馈、流转复核与跟踪小行动随访。
+              </p>
             </div>
           )}
         </main>

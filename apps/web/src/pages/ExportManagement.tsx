@@ -1,28 +1,40 @@
-// Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
-import { useCallback, useEffect, useMemo, useState } from "react";
+// Author: Antigravity | Date: 2026-12-14 | Tool created by Antigravity
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ADMIN_EXPORT_TYPES } from "../../../../shared/constants/api";
 import type { RecentExportsSummary, ResearchCapabilitySummary } from "../../../../shared/types/api";
 import { copyToClipboard } from "../components/admin/benchmarkLabels";
-import { PageHeader } from "../components/WebUi";
-import { DomainApiError } from "../services/domains/httpClient";
 import {
-  downloadResearchExport,
-  fetchResearchExport,
+  useWorkbenchShortcuts,
+  WbKpiCard,
+  WbPaginationBar,
+  WbSegmentedTabs,
+  type WbSegmentedOption,
+} from "../components/admin/WorkbenchPrimitives";
+import { PageHeader } from "../components/WebUi";
+import { AppLink } from "../router";
+import {
+  CODEBOOK_APPLICABLE_TYPES,
+  DomainApiError,
+  EXPORT_ALL_ROW_CAP,
+  exportWorkbenchApi,
   formatResearchSyncError,
-  listAssessmentCatalog,
+  HIGH_RISK_CHECKED_EXPORT_TYPES,
+  HIGH_RISK_TEXT_SOURCES,
   parseDelimitedMatrix,
   RESEARCH_TEXT_SOURCES,
+  STUDY_BATCH_SUPPORTED_TYPES,
   triggerBlobDownload,
   type ResearchAssessmentCatalogItem,
   type ResearchExportAudience,
   type ResearchExportFormat,
   type ResearchExportLimit,
+  type ResearchExportParams,
   type ResearchMissingValue,
   type ResearchTextSourceKey,
   type ResearchWideExportType,
-} from "../services/domains/researchSyncApi";
-import { formatSafeHomeError, SafeHomeApiClient } from "../services/safehomeApi";
+  type TextAnalysisSummaryPayload,
+} from "../services/domains/exportWorkbenchApi";
 
 type ExportType = (typeof ADMIN_EXPORT_TYPES)[number];
 type ExportTabKey = "research" | "standard" | "summary" | "history";
@@ -31,6 +43,12 @@ type DatePresetKey = "all" | "7d" | "30d" | "semester" | "custom";
 interface ToastMessage {
   text: string;
   tone: "success" | "info" | "error";
+}
+
+interface StructuredError {
+  status: number;
+  code: string;
+  message: string;
 }
 
 interface TablePreviewData {
@@ -42,7 +60,16 @@ interface TablePreviewData {
   codebookCount?: number;
 }
 
-const api = new SafeHomeApiClient();
+interface HighRiskConfirmState {
+  targetTab: "research" | "standard";
+  mode: "preview" | "download";
+  exportTypeLabel: string;
+  message: string;
+  frozenParams: ResearchExportParams;
+}
+
+const ADMIN_REFRESH_EVENT = "safehome:admin-refresh";
+const MAX_HISTORY_SEARCH_LEN = 100;
 
 const RESEARCH_WIDE_TYPES: ReadonlyArray<{
   id: ResearchWideExportType;
@@ -81,12 +108,21 @@ const RESEARCH_WIDE_TYPES: ReadonlyArray<{
   },
 ];
 
-const FORMAT_OPTIONS: ReadonlyArray<{ value: ResearchExportFormat; label: string; badge: string }> = [
+const BASE_FORMAT_OPTIONS: ReadonlyArray<{
+  value: Exclude<ResearchExportFormat, "codebook">;
+  label: string;
+  badge: string;
+}> = [
   { value: "csv_bom", label: "CSV（UTF-8 BOM，Excel 直接打开推荐）", badge: "CSV BOM" },
   { value: "tsv", label: "TSV（制表符分隔，R / SPSS 友好）", badge: "TSV" },
   { value: "json", label: "JSON（结构化对象数组）", badge: "JSON" },
-  { value: "codebook", label: "宽表 + 变量词典（JSON 打包）", badge: "宽表+词典" },
 ];
+
+const CODEBOOK_FORMAT_OPTION = {
+  value: "codebook" as const,
+  label: "宽表 + 变量词典（JSON 打包，词典含家长双量表与学生画像）",
+  badge: "宽表+词典",
+};
 
 const MISSING_VALUE_OPTIONS: ReadonlyArray<{ value: ResearchMissingValue; label: string }> = [
   { value: "blank", label: "留空（默认）" },
@@ -145,7 +181,7 @@ const EXPORT_TYPE_NOTES: Record<ExportType, string> = {
   parent_assessments: "导出家长双量表报告均分与质量标记。",
   raw_wide: "导出家长双量表原始宽表（仅含同意研究授权的数据）。",
   long: "导出家长双量表长表（仅含同意研究授权的数据）。",
-  codebook: "导出量表题目、维度与反向计分变量说明表。",
+  codebook: "导出家长双量表与学生画像的题目、维度及反向计分变量说明表。",
   reports: "导出已保存的周度复盘记录。",
   supervision: "导出人工支持请求及处理进度。",
   cards: "导出当前训练卡配置表快照。",
@@ -177,11 +213,6 @@ const SUMMARY_MODULE_META: Record<
   },
 };
 
-const SUMMARY_REASON_ZH: Record<string, string> = {
-  offline_output_missing: "离线聚合产物尚未生成，可前往在线分析任务触发运行。",
-  offline_output_invalid: "离线聚合文件校验未通过，请重新生成后复查。",
-};
-
 const SENSITIVE_PREVIEW_FIELDS = new Set([
   "event_description",
   "raw_text",
@@ -201,6 +232,85 @@ const SENSITIVE_PREVIEW_FIELDS = new Set([
   "supervisor_reply",
   "reflection",
 ]);
+
+function classifyError(error: unknown, fallback: string): StructuredError {
+  if (error instanceof DomainApiError) {
+    if (error.status === 401) {
+      return {
+        status: 401,
+        code: error.code,
+        message: "当前登录会话已过期或尚未认证，请重新登录后再执行研究数据导出。",
+      };
+    }
+    if (error.status === 403) {
+      return {
+        status: 403,
+        code: error.code,
+        message: error.message || "当前账号暂无执行该操作的权限，请联系项目管理员确认授权范围。",
+      };
+    }
+    return {
+      status: error.status,
+      code: error.code,
+      message: formatResearchSyncError(error, fallback),
+    };
+  }
+  return {
+    status: 0,
+    code: "unknown_error",
+    message: formatResearchSyncError(error, fallback),
+  };
+}
+
+function describeSummaryUnavailable(reasonCode: string): {
+  badge: string;
+  tone: "wbPill--danger" | "wbPill--warn" | "wbPill--neutral";
+  detail: string;
+} {
+  if (reasonCode === "privacy_gate_structural_failed") {
+    return {
+      badge: "隐私闸门拦截",
+      tone: "wbPill--danger",
+      detail:
+        "独立结构化隐私校验检测到受限字段或标记异常，该离线摘要已被系统自动拦截，禁止展示或下载。",
+    };
+  }
+  if (reasonCode === "privacy_gate_failed") {
+    return {
+      badge: "隐私校验未通过",
+      tone: "wbPill--danger",
+      detail:
+        "离线聚合产物的隐私声明校验未通过，已被系统拦截，请核查离线脱敏管线后重新生成。",
+    };
+  }
+  if (reasonCode === "offline_output_insufficient_data") {
+    return {
+      badge: "样本不足已抑制",
+      tone: "wbPill--warn",
+      detail: "当前样本量未满足最小隐私保护阈值，统计指标已按规则抑制展示。",
+    };
+  }
+  if (reasonCode === "offline_output_empty") {
+    return {
+      badge: "产物为空",
+      tone: "wbPill--neutral",
+      detail: "离线聚合文件已读取但当前无可汇总数据记录。",
+    };
+  }
+  if (reasonCode === "offline_output_validation_failed" || reasonCode === "offline_output_invalid") {
+    return {
+      badge: "文件校验失败",
+      tone: "wbPill--danger",
+      detail: "离线聚合产物格式或统计指标完整性校验未通过，请重新执行离线汇总脚本并复核。",
+    };
+  }
+  return {
+    badge: "尚未生成",
+    tone: "wbPill--warn",
+    detail:
+      "离线聚合产物尚未生成，须由服务端离线分析脚本生成并通过独立隐私闸门校验后才可下载。",
+  };
+}
 
 function formatIsoDate(date: Date): string {
   const year = date.getFullYear();
@@ -223,7 +333,6 @@ function computePresetRange(preset: Exclude<DatePresetKey, "custom">): { from: s
     start.setDate(start.getDate() - 29);
     return { from: formatIsoDate(start), to };
   }
-  // 本学期：9 月至次年 1 月按 9 月 1 日起，2 月至 8 月按 2 月 1 日起
   const month = today.getMonth() + 1;
   const startYear = month === 1 ? today.getFullYear() - 1 : today.getFullYear();
   const startMonth = month >= 2 && month <= 8 ? "02" : "09";
@@ -265,10 +374,11 @@ function cleanScaleGridTitle(title: string): string {
 }
 
 function formatFormatBadge(value?: string): string {
-  const found = FORMAT_OPTIONS.find((item) => item.value === value);
+  if (value === "codebook") return CODEBOOK_FORMAT_OPTION.badge;
+  const found = BASE_FORMAT_OPTIONS.find((item) => item.value === value);
   if (found) return found.badge;
   if (value === "csv") return "CSV";
-  return (value || "CSV BOM").toUpperCase();
+  return value ? value.toUpperCase() : "已审计";
 }
 
 function buildStructuredPreview(
@@ -393,7 +503,7 @@ function StructuredExportPreview({
         <span className="wbPill wbPill--neutral">{formatFormatBadge(preview.format)}</span>
         {typeof preview.codebookCount === "number" ? (
           <span className="wbPill wbPill--teal wbTabular">
-            附带变量词典 {preview.codebookCount} 项
+            附带家长双量表与学生画像词典 {preview.codebookCount} 项
           </span>
         ) : null}
       </div>
@@ -446,17 +556,18 @@ function StructuredExportPreview({
 export function ExportManagement() {
   const [activeTab, setActiveTab] = useState<ExportTabKey>("research");
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [authBannerError, setAuthBannerError] = useState<StructuredError | null>(null);
 
   const [capabilities, setCapabilities] = useState<ResearchCapabilitySummary | null>(null);
   const [capabilitiesLoading, setCapabilitiesLoading] = useState(true);
+  const [capabilitiesError, setCapabilitiesError] = useState<StructuredError | null>(null);
 
-  // Tab 1: 科研宽表与脱敏文本导出
+  // Tab 1: 科研宽表与脱敏文本导出（后端 4 类科研表均不支持 study_batch，页面不再提供/提交该参数）
   const [researchType, setResearchType] = useState<ResearchWideExportType>("assessment_person_wide");
   const [researchLimit, setResearchLimit] = useState<ResearchExportLimit>(1000);
-  const [researchFormat, setResearchFormat] = useState<ResearchExportFormat>("csv_bom");
+  const [researchFormat, setResearchFormat] = useState<Exclude<ResearchExportFormat, "codebook">>("csv_bom");
   const [researchMissingValue, setResearchMissingValue] = useState<ResearchMissingValue>("blank");
   const [researchAudience, setResearchAudience] = useState<ResearchExportAudience>("all");
-  const [researchStudyBatch, setResearchStudyBatch] = useState("");
   const [researchCatalog, setResearchCatalog] = useState<ResearchAssessmentCatalogItem[]>([]);
   const [researchCatalogLoading, setResearchCatalogLoading] = useState(false);
   const [researchCatalogNote, setResearchCatalogNote] = useState("");
@@ -495,22 +606,37 @@ export function ExportManagement() {
   const [standardError, setStandardError] = useState("");
   const [standardPreview, setStandardPreview] = useState<TablePreviewData | null>(null);
 
-  // Tab 3: 离线聚合摘要
-  const [textSummary, setTextSummary] = useState<{
-    items: Record<string, Record<string, unknown>>;
-    raw_text_included: boolean;
-    boundary_notice: string;
-  } | null>(null);
-  const [textSummaryLoading, setTextSummaryLoading] = useState(false);
+  // Unified 409 high-risk secondary confirmation dialog
+  const [highRiskPrompt, setHighRiskPrompt] = useState<HighRiskConfirmState | null>(null);
+  const highRiskDialogRef = useRef<HTMLDialogElement | null>(null);
 
-  // Tab 4: 导出审计记录（支持 P7-03 分页与筛选）
+  // Tab 3: 离线聚合摘要
+  const [textSummary, setTextSummary] = useState<TextAnalysisSummaryPayload | null>(null);
+  const [textSummaryLoading, setTextSummaryLoading] = useState(false);
+  const [textSummaryError, setTextSummaryError] = useState<StructuredError | null>(null);
+
+  // Tab 4: 导出审计记录（服务端真分页 + reqSeqRef 防旧响应）
   const [exportHistory, setExportHistory] = useState<RecentExportsSummary | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<StructuredError | null>(null);
   const [historyLimit, setHistoryLimit] = useState(20);
-  const [historyOffset, setHistoryOffset] = useState(0);
+  const [historyPage, setHistoryPage] = useState(1);
   const [historyTypeFilter, setHistoryTypeFilter] = useState("");
   const [historySearchDraft, setHistorySearchDraft] = useState("");
   const [historySearchQuery, setHistorySearchQuery] = useState("");
+  const [historyReloadNonce, setHistoryReloadNonce] = useState(0);
+
+  // Refs for stale-response guards, aborts, and keyboard shortcuts
+  const capReqSeqRef = useRef(0);
+  const capAbortRef = useRef<AbortController | null>(null);
+  const catalogReqSeqRef = useRef(0);
+  const catalogAbortRef = useRef<AbortController | null>(null);
+  const summaryReqSeqRef = useRef(0);
+  const summaryAbortRef = useRef<AbortController | null>(null);
+  const historyReqSeqRef = useRef(0);
+  const historyAbortRef = useRef<AbortController | null>(null);
+  const scaleSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const historySearchInputRef = useRef<HTMLInputElement | null>(null);
 
   const notify = useCallback((text: string, tone: ToastMessage["tone"] = "success") => {
     setToast({ text, tone });
@@ -522,11 +648,39 @@ export function ExportManagement() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  useEffect(() => {
+    const dialog = highRiskDialogRef.current;
+    if (!dialog) return;
+    if (highRiskPrompt) {
+      if (!dialog.open) dialog.showModal();
+    } else if (dialog.open) {
+      dialog.close();
+    }
+  }, [highRiskPrompt]);
+
   const canExportRawTables = Boolean(capabilities?.capability_ids.includes("research.export"));
   const activeResearchMeta = useMemo(
     () => RESEARCH_WIDE_TYPES.find((item) => item.id === researchType) || RESEARCH_WIDE_TYPES[0],
     [researchType],
   );
+
+  const researchSupportsHighRisk =
+    researchType === "texts" && HIGH_RISK_TEXT_SOURCES.has(selectedTextSource);
+
+  const canFilterByUser = !["cards", "codebook", "raw_wide", "long"].includes(exportType);
+  const canFilterByDate = !["cards", "codebook"].includes(exportType);
+  const canFilterByModule = exportType === "records";
+  const canFilterByBatch = STUDY_BATCH_SUPPORTED_TYPES.has(exportType);
+  const standardSupportsCodebook = CODEBOOK_APPLICABLE_TYPES.has(exportType);
+  const standardSupportsHighRisk = HIGH_RISK_CHECKED_EXPORT_TYPES.has(exportType);
+  const selectedNote = EXPORT_TYPE_NOTES[exportType];
+
+  const standardFormatOptions = useMemo(() => {
+    if (standardSupportsCodebook && exportType !== "codebook") {
+      return [...BASE_FORMAT_OPTIONS, CODEBOOK_FORMAT_OPTION];
+    }
+    return BASE_FORMAT_OPTIONS;
+  }, [exportType, standardSupportsCodebook]);
 
   const filteredScales = useMemo(() => {
     const q = scaleSearch.trim().toLowerCase();
@@ -539,100 +693,253 @@ export function ExportManagement() {
     );
   }, [researchCatalog, scaleSearch]);
 
-  const refreshHistory = useCallback(
-    async (opts?: { limit?: number; offset?: number; type?: string; q?: string }) => {
-      const nextLimit = opts?.limit ?? historyLimit;
-      const nextOffset = opts?.offset ?? historyOffset;
-      const nextType = opts?.type ?? historyTypeFilter;
-      const nextQ = opts?.q ?? historySearchQuery;
-      setHistoryLoading(true);
-      try {
-        const history = await api.getExportHistory({
-          limit: nextLimit,
-          offset: nextOffset,
-          type: nextType || undefined,
-          q: nextQ.trim() || undefined,
-        });
-        setExportHistory(history);
-      } catch {
-        // ignore if role lacks access
-      } finally {
-        setHistoryLoading(false);
+  const refreshCapabilities = useCallback(async (switchTabIfRestricted = false) => {
+    const seq = ++capReqSeqRef.current;
+    capAbortRef.current?.abort();
+    const controller = new AbortController();
+    capAbortRef.current = controller;
+
+    setCapabilitiesLoading(true);
+    setCapabilitiesError(null);
+    try {
+      const cap = await exportWorkbenchApi.getResearchCapabilities({ signal: controller.signal });
+      if (seq !== capReqSeqRef.current) return;
+      setCapabilities(cap);
+      setAuthBannerError(null);
+      if (switchTabIfRestricted && !cap.capability_ids.includes("research.export")) {
+        setActiveTab("summary");
       }
-    },
-    [historyLimit, historyOffset, historySearchQuery, historyTypeFilter],
-  );
+    } catch (error) {
+      if (error instanceof DomainApiError && error.code === "aborted") return;
+      if (seq !== capReqSeqRef.current) return;
+      const structured = classifyError(error, "账号研究导出权限核验失败，请刷新重试。");
+      setCapabilities(null);
+      setCapabilitiesError(structured);
+      if (structured.status === 401) {
+        setAuthBannerError(structured);
+      }
+    } finally {
+      if (seq === capReqSeqRef.current) {
+        setCapabilitiesLoading(false);
+      }
+    }
+  }, []);
 
   const refreshResearchCatalog = useCallback(async () => {
+    const seq = ++catalogReqSeqRef.current;
+    catalogAbortRef.current?.abort();
+    const controller = new AbortController();
+    catalogAbortRef.current = controller;
+
     setResearchCatalogLoading(true);
     setResearchCatalogNote("");
     try {
-      const items = await listAssessmentCatalog();
+      const items = await exportWorkbenchApi.listAssessmentCatalog({ signal: controller.signal });
+      if (seq !== catalogReqSeqRef.current) return;
       setResearchCatalog(items);
       setSelectedWorksheetId((current) => current || items[0]?.id || "");
     } catch (error) {
-      setResearchCatalogNote(
-        formatResearchSyncError(error, "量表目录加载失败，可点击「刷新量表目录」重试。"),
-      );
-    } finally {
-      setResearchCatalogLoading(false);
-    }
-  }, []);
-
-  const refreshTextSummary = useCallback(async (showToast = false) => {
-    setTextSummaryLoading(true);
-    try {
-      const payload = await api.getTextAnalysisSummary();
-      setTextSummary(payload);
-      if (showToast) notify("离线聚合摘要已刷新。", "success");
-    } catch (error) {
-      notify(formatSafeHomeError(error, "离线文本分析摘要读取失败，请稍后重试。"), "error");
-    } finally {
-      setTextSummaryLoading(false);
-    }
-  }, [notify]);
-
-  useEffect(() => {
-    let active = true;
-    async function init() {
-      setCapabilitiesLoading(true);
-      const [capRes] = await Promise.allSettled([
-        api.getResearchCapabilities(),
-        refreshResearchCatalog(),
-        refreshTextSummary(false),
-        refreshHistory({ limit: 20, offset: 0, type: "", q: "" }),
-      ]);
-      if (!active) return;
-      if (capRes.status === "fulfilled") {
-        setCapabilities(capRes.value);
-        if (!capRes.value.capability_ids.includes("research.export")) {
-          setActiveTab("summary");
-        }
-      } else {
-        setCapabilities(null);
+      if (error instanceof DomainApiError && error.code === "aborted") return;
+      if (seq !== catalogReqSeqRef.current) return;
+      const structured = classifyError(error, "量表目录加载失败，可点击「刷新量表目录」重试。");
+      setResearchCatalogNote(structured.message);
+      if (structured.status === 401) {
+        setAuthBannerError(structured);
       }
-      setCapabilitiesLoading(false);
+    } finally {
+      if (seq === catalogReqSeqRef.current) {
+        setResearchCatalogLoading(false);
+      }
     }
-    void init();
-    return () => {
-      active = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Re-fetch history when filters/pagination change.
-  useEffect(() => {
-    void refreshHistory();
-  }, [refreshHistory]);
+  const refreshTextSummary = useCallback(
+    async (showToast = false) => {
+      const seq = ++summaryReqSeqRef.current;
+      summaryAbortRef.current?.abort();
+      const controller = new AbortController();
+      summaryAbortRef.current = controller;
 
-  const researchExportParams = useMemo(
+      setTextSummaryLoading(true);
+      setTextSummaryError(null);
+      try {
+        const payload = await exportWorkbenchApi.getTextAnalysisSummary({
+          signal: controller.signal,
+        });
+        if (seq !== summaryReqSeqRef.current) return;
+        setTextSummary(payload);
+        if (showToast) notify("离线聚合摘要已刷新。", "success");
+      } catch (error) {
+        if (error instanceof DomainApiError && error.code === "aborted") return;
+        if (seq !== summaryReqSeqRef.current) return;
+        const structured = classifyError(error, "离线文本分析摘要读取失败，已停用旧摘要下载。");
+        // Critical: clear stale downloadable summary state on refresh failure.
+        setTextSummary(null);
+        setTextSummaryError(structured);
+        if (structured.status === 401) {
+          setAuthBannerError(structured);
+        }
+        if (showToast) notify(structured.message, "error");
+      } finally {
+        if (seq === summaryReqSeqRef.current) {
+          setTextSummaryLoading(false);
+        }
+      }
+    },
+    [notify],
+  );
+
+  // Initial mount: capabilities + catalog + summary (history is loaded once by its dedicated effect below)
+  useEffect(() => {
+    void refreshCapabilities(true);
+    void refreshResearchCatalog();
+    void refreshTextSummary(false);
+    return () => {
+      capAbortRef.current?.abort();
+      catalogAbortRef.current?.abort();
+      summaryAbortRef.current?.abort();
+    };
+  }, [refreshCapabilities, refreshResearchCatalog, refreshTextSummary]);
+
+  // Single authoritative effect for history loading (no duplicate mount call)
+  useEffect(() => {
+    const seq = ++historyReqSeqRef.current;
+    historyAbortRef.current?.abort();
+    const controller = new AbortController();
+    historyAbortRef.current = controller;
+
+    setHistoryLoading(true);
+    setHistoryError(null);
+    const offset = (historyPage - 1) * historyLimit;
+
+    void exportWorkbenchApi
+      .getExportHistory(
+        {
+          limit: historyLimit,
+          offset,
+          type: historyTypeFilter || undefined,
+          q: historySearchQuery || undefined,
+        },
+        { signal: controller.signal },
+      )
+      .then((history) => {
+        if (seq !== historyReqSeqRef.current) return;
+        setExportHistory(history);
+      })
+      .catch((error) => {
+        if (error instanceof DomainApiError && error.code === "aborted") return;
+        if (seq !== historyReqSeqRef.current) return;
+        const structured = classifyError(error, "导出审计记录读取失败，请稍后重试。");
+        setExportHistory(null);
+        setHistoryError(structured);
+        if (structured.status === 401) {
+          setAuthBannerError(structured);
+        }
+      })
+      .finally(() => {
+        if (seq === historyReqSeqRef.current) {
+          setHistoryLoading(false);
+        }
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [historyLimit, historyPage, historyReloadNonce, historySearchQuery, historyTypeFilter]);
+
+  // Listen to global admin shell refresh event
+  useEffect(() => {
+    const onGlobalRefresh = () => {
+      setToast(null);
+      setHighRiskPrompt(null);
+      void refreshCapabilities(false);
+      void refreshResearchCatalog();
+      void refreshTextSummary(false);
+      setHistoryReloadNonce((n) => n + 1);
+    };
+    window.addEventListener(ADMIN_REFRESH_EVENT, onGlobalRefresh);
+    return () => window.removeEventListener(ADMIN_REFRESH_EVENT, onGlobalRefresh);
+  }, [refreshCapabilities, refreshResearchCatalog, refreshTextSummary]);
+
+  useWorkbenchShortcuts({
+    enabled: true,
+    onFocusSearch: () => {
+      if (activeTab === "research") {
+        scaleSearchInputRef.current?.focus();
+      } else if (activeTab === "history") {
+        historySearchInputRef.current?.focus();
+      }
+    },
+    onEscape: () => {
+      if (!researchLoading && !standardLoading) {
+        setHighRiskPrompt(null);
+      }
+    },
+  });
+
+  function triggerHistoryReload() {
+    setHistoryReloadNonce((n) => n + 1);
+  }
+
+  function handleSwitchMainTab(nextTab: ExportTabKey) {
+    setActiveTab(nextTab);
+    setHighRiskPrompt(null);
+  }
+
+  function handleChangeResearchType(nextType: ResearchWideExportType) {
+    setResearchType(nextType);
+    setConfirmRawText(false);
+    setResearchHighRiskConfirmed(false);
+    setResearchError("");
+    setResearchPreview(null);
+    setHighRiskPrompt(null);
+  }
+
+  function handleChangeTextSource(nextSource: ResearchTextSourceKey) {
+    setSelectedTextSource(nextSource);
+    setConfirmRawText(false);
+    setResearchHighRiskConfirmed(false);
+    setResearchError("");
+    setResearchPreview(null);
+    setHighRiskPrompt(null);
+  }
+
+  function handleChangeStandardType(nextType: ExportType) {
+    setExportType(nextType);
+    // Synchronously clear high-risk confirmation, errors, preview, and unsupported parameters
+    setHighRiskConfirmed(false);
+    setStandardError("");
+    setStandardPreview(null);
+    setHighRiskPrompt(null);
+    if (!STUDY_BATCH_SUPPORTED_TYPES.has(nextType)) {
+      setStandardStudyBatch("");
+    }
+    if (["cards", "codebook", "raw_wide", "long"].includes(nextType)) {
+      setUserId("");
+    }
+    if (nextType !== "records") {
+      setModuleType("");
+    }
+    if (["cards", "codebook"].includes(nextType)) {
+      setDateFrom("");
+      setDateTo("");
+      setStandardDatePreset("all");
+      setStandardAudience("all");
+    }
+    if (standardFormat === "codebook" && (!CODEBOOK_APPLICABLE_TYPES.has(nextType) || nextType === "codebook")) {
+      setStandardFormat("csv_bom");
+    }
+  }
+
+  const researchExportParams = useMemo<ResearchExportParams>(
     () => ({
       type: researchType,
       limit: researchLimit,
       format: researchFormat,
       missing_value: researchMissingValue,
       audience: researchAudience,
-      study_batch: researchStudyBatch.trim() || undefined,
+      // Explicitly omitted: backend rejects study_batch on all 4 research export tables.
+      study_batch: undefined,
       research_ethics_purpose: researchEthicsPurpose.trim(),
       user_id: researchUserId.trim() || undefined,
       date_from: researchDateFrom || undefined,
@@ -661,7 +968,6 @@ export function ExportManagement() {
       researchHighRiskConfirmed,
       researchLimit,
       researchMissingValue,
-      researchStudyBatch,
       researchType,
       researchUserId,
       selectedTextSource,
@@ -669,6 +975,23 @@ export function ExportManagement() {
       selectedWorksheetIds,
     ],
   );
+
+  function buildStandardParams(): ResearchExportParams {
+    return {
+      type: exportType,
+      format: standardFormat,
+      missing_value: standardMissingValue,
+      audience: canFilterByDate ? standardAudience : "all",
+      study_batch: canFilterByBatch ? standardStudyBatch.trim() || undefined : undefined,
+      limit: standardLimit,
+      research_ethics_purpose: standardEthicsPurpose.trim(),
+      user_id: canFilterByUser ? userId.trim() || undefined : undefined,
+      module_type: canFilterByModule ? moduleType.trim() || undefined : undefined,
+      date_from: canFilterByDate ? dateFrom || undefined : undefined,
+      date_to: canFilterByDate ? dateTo || undefined : undefined,
+      confirm_high_risk: highRiskConfirmed || undefined,
+    };
+  }
 
   function toggleMultiWorksheet(worksheetId: string) {
     setSelectedWorksheetIds((current) =>
@@ -704,71 +1027,10 @@ export function ExportManagement() {
       return "导出单量表逐题宽表前，请先选择一份量表。";
     }
     if (researchType === "texts" && !confirmRawText) {
-      return "请勾选脱敏自由文本导出二次确认框后再继续。";
+      return "请先勾选脱敏自由文本导出二次确认框后再继续。";
     }
     return null;
   }
-
-  async function previewResearchExport() {
-    const validationError = validateResearchExport();
-    if (validationError) {
-      setResearchError(validationError);
-      return;
-    }
-    setResearchError("");
-    setResearchLoading(true);
-    try {
-      const result = await fetchResearchExport(researchExportParams);
-      setResearchPreview(buildStructuredPreview(result, researchType !== "texts"));
-      notify(
-        result.rowCount > 0
-          ? `预览已加载，共命中 ${result.rowCount.toLocaleString()} 行。`
-          : "当前筛选条件下暂无数据行。",
-        "success",
-      );
-      void refreshHistory();
-    } catch (error) {
-      if (error instanceof DomainApiError && error.code === "high_risk_export_confirmation_required") {
-        setResearchError(`${error.message} 请勾选下方「高风险记录二次确认」后重试。`);
-        return;
-      }
-      setResearchError(
-        formatResearchSyncError(error, "科研导出预览失败，请确认当前账号具备导出权限。"),
-      );
-    } finally {
-      setResearchLoading(false);
-    }
-  }
-
-  async function saveResearchExport() {
-    const validationError = validateResearchExport();
-    if (validationError) {
-      setResearchError(validationError);
-      return;
-    }
-    setResearchError("");
-    setResearchLoading(true);
-    try {
-      const result = await downloadResearchExport(researchExportParams);
-      setResearchPreview(buildStructuredPreview(result, researchType !== "texts"));
-      notify(
-        `已下载 ${result.filename}（共 ${result.rowCount.toLocaleString()} 行，用途已写入审计）。`,
-        "success",
-      );
-      await refreshHistory();
-    } catch (error) {
-      setResearchError(formatResearchSyncError(error, "下载失败，请确认当前账号具备导出权限。"));
-    } finally {
-      setResearchLoading(false);
-    }
-  }
-
-  const canFilterByUser = !["cards", "codebook", "raw_wide", "long"].includes(exportType);
-  const canFilterByDate = !["cards", "codebook"].includes(exportType);
-  const canFilterByModule = exportType === "records";
-  const canFilterByBatch = ["parent_assessments", "raw_wide", "long"].includes(exportType);
-  const needsHighRiskConfirmation = ["profile", "student_profiles", "records"].includes(exportType);
-  const selectedNote = EXPORT_TYPE_NOTES[exportType];
 
   function validateStandardExport(): string | null {
     const dateRangeError = canFilterByDate ? validateDateRange(dateFrom, dateTo) : null;
@@ -781,21 +1043,113 @@ export function ExportManagement() {
     return null;
   }
 
-  function buildStandardParams() {
-    return {
-      type: exportType,
-      format: standardFormat,
-      missing_value: standardMissingValue,
-      audience: standardAudience,
-      study_batch: standardStudyBatch.trim() || undefined,
-      limit: standardLimit,
-      research_ethics_purpose: standardEthicsPurpose.trim(),
-      user_id: canFilterByUser ? userId.trim() || undefined : undefined,
-      module_type: canFilterByModule ? moduleType.trim() || undefined : undefined,
-      date_from: canFilterByDate ? dateFrom || undefined : undefined,
-      date_to: canFilterByDate ? dateTo || undefined : undefined,
-      confirm_high_risk: highRiskConfirmed || undefined,
-    };
+  async function executeExportAction(
+    targetTab: "research" | "standard",
+    mode: "preview" | "download",
+    params: ResearchExportParams,
+  ) {
+    const isResearch = targetTab === "research";
+    if (isResearch) {
+      setResearchError("");
+      setResearchLoading(true);
+    } else {
+      setStandardError("");
+      setStandardLoading(true);
+    }
+
+    try {
+      const result =
+        mode === "download"
+          ? await exportWorkbenchApi.downloadExport(params)
+          : await exportWorkbenchApi.previewExport(params);
+      const maskSensitive = !(isResearch && params.type === "texts");
+      const previewData = buildStructuredPreview(result, maskSensitive);
+      if (isResearch) {
+        setResearchPreview(previewData);
+      } else {
+        setStandardPreview(previewData);
+      }
+      setHighRiskPrompt(null);
+      notify(
+        mode === "download"
+          ? `已下载 ${result.filename}（共 ${result.rowCount.toLocaleString()} 行，用途已写入审计）。`
+          : result.rowCount > 0
+            ? `预览已加载，共命中 ${result.rowCount.toLocaleString()} 行（展示前 ${previewData.rows.length} 行）。`
+            : "当前筛选条件下暂无可导出的数据行。",
+        "success",
+      );
+      triggerHistoryReload();
+    } catch (error) {
+      if (
+        error instanceof DomainApiError &&
+        error.status === 409 &&
+        error.code === "high_risk_export_confirmation_required" &&
+        !params.confirm_high_risk
+      ) {
+        const exportLabel =
+          params.type === "texts"
+            ? `${EXPORT_TYPE_LABELS[params.type] || params.type}（${
+                RESEARCH_TEXT_SOURCES.find((s) => s.id === params.source)?.label || params.source || "原文"
+              }）`
+            : EXPORT_TYPE_LABELS[params.type] || params.type;
+        setHighRiskPrompt({
+          targetTab,
+          mode,
+          exportTypeLabel: exportLabel,
+          message:
+            error.message ||
+            "本次导出范围包含高风险或需复核记录，请二次确认已获授权后再继续导出。",
+          frozenParams: { ...params, confirm_high_risk: true },
+        });
+        return;
+      }
+
+      setHighRiskPrompt(null);
+      const structured = classifyError(
+        error,
+        mode === "download"
+          ? "文件下载失败，请检查账号权限或筛选参数后重试。"
+          : "结构化预览读取失败，请检查账号权限或筛选参数后重试。",
+      );
+
+      if (structured.status === 401) {
+        setAuthBannerError(structured);
+      } else if (structured.status === 403) {
+        void refreshCapabilities(false);
+      } else if (structured.status === 409) {
+        triggerHistoryReload();
+      }
+
+      if (isResearch) {
+        setResearchError(structured.message);
+      } else {
+        setStandardError(structured.message);
+      }
+    } finally {
+      if (isResearch) {
+        setResearchLoading(false);
+      } else {
+        setStandardLoading(false);
+      }
+    }
+  }
+
+  async function previewResearchExport() {
+    const validationError = validateResearchExport();
+    if (validationError) {
+      setResearchError(validationError);
+      return;
+    }
+    await executeExportAction("research", "preview", researchExportParams);
+  }
+
+  async function saveResearchExport() {
+    const validationError = validateResearchExport();
+    if (validationError) {
+      setResearchError(validationError);
+      return;
+    }
+    await executeExportAction("research", "download", researchExportParams);
   }
 
   async function previewStandardExport() {
@@ -804,25 +1158,7 @@ export function ExportManagement() {
       setStandardError(err);
       return;
     }
-    setStandardError("");
-    setStandardLoading(true);
-    try {
-      const result = await fetchResearchExport(buildStandardParams());
-      setStandardPreview(buildStructuredPreview(result, true));
-      notify(
-        result.rowCount > 0
-          ? `已加载前 ${Math.min(8, result.rowCount)} 行脱敏结构预览（共 ${result.rowCount.toLocaleString()} 行）。`
-          : "当前筛选条件下暂无可导出记录。",
-        "success",
-      );
-      await refreshHistory();
-    } catch (error) {
-      setStandardError(
-        formatResearchSyncError(error, "读取失败，请确认当前账号已登录并具备导出权限。"),
-      );
-    } finally {
-      setStandardLoading(false);
-    }
+    await executeExportAction("standard", "preview", buildStandardParams());
   }
 
   async function saveStandardExport() {
@@ -831,27 +1167,22 @@ export function ExportManagement() {
       setStandardError(err);
       return;
     }
-    setStandardError("");
-    setStandardLoading(true);
-    try {
-      const result = await downloadResearchExport(buildStandardParams());
-      setStandardPreview(buildStructuredPreview(result, true));
-      notify(
-        `已下载 ${result.filename}（共 ${result.rowCount.toLocaleString()} 行，用途已记入审计）。`,
-        "success",
-      );
-      await refreshHistory();
-    } catch (error) {
-      setStandardError(
-        formatResearchSyncError(error, "导出失败，请确认当前账号已登录并具备导出权限。"),
-      );
-    } finally {
-      setStandardLoading(false);
+    await executeExportAction("standard", "download", buildStandardParams());
+  }
+
+  async function handleConfirmHighRiskExport() {
+    if (!highRiskPrompt) return;
+    const current = highRiskPrompt;
+    if (current.targetTab === "research") {
+      setResearchHighRiskConfirmed(true);
+    } else {
+      setHighRiskConfirmed(true);
     }
+    await executeExportAction(current.targetTab, current.mode, current.frozenParams);
   }
 
   function downloadTextSummaryJson() {
-    if (!textSummary) return;
+    if (!textSummary || textSummaryError) return;
     const jsonText = JSON.stringify(textSummary, null, 2);
     triggerBlobDownload(
       new Blob([jsonText], { type: "application/json; charset=utf-8" }),
@@ -861,14 +1192,15 @@ export function ExportManagement() {
   }
 
   async function copyTextSummaryJson() {
-    if (!textSummary) return;
+    if (!textSummary || textSummaryError) return;
     const ok = await copyToClipboard(JSON.stringify(textSummary, null, 2));
     notify(ok ? "已复制聚合摘要 JSON 到剪贴板。" : "复制失败，请手动复制。", ok ? "success" : "error");
   }
 
   const summaryCards = useMemo(() => {
+    if (!textSummary) return [];
     const keys = Object.keys(SUMMARY_MODULE_META);
-    const items = textSummary?.items || {};
+    const items = textSummary.items || {};
     const extraKeys = Object.keys(items).filter((k) => !keys.includes(k));
     return [...keys, ...extraKeys].map((key) => {
       const meta = SUMMARY_MODULE_META[key] || {
@@ -886,35 +1218,96 @@ export function ExportManagement() {
           : typeof raw.input_edge_count === "number"
             ? raw.input_edge_count
             : null;
+      const unavailableInfo = describeSummaryUnavailable(reasonCode);
       return {
         key,
         title: meta.title,
         description: meta.description,
         available,
+        badge: available ? "已通过校验" : unavailableInfo.badge,
+        badgeTone: available ? ("wbPill--teal" as const) : unavailableInfo.tone,
         reasonText: available
-          ? "已通过隐私门槛与去标识化校验，可直接导出聚合指标。"
-          : SUMMARY_REASON_ZH[reasonCode] || "离线聚合产物尚未生成，可前往在线分析任务触发运行。",
+          ? "已通过独立隐私闸门与去标识化校验，可导出脱敏聚合指标。"
+          : unavailableInfo.detail,
         filename,
         recordCount,
       };
     });
   }, [textSummary]);
 
+  const availableSummaryCount = useMemo(
+    () => summaryCards.filter((card) => card.available).length,
+    [summaryCards],
+  );
+
   const totalHistory = exportHistory?.total_count ?? 0;
   const historyItems = exportHistory?.items || [];
-  const hasPrevPage = historyOffset > 0;
-  const hasNextPage = Boolean(exportHistory?.has_more);
-  const pageStart = totalHistory === 0 ? 0 : historyOffset + 1;
-  const pageEnd = Math.min(historyOffset + historyItems.length, totalHistory);
+  const historyHasMore = Boolean(exportHistory?.has_more);
+
+  const tabOptions = useMemo<ReadonlyArray<WbSegmentedOption<ExportTabKey>>>(
+    () => [
+      { value: "research", label: "科研宽表与脱敏文本" },
+      { value: "standard", label: "常规业务数据表", count: ADMIN_EXPORT_TYPES.length },
+      {
+        value: "summary",
+        label: "离线聚合摘要",
+        count: summaryCards.length ? availableSummaryCount : undefined,
+      },
+      {
+        value: "history",
+        label: "导出审计记录",
+        count: exportHistory ? totalHistory : undefined,
+      },
+    ],
+    [availableSummaryCount, exportHistory, summaryCards.length, totalHistory],
+  );
+
+  const exportBusy = researchLoading || standardLoading;
 
   function renderPermissionGateNotice() {
+    if (capabilitiesError) {
+      return (
+        <section className="wbPane wbBenchPane" aria-label="权限核验异常提示">
+          <div className="wbPaneHeader">
+            <div>
+              <h2>无法确认当前账号导出权限</h2>
+              <p className="rdScopeFootnote">{capabilitiesError.message}</p>
+            </div>
+            <span className="wbPill wbPill--danger">权限核验失败</span>
+          </div>
+          <div className="wbActionRow">
+            {capabilitiesError.status === 401 ? (
+              <AppLink className="primaryButton" to="/login">
+                前往重新登录
+              </AppLink>
+            ) : (
+              <button
+                type="button"
+                className="primaryButton wbAutoBtn"
+                onClick={() => void refreshCapabilities(false)}
+              >
+                重新核验导出权限
+              </button>
+            )}
+            <button
+              type="button"
+              className="secondaryButton wbAutoBtn"
+              onClick={() => handleSwitchMainTab("summary")}
+            >
+              查看离线聚合摘要
+            </button>
+          </div>
+        </section>
+      );
+    }
+
     return (
       <section className="wbPane wbBenchPane" aria-label="研究成员导出范围说明">
         <div className="wbPaneHeader">
           <div>
             <h2>当前账号权限范围：聚合摘要与只读目录</h2>
             <p className="rdScopeFootnote">
-              原始数据宽表与脱敏自由文本导出仅面向项目管理员开放；研究成员可直接导出离线聚合分析摘要，或前往在线分析任务导出合成聚合产物。
+              原始数据宽表与脱敏自由文本导出仅面向项目管理员开放；研究成员可导出经独立隐私闸门校验的离线聚合摘要，或前往在线分析任务查看合成基准产物。
             </p>
           </div>
           <span className="wbPill wbPill--neutral">
@@ -922,16 +1315,16 @@ export function ExportManagement() {
           </span>
         </div>
         <div className="wbActionRow">
-          <a className="secondaryButton" href="/research/analysis">
-            前往在线分析任务导出产物
-          </a>
-          <a className="secondaryButton" href="/research/benchmarks">
+          <AppLink className="secondaryButton" to="/research/analysis">
+            前往在线分析任务（合成基准）
+          </AppLink>
+          <AppLink className="secondaryButton" to="/research/benchmarks">
             前往离线基准与群体网络
-          </a>
+          </AppLink>
           <button
             type="button"
             className="wbTonalBtn wbAutoBtn"
-            onClick={() => setActiveTab("summary")}
+            onClick={() => handleSwitchMainTab("summary")}
           >
             查看离线聚合摘要
           </button>
@@ -950,11 +1343,13 @@ export function ExportManagement() {
           </p>
         </div>
         <div className="dashboardActions">
-          <a className="secondaryButton" href="/dashboard">
+          <AppLink className="secondaryButton" to="/dashboard">
             返回总览
-          </a>
+          </AppLink>
           {capabilitiesLoading ? (
             <span className="wbPill wbPill--neutral">核验导出权限中...</span>
+          ) : capabilitiesError ? (
+            <span className="wbPill wbPill--danger">权限状态待核验</span>
           ) : (
             <span className={`wbPill ${canExportRawTables ? "wbPill--teal" : "wbPill--warn"}`}>
               {canExportRawTables ? "已开通完整研究导出" : "仅开放聚合摘要导出"}
@@ -962,6 +1357,20 @@ export function ExportManagement() {
           )}
         </div>
       </PageHeader>
+
+      {authBannerError ? (
+        <div className="wbToast wbToast--error" role="alert">
+          <div className="wbDetailBlock">
+            <strong>登录会话已失效</strong>
+            <p className="wbMutedNote">{authBannerError.message}</p>
+            <div className="wbPillGroup">
+              <AppLink className="primaryButton" to="/login">
+                前往重新登录
+              </AppLink>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {toast ? (
         <div
@@ -981,47 +1390,85 @@ export function ExportManagement() {
         </div>
       ) : null}
 
+      <div className="wbKpiStrip wbKpiStrip--4" aria-label="研究导出状态总览">
+        <WbKpiCard
+          label="导出权限范围"
+          value={
+            capabilitiesLoading
+              ? "核验中"
+              : capabilitiesError
+                ? "核验失败"
+                : canExportRawTables
+                  ? "完整研究导出"
+                  : "聚合摘要只读"
+          }
+          meta={
+            capabilitiesError
+              ? "请重新登录或重试核验"
+              : capabilities?.formal_role
+                ? `正式角色：${
+                    capabilities.formal_role === "admin"
+                      ? "项目管理员"
+                      : capabilities.formal_role === "supervisor"
+                        ? "督导"
+                        : "研究员"
+                  }`
+                : "待确认账号角色"
+          }
+          tone={capabilitiesError ? "danger" : canExportRawTables ? "teal" : "warn"}
+        />
+        <WbKpiCard
+          label="开放量表目录"
+          value={researchCatalogLoading ? "..." : `${researchCatalog.length} 份`}
+          meta={researchCatalogNote ? "目录读取异常，请刷新" : "可用于多量表并排与逐题宽表"}
+          tone={researchCatalogNote ? "warn" : "default"}
+          onClick={() => handleSwitchMainTab("research")}
+          active={activeTab === "research"}
+        />
+        <WbKpiCard
+          label="离线聚合摘要"
+          value={
+            textSummaryLoading
+              ? "..."
+              : textSummaryError
+                ? "读取失败"
+                : `${availableSummaryCount} / ${summaryCards.length}`
+          }
+          meta={
+            textSummaryError
+              ? "已锁定旧摘要下载，请重试"
+              : "通过独立隐私闸门的可用模块"
+          }
+          tone={textSummaryError ? "danger" : availableSummaryCount > 0 ? "teal" : "warn"}
+          onClick={() => handleSwitchMainTab("summary")}
+          active={activeTab === "summary"}
+        />
+        <WbKpiCard
+          label="导出审计记录"
+          value={historyLoading && !exportHistory ? "..." : historyError ? "受限 / 失败" : totalHistory}
+          meta={
+            historyError
+              ? historyError.status === 403
+                ? "当前角色无审计读取权限"
+                : "审计读取异常，请重试"
+              : exportHistory?.latest_at
+                ? `最近导出：${formatTime(exportHistory.latest_at)}`
+                : "暂无导出审计记录"
+          }
+          tone={historyError ? "danger" : "default"}
+          onClick={() => handleSwitchMainTab("history")}
+          active={activeTab === "history"}
+        />
+      </div>
+
       <div className="wbToolbar wbToolbar--split">
-        <div className="wbSegmented" role="tablist" aria-label="研究数据导出页签">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "research"}
-            className="wbSegmentedBtn"
-            onClick={() => setActiveTab("research")}
-          >
-            科研宽表与脱敏文本
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "standard"}
-            className="wbSegmentedBtn"
-            onClick={() => setActiveTab("standard")}
-          >
-            常规业务数据表
-            <span className="wbSegmentedCount wbTabular">{ADMIN_EXPORT_TYPES.length}</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "summary"}
-            className="wbSegmentedBtn"
-            onClick={() => setActiveTab("summary")}
-          >
-            离线聚合摘要
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "history"}
-            className="wbSegmentedBtn"
-            onClick={() => setActiveTab("history")}
-          >
-            导出审计记录
-            <span className="wbSegmentedCount wbTabular">{totalHistory}</span>
-          </button>
-        </div>
+        <WbSegmentedTabs
+          options={tabOptions}
+          value={activeTab}
+          onChange={handleSwitchMainTab}
+          ariaLabel="研究数据导出页签"
+          layoutId="admin16-export-tabs"
+        />
       </div>
 
       {activeTab === "research" ? (
@@ -1034,7 +1481,7 @@ export function ExportManagement() {
                 <div>
                   <h2>科研宽表与脱敏文本导出</h2>
                   <p className="rdScopeFootnote">
-                    适配 SPSS、R 与 Excel 统计分析，支持多格式、缺失值编码、人群与批次筛选。
+                    适配 SPSS、R 与 Excel 统计分析，支持多格式、缺失值编码与时间人群筛选。
                   </p>
                 </div>
                 <button
@@ -1051,11 +1498,9 @@ export function ExportManagement() {
                 科研表类型
                 <select
                   value={researchType}
-                  onChange={(event) => {
-                    setResearchType(event.target.value as ResearchWideExportType);
-                    setConfirmRawText(false);
-                    setResearchError("");
-                  }}
+                  onChange={(event) =>
+                    handleChangeResearchType(event.target.value as ResearchWideExportType)
+                  }
                 >
                   {RESEARCH_WIDE_TYPES.map((item) => (
                     <option key={item.id} value={item.id}>
@@ -1104,9 +1549,10 @@ export function ExportManagement() {
                   <div className="wbScalePickerTools">
                     <div className="wbSearchBox wbScaleSearch">
                       <input
+                        ref={scaleSearchInputRef}
                         value={scaleSearch}
                         onChange={(event) => setScaleSearch(event.target.value)}
-                        placeholder="搜索量表名称或国际简称（如 AAQ-II / PHQ-9）..."
+                        placeholder="按 / 搜索量表名称或国际简称（如 AAQ-II / PHQ-9）..."
                         aria-label="搜索量表"
                       />
                       {scaleSearch ? (
@@ -1168,7 +1614,7 @@ export function ExportManagement() {
                     </div>
                   ) : (
                     <p className="wbMuted" style={{ margin: 0 }}>
-                      {researchCatalogNote || "未找到匹配量表，清空关键词可查看全部 33 份量表。"}
+                      {researchCatalogNote || "未找到匹配量表，清空关键词可查看全部开放量表。"}
                     </p>
                   )}
                 </div>
@@ -1179,10 +1625,9 @@ export function ExportManagement() {
                   脱敏文本来源
                   <select
                     value={selectedTextSource}
-                    onChange={(event) => {
-                      setSelectedTextSource(event.target.value as ResearchTextSourceKey);
-                      setConfirmRawText(false);
-                    }}
+                    onChange={(event) =>
+                      handleChangeTextSource(event.target.value as ResearchTextSourceKey)
+                    }
                   >
                     {RESEARCH_TEXT_SOURCES.map((source) => (
                       <option key={source.id} value={source.id}>
@@ -1259,31 +1704,23 @@ export function ExportManagement() {
                   </select>
                 </label>
                 <label className="wbFormField">
-                  授权批次（可选）
-                  <input
-                    type="text"
-                    value={researchStudyBatch}
-                    onChange={(event) => setResearchStudyBatch(event.target.value)}
-                    placeholder="例如：2026-autumn-pilot"
-                  />
+                  文件格式
+                  <select
+                    value={researchFormat}
+                    onChange={(event) =>
+                      setResearchFormat(
+                        event.target.value as Exclude<ResearchExportFormat, "codebook">,
+                      )
+                    }
+                  >
+                    {BASE_FORMAT_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
                 </label>
               </div>
-
-              <label className="wbFormField">
-                文件格式
-                <select
-                  value={researchFormat}
-                  onChange={(event) =>
-                    setResearchFormat(event.target.value as ResearchExportFormat)
-                  }
-                >
-                  {FORMAT_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
 
               <div className="wbEditorGrid2">
                 <label className="wbFormField">
@@ -1313,7 +1750,9 @@ export function ExportManagement() {
                   >
                     <option value="1000">最多 1,000 {activeResearchMeta.unit}</option>
                     <option value="5000">最多 5,000 {activeResearchMeta.unit}</option>
-                    <option value="all">全量导出（不截断）</option>
+                    <option value="all">
+                      大批量导出（最多 {EXPORT_ALL_ROW_CAP.toLocaleString()} {activeResearchMeta.unit}）
+                    </option>
                   </select>
                 </label>
               </div>
@@ -1382,14 +1821,18 @@ export function ExportManagement() {
                 </label>
               ) : null}
 
-              <label className="wbInlineCheckRow">
-                <input
-                  type="checkbox"
-                  checked={researchHighRiskConfirmed}
-                  onChange={(event) => setResearchHighRiskConfirmed(event.target.checked)}
-                />
-                <span>高风险记录二次确认（当导出结果命中高风险标记时需勾选）</span>
-              </label>
+              {researchSupportsHighRisk ? (
+                <label className="wbInlineCheckRow">
+                  <input
+                    type="checkbox"
+                    checked={researchHighRiskConfirmed}
+                    onChange={(event) => setResearchHighRiskConfirmed(event.target.checked)}
+                  />
+                  <span>
+                    高风险记录二次确认（日记或练习感想命中高风险标记时须确认；未勾选将弹窗提示复核）
+                  </span>
+                </label>
+              ) : null}
 
               {researchError ? (
                 <div className="wbToast wbToast--error" role="alert">
@@ -1402,7 +1845,7 @@ export function ExportManagement() {
                   className="secondaryButton wbAutoBtn"
                   type="button"
                   onClick={() => void previewResearchExport()}
-                  disabled={researchLoading}
+                  disabled={exportBusy}
                 >
                   {researchLoading ? "读取中..." : "预览结构表格"}
                 </button>
@@ -1410,7 +1853,7 @@ export function ExportManagement() {
                   className="primaryButton wbAutoBtn"
                   type="button"
                   onClick={() => void saveResearchExport()}
-                  disabled={researchLoading}
+                  disabled={exportBusy}
                 >
                   下载 {formatFormatBadge(researchFormat)} 文件
                 </button>
@@ -1439,7 +1882,6 @@ export function ExportManagement() {
                       : "全部时间"}
                     {" | "}
                     {AUDIENCE_OPTIONS.find((item) => item.value === researchAudience)?.label}
-                    {researchStudyBatch.trim() ? ` | 批次 ${researchStudyBatch.trim()}` : ""}
                   </span>
                 </div>
                 <div className="wbDetailKvRow">
@@ -1448,7 +1890,7 @@ export function ExportManagement() {
                     缺失值：{MISSING_VALUE_OPTIONS.find((i) => i.value === researchMissingValue)?.label}
                     {" | "}上限：
                     {researchLimit === "all"
-                      ? "全量导出"
+                      ? `最多 ${EXPORT_ALL_ROW_CAP.toLocaleString()} ${activeResearchMeta.unit}`
                       : `最多 ${researchLimit.toLocaleString()} ${activeResearchMeta.unit}`}
                   </span>
                 </div>
@@ -1456,7 +1898,7 @@ export function ExportManagement() {
                   <span className="wbDetailKvLabel">隐私脱敏口径</span>
                   <span className="wbDetailKvValue">
                     {researchType === "texts"
-                      ? "自动遮盖手机号、邮箱、证件号与 IP，人名校名需人工二次核查"
+                      ? "自动遮盖手机号、邮箱、证件号与 IP，人名校名需人工二次核查，命中高风险记录将强制二次确认"
                       : "默认匿名化编号，不含自由文本原文"}
                   </span>
                 </div>
@@ -1485,7 +1927,7 @@ export function ExportManagement() {
                 <div>
                   <h2>常规业务数据表导出</h2>
                   <p className="rdScopeFootnote">
-                    按模块与可选日期区间导出 17 类常规结构化数据表或变量词典。
+                    按模块与可选日期区间导出 {ADMIN_EXPORT_TYPES.length} 类常规结构化数据表或变量词典。
                   </p>
                 </div>
                 <span className="wbPill wbPill--neutral wbTabular">
@@ -1497,10 +1939,7 @@ export function ExportManagement() {
                 数据表类型
                 <select
                   value={exportType}
-                  onChange={(event) => {
-                    setExportType(event.target.value as ExportType);
-                    setStandardError("");
-                  }}
+                  onChange={(event) => handleChangeStandardType(event.target.value as ExportType)}
                 >
                   {ADMIN_EXPORT_TYPES.map((type) => (
                     <option key={type} value={type}>
@@ -1568,7 +2007,7 @@ export function ExportManagement() {
                 <label className="wbFormField">
                   人群筛选
                   <select
-                    value={standardAudience}
+                    value={canFilterByDate ? standardAudience : "all"}
                     disabled={!canFilterByDate}
                     onChange={(event) =>
                       setStandardAudience(event.target.value as ResearchExportAudience)
@@ -1582,13 +2021,15 @@ export function ExportManagement() {
                   </select>
                 </label>
                 <label className="wbFormField">
-                  授权批次（{canFilterByBatch ? "可选" : "当前表不适用"}）
+                  授权批次（{canFilterByBatch ? "可选" : "当前表不支持"}）
                   <input
                     type="text"
                     value={canFilterByBatch ? standardStudyBatch : ""}
                     disabled={!canFilterByBatch}
                     onChange={(event) => setStandardStudyBatch(event.target.value)}
-                    placeholder={canFilterByBatch ? "例如：2026-autumn-pilot" : "仅家长双量表支持批次"}
+                    placeholder={
+                      canFilterByBatch ? "例如：2026-autumn-pilot" : "仅家长双量表支持批次筛选"
+                    }
                   />
                 </label>
               </div>
@@ -1601,13 +2042,19 @@ export function ExportManagement() {
                     setStandardFormat(event.target.value as ResearchExportFormat)
                   }
                 >
-                  {FORMAT_OPTIONS.map((opt) => (
+                  {standardFormatOptions.map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {opt.label}
                     </option>
                   ))}
                 </select>
               </label>
+
+              {standardSupportsCodebook ? (
+                <p className="rdScopeFootnote" style={{ margin: 0 }}>
+                  词典范围说明：变量词典仅覆盖「家长双量表（SCS / IUS）」与「学生画像」量表题项与维度定义。
+                </p>
+              ) : null}
 
               <div className="wbEditorGrid2">
                 <label className="wbFormField">
@@ -1637,7 +2084,9 @@ export function ExportManagement() {
                   >
                     <option value="1000">最多 1,000 行</option>
                     <option value="5000">最多 5,000 行</option>
-                    <option value="all">全量导出</option>
+                    <option value="all">
+                      大批量导出（最多 {EXPORT_ALL_ROW_CAP.toLocaleString()} 行）
+                    </option>
                   </select>
                 </label>
               </div>
@@ -1706,14 +2155,16 @@ export function ExportManagement() {
                 </div>
               </div>
 
-              {needsHighRiskConfirmation ? (
+              {standardSupportsHighRisk ? (
                 <label className="wbInlineCheckRow">
                   <input
                     type="checkbox"
                     checked={highRiskConfirmed}
                     onChange={(event) => setHighRiskConfirmed(event.target.checked)}
                   />
-                  <span>确认本次导出可能包含高风险标记记录（不含自由文本原文）。</span>
+                  <span>
+                    高风险记录二次确认（当导出结果命中高风险或需复核标记时须确认；未勾选将在命中时弹出二次确认框）
+                  </span>
                 </label>
               ) : null}
 
@@ -1728,7 +2179,7 @@ export function ExportManagement() {
                   className="secondaryButton wbAutoBtn"
                   type="button"
                   onClick={() => void previewStandardExport()}
-                  disabled={standardLoading}
+                  disabled={exportBusy}
                 >
                   {standardLoading ? "读取中..." : "预览结构表格"}
                 </button>
@@ -1736,7 +2187,7 @@ export function ExportManagement() {
                   className="primaryButton wbAutoBtn"
                   type="button"
                   onClick={() => void saveStandardExport()}
-                  disabled={standardLoading}
+                  disabled={exportBusy}
                 >
                   下载 {formatFormatBadge(standardFormat)} 文件
                 </button>
@@ -1766,7 +2217,18 @@ export function ExportManagement() {
                       ? `${dateFrom || "不限"} 至 ${dateTo || "不限"}`
                       : "全部时间"}
                     {" | "}
-                    {AUDIENCE_OPTIONS.find((item) => item.value === standardAudience)?.label}
+                    {AUDIENCE_OPTIONS.find((item) => item.value === (canFilterByDate ? standardAudience : "all"))?.label}
+                    {canFilterByBatch && standardStudyBatch.trim()
+                      ? ` | 批次 ${standardStudyBatch.trim()}`
+                      : ""}
+                  </span>
+                </div>
+                <div className="wbDetailKvRow">
+                  <span className="wbDetailKvLabel">导出上限</span>
+                  <span className="wbDetailKvValue wbTabular">
+                    {standardLimit === "all"
+                      ? `最多 ${EXPORT_ALL_ROW_CAP.toLocaleString()} 行（服务端单次上限）`
+                      : `最多 ${standardLimit.toLocaleString()} 行`}
                   </span>
                 </div>
                 <div className="wbDetailKvRow">
@@ -1794,7 +2256,7 @@ export function ExportManagement() {
             <div>
               <h2>脱敏离线文本分析聚合摘要</h2>
               <p className="rdScopeFootnote">
-                面向全部授权研究成员，仅含去标识化统计汇总，不含任何个人或自由文本原文。
+                面向全部授权研究成员，仅含经独立隐私闸门校验的去标识化离线汇总，不含任何个人或自由文本原文。
               </p>
             </div>
             <div className="wbActionRow">
@@ -1810,58 +2272,92 @@ export function ExportManagement() {
                 className="primaryButton wbAutoBtn"
                 type="button"
                 onClick={downloadTextSummaryJson}
-                disabled={!textSummary || textSummaryLoading}
+                disabled={!textSummary || Boolean(textSummaryError) || textSummaryLoading}
               >
                 导出聚合摘要 JSON
               </button>
             </div>
           </div>
 
-          <div className="wbSummaryCardGrid" aria-label="离线聚合模块状态">
-            {summaryCards.map((card) => (
-              <article key={card.key} className="wbSummaryModuleCard">
-                <div className="wbBenchSubCardTop">
-                  <h3>{card.title}</h3>
-                  <span className={`wbPill ${card.available ? "wbPill--teal" : "wbPill--warn"}`}>
-                    {card.available ? "已生成" : "待生成"}
-                  </span>
+          {textSummaryError ? (
+            <div className="wbToast wbToast--error" role="alert">
+              <div className="wbDetailBlock">
+                <strong>
+                  {textSummaryError.status === 401
+                    ? "登录会话已失效"
+                    : textSummaryError.status === 403
+                      ? "离线聚合摘要权限边界"
+                      : "离线聚合摘要刷新失败（已禁用旧缓存下载）"}
+                </strong>
+                <p className="wbMutedNote">{textSummaryError.message}</p>
+                <div className="wbPillGroup">
+                  {textSummaryError.status === 401 ? (
+                    <AppLink className="primaryButton" to="/login">
+                      前往重新登录
+                    </AppLink>
+                  ) : (
+                    <button
+                      type="button"
+                      className="secondaryButton"
+                      onClick={() => void refreshTextSummary(true)}
+                    >
+                      重试读取摘要
+                    </button>
+                  )}
                 </div>
-                <p className="wbMuted" style={{ margin: 0, fontSize: "13px" }}>
-                  {card.description}
-                </p>
-                <p style={{ margin: 0, fontSize: "13px", lineHeight: 1.55 }}>{card.reasonText}</p>
-                <div className="wbSummaryModuleFoot">
-                  <span className="wbMono wbMuted">{card.filename}</span>
-                  {card.available && card.recordCount !== null ? (
-                    <span className="wbPill wbPill--neutral wbTabular">
-                      记录 {card.recordCount.toLocaleString()} 条
-                    </span>
-                  ) : !card.available ? (
-                    <a className="wbRuleLinkPill" href="/research/analysis">
-                      去在线分析运行 →
-                    </a>
-                  ) : null}
-                </div>
-              </article>
-            ))}
-          </div>
-
-          {textSummary ? (
-            <details className="wbSourceDetails">
-              <summary>查看原始聚合摘要 JSON（脱敏只读）</summary>
-              <div className="wbDetailStack" style={{ marginTop: "10px" }}>
-                <div className="wbActionRow">
-                  <button
-                    type="button"
-                    className="secondaryButton wbCompactBtn"
-                    onClick={() => void copyTextSummaryJson()}
-                  >
-                    一键复制 JSON
-                  </button>
-                </div>
-                <pre className="wbJsonPre">{JSON.stringify(textSummary, null, 2)}</pre>
               </div>
-            </details>
+            </div>
+          ) : null}
+
+          {textSummaryLoading && !textSummary ? (
+            <div className="wbEmptyPane wbEmptyPane--compact">
+              <p>正在读取离线聚合摘要状态...</p>
+            </div>
+          ) : textSummary ? (
+            <>
+              <div className="wbSummaryCardGrid" aria-label="离线聚合模块状态">
+                {summaryCards.map((card) => (
+                  <article key={card.key} className="wbSummaryModuleCard">
+                    <div className="wbBenchSubCardTop">
+                      <h3>{card.title}</h3>
+                      <span className={`wbPill ${card.badgeTone}`}>{card.badge}</span>
+                    </div>
+                    <p className="wbMuted" style={{ margin: 0, fontSize: "13px" }}>
+                      {card.description}
+                    </p>
+                    <p style={{ margin: 0, fontSize: "13px", lineHeight: 1.55 }}>{card.reasonText}</p>
+                    <div className="wbSummaryModuleFoot">
+                      <span className="wbMono wbMuted">{card.filename}</span>
+                      {card.available && card.recordCount !== null ? (
+                        <span className="wbPill wbPill--neutral wbTabular">
+                          记录 {card.recordCount.toLocaleString()} 条
+                        </span>
+                      ) : null}
+                    </div>
+                  </article>
+                ))}
+              </div>
+
+              <p className="rdScopeFootnote" style={{ marginTop: "8px" }}>
+                边界说明：离线聚合摘要由受控离线脚本产生；在线分析工作台仅支持项目自有合成样本演示，不直接生成此处真实离线摘要。
+              </p>
+
+              <details className="wbSourceDetails">
+                <summary>查看原始聚合摘要 JSON（脱敏只读）</summary>
+                <div className="wbDetailStack" style={{ marginTop: "10px" }}>
+                  <div className="wbActionRow">
+                    <button
+                      type="button"
+                      className="secondaryButton wbCompactBtn"
+                      onClick={() => void copyTextSummaryJson()}
+                    >
+                      一键复制 JSON
+                    </button>
+                  </div>
+                  <pre className="wbJsonPre">{JSON.stringify(textSummary, null, 2)}</pre>
+                </div>
+              </details>
+            </>
           ) : null}
         </section>
       ) : null}
@@ -1872,7 +2368,7 @@ export function ExportManagement() {
             <div>
               <h2>导出审计记录</h2>
               <p className="rdScopeFootnote">
-                完整留存每次数据导出的时间、类型、操作人、伦理用途说明与行数，支持按类型与关键词分页检索。
+                展示受控范围的导出时间、数据类型、操作人角色、导出条数与风险标记，支持按类型与表代码分页检索。
               </p>
             </div>
             <span className="wbPill wbPill--neutral wbTabular">累计 {totalHistory} 次</span>
@@ -1886,7 +2382,7 @@ export function ExportManagement() {
                 value={historyTypeFilter}
                 onChange={(event) => {
                   setHistoryTypeFilter(event.target.value);
-                  setHistoryOffset(0);
+                  setHistoryPage(1);
                 }}
               >
                 <option value="">全部数据类型</option>
@@ -1901,16 +2397,18 @@ export function ExportManagement() {
                 className="wbInlineSearchForm"
                 onSubmit={(event) => {
                   event.preventDefault();
-                  setHistoryOffset(0);
-                  setHistorySearchQuery(historySearchDraft.trim());
+                  setHistoryPage(1);
+                  setHistorySearchQuery(historySearchDraft.trim().slice(0, MAX_HISTORY_SEARCH_LEN));
                 }}
               >
                 <div className="wbSearchBox">
                   <input
+                    ref={historySearchInputRef}
+                    maxLength={MAX_HISTORY_SEARCH_LEN}
                     value={historySearchDraft}
                     onChange={(event) => setHistorySearchDraft(event.target.value)}
-                    placeholder="搜索操作人或伦理用途关键词..."
-                    aria-label="搜索操作人或伦理用途"
+                    placeholder="按 / 检索导出表代码（如 diaries / texts）..."
+                    aria-label="检索导出表类型代码"
                   />
                   {historySearchDraft ? (
                     <button
@@ -1920,7 +2418,7 @@ export function ExportManagement() {
                       onClick={() => {
                         setHistorySearchDraft("");
                         setHistorySearchQuery("");
-                        setHistoryOffset(0);
+                        setHistoryPage(1);
                       }}
                     >
                       ×
@@ -1940,7 +2438,7 @@ export function ExportManagement() {
                 value={historyLimit}
                 onChange={(event) => {
                   setHistoryLimit(Number(event.target.value));
-                  setHistoryOffset(0);
+                  setHistoryPage(1);
                 }}
               >
                 <option value={10}>每页 10 条</option>
@@ -1951,22 +2449,46 @@ export function ExportManagement() {
                 type="button"
                 className="secondaryButton wbCompactBtn"
                 disabled={historyLoading}
-                onClick={() => void refreshHistory()}
+                onClick={triggerHistoryReload}
               >
                 {historyLoading ? "刷新中..." : "刷新"}
               </button>
             </div>
           </div>
 
-          {historyItems.length ? (
+          {historyError ? (
+            <div className="wbToast wbToast--error" role="alert">
+              <div className="wbDetailBlock">
+                <strong>
+                  {historyError.status === 401
+                    ? "登录会话已失效"
+                    : historyError.status === 403
+                      ? "导出审计记录权限边界"
+                      : "导出审计记录读取失败"}
+                </strong>
+                <p className="wbMutedNote">{historyError.message}</p>
+                <div className="wbPillGroup">
+                  {historyError.status === 401 ? (
+                    <AppLink className="primaryButton" to="/login">
+                      前往重新登录
+                    </AppLink>
+                  ) : historyError.status !== 403 ? (
+                    <button type="button" className="secondaryButton" onClick={triggerHistoryReload}>
+                      重新加载审计记录
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          ) : historyItems.length ? (
             <div className="wbTableScroll" role="region" aria-label="导出审计表" tabIndex={0}>
               <table className="wbMiniTable">
                 <thead>
                   <tr>
                     <th>导出时间</th>
-                    <th>数据类型 / 格式</th>
-                    <th>伦理与研究用途</th>
-                    <th>操作人</th>
+                    <th>数据类型</th>
+                    <th>伦理用途审计</th>
+                    <th>操作角色</th>
                     <th className="wbNumCol">导出条数</th>
                     <th>内容范围</th>
                   </tr>
@@ -1977,13 +2499,15 @@ export function ExportManagement() {
                       <td className="wbTabular wbNoWrap">{formatTime(record.created_at)}</td>
                       <td>
                         <strong>{EXPORT_TYPE_LABELS[record.export_type] || record.export_type}</strong>
-                        <div className="wbMuted">{formatFormatBadge(record.format)}</div>
+                        {record.format ? (
+                          <div className="wbMuted">{formatFormatBadge(record.format)}</div>
+                        ) : null}
                       </td>
                       <td className="wbPurposeCell">
                         {record.research_ethics_purpose ? (
                           <span>{record.research_ethics_purpose}</span>
                         ) : (
-                          <span className="wbMuted">历史记录未填写</span>
+                          <span className="wbMuted">已写入受控审计（摘要视图隐藏明细）</span>
                         )}
                       </td>
                       <td className="wbNoWrap">{record.actor_label}</td>
@@ -2019,31 +2543,59 @@ export function ExportManagement() {
             </div>
           )}
 
-          <div className="wbPagerBar">
-            <span className="wbMuted wbTabular">
-              显示第 {pageStart} 至 {pageEnd} 条，共 {totalHistory} 条记录
-            </span>
-            <div className="wbActionRow">
-              <button
-                type="button"
-                className="secondaryButton wbCompactBtn"
-                disabled={historyLoading || !hasPrevPage}
-                onClick={() => setHistoryOffset((prev) => Math.max(0, prev - historyLimit))}
-              >
-                上一页
-              </button>
-              <button
-                type="button"
-                className="secondaryButton wbCompactBtn"
-                disabled={historyLoading || !hasNextPage}
-                onClick={() => setHistoryOffset((prev) => prev + historyLimit)}
-              >
-                下一页
-              </button>
-            </div>
-          </div>
+          {!historyError ? (
+            <WbPaginationBar
+              page={historyPage}
+              pageSize={historyLimit}
+              total={totalHistory}
+              hasMore={historyHasMore}
+              busy={historyLoading}
+              onPageChange={(nextPage) => setHistoryPage(nextPage)}
+              summaryLabel="导出审计记录"
+            />
+          ) : null}
         </section>
       ) : null}
+
+      <dialog
+        ref={highRiskDialogRef}
+        className="wbNativeConfirm"
+        aria-labelledby="export-high-risk-title"
+        onCancel={(event) => {
+          if (exportBusy) event.preventDefault();
+          else setHighRiskPrompt(null);
+        }}
+      >
+        {highRiskPrompt ? (
+          <>
+            <h2 id="export-high-risk-title">高风险导出二次确认</h2>
+            <p>{highRiskPrompt.message}</p>
+            <p className="rdScopeFootnote">
+              目标数据表：{highRiskPrompt.exportTypeLabel}（操作：
+              {highRiskPrompt.mode === "download" ? "下载导出文件" : "预览脱敏结构"}）。确认后将以
+              confirm_high_risk 标记重新提交，并同步写入高风险导出审计记录。
+            </p>
+            <div className="wbModalActions">
+              <button
+                type="button"
+                className="secondaryButton"
+                disabled={exportBusy}
+                onClick={() => setHighRiskPrompt(null)}
+              >
+                取消操作
+              </button>
+              <button
+                type="button"
+                className="wbDangerBtn"
+                disabled={exportBusy}
+                onClick={() => void handleConfirmHighRiskExport()}
+              >
+                {exportBusy ? "确认提交中..." : "确认包含高风险记录并继续"}
+              </button>
+            </div>
+          </>
+        ) : null}
+      </dialog>
     </section>
   );
 }
