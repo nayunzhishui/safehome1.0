@@ -92,6 +92,23 @@ export interface H5EventPayload {
   channel?: string;
 }
 
+export type TriageStageKey = "all" | "preschool" | "primary" | "teen";
+
+export interface TriageRecommendedWorkshop {
+  workshop: string;
+  sub_mode?: string;
+  label: string;
+}
+
+export interface TriageExpandedSceneItem {
+  id: string;
+  label: string;
+  cluster_id: string;
+  stages: TriageStageKey[];
+  recommended_workshop?: TriageRecommendedWorkshop;
+  card_id?: string;
+}
+
 export interface TriageTemperatureRoute {
   primary_card_id: string;
   backup_card_id?: string;
@@ -104,6 +121,10 @@ export interface TriageClusterItem {
   cluster_id: string;
   index_label: string;
   button_label: string;
+  stage_labels?: Partial<Record<TriageStageKey, string>>;
+  sub_scenes?: Partial<Record<TriageStageKey, readonly string[]>>;
+  recommended_workshop?: TriageRecommendedWorkshop;
+  member_scenarios?: readonly string[];
   library_cluster: string;
   normalize_line: string;
   micro_title: string;
@@ -122,7 +143,12 @@ export interface TriageClusterItem {
 export interface TriageClustersResult {
   version: string;
   non_medical_disclaimer: string;
+  boundary_notice?: string;
+  enabled_for_production?: boolean;
+  review_status?: string;
   scene_clusters: TriageClusterItem[];
+  expanded_scenes: TriageExpandedSceneItem[];
+  gate_closed?: boolean;
   from_fallback: boolean;
 }
 
@@ -211,6 +237,23 @@ export const DEFAULT_TRIAGE_CLUSTERS: readonly TriageClusterItem[] = [
     cluster_id: "CL-01",
     index_label: "01",
     button_label: "作业考分催不动",
+    stage_labels: {
+      all: "作业考分催不动",
+      preschool: "吃饭穿衣绘本磨蹭",
+      primary: "作业考分催不动",
+      teen: "成绩排名启动卡壳",
+    },
+    sub_scenes: {
+      all: ["写作业迟迟不动笔", "错题反复提醒仍走神", "考分起伏心里发紧"],
+      preschool: ["绘本共读坐不住走神", "练琴或早教卡壳发脾气", "穿衣吃饭反复提醒不动"],
+      primary: ["作业涂改忍不住想替改", "口算听写拖到深夜", "单元测验起伏心里慌"],
+      teen: ["月考排名波动担心掉队", "周末迟迟不肯启动复习", "一问学习进度就僵住"],
+    },
+    recommended_workshop: {
+      workshop: "rule",
+      sub_mode: "guide",
+      label: "把必须改成灵活指南",
+    },
     library_cluster: "homework",
     normalize_line: "催到这一步还在坚持，说明你很在意他。",
     micro_title: "三秒停顿，把催促缩成 10 分钟第一步",
@@ -246,6 +289,23 @@ export const DEFAULT_TRIAGE_CLUSTERS: readonly TriageClusterItem[] = [
     cluster_id: "CL-02",
     index_label: "02",
     button_label: "早晨出门像打仗",
+    stage_labels: {
+      all: "早晨出门像打仗",
+      preschool: "早晨穿衣入园哭闹",
+      primary: "早晨出门像打仗",
+      teen: "早起赖床出门卡点",
+    },
+    sub_scenes: {
+      all: ["起床赖床反复叫不动", "早饭吃得慢怕迟到", "出门前忘带书包物品"],
+      preschool: ["穿衣挑袜子磨蹭哭闹", "吃饭挑食含在嘴里", "入园分离拉扯不肯进门"],
+      primary: ["起床洗漱催十遍才动", "书包校卡临出门才找", "送学路上忍不住数落"],
+      teen: ["闹钟响几遍仍起不来", "踩点出门全家神经绷紧", "顺嘴叮嘱两句就烦躁"],
+    },
+    recommended_workshop: {
+      workshop: "phrases",
+      sub_mode: "swap",
+      label: "急话换成合作一句",
+    },
     library_cluster: "morning",
     normalize_line: "早上兵荒马乱很正常，你已经在尽力了。",
     micro_title: "早高峰只报一次时间点，跨出门不翻旧账",
@@ -281,6 +341,23 @@ export const DEFAULT_TRIAGE_CLUSTERS: readonly TriageClusterItem[] = [
     cluster_id: "CL-03",
     index_label: "03",
     button_label: "睡前手机拉扯烦",
+    stage_labels: {
+      all: "睡前手机拉扯烦",
+      preschool: "哄睡磨蹭不肯躺下",
+      primary: "睡前看屏幕拉扯烦",
+      teen: "熬夜刷手机难收尾",
+    },
+    sub_scenes: {
+      all: ["到点收手机谈判僵住", "熄灯前反复找借口拖延", "越晚越烦双方顶牛"],
+      preschool: ["哄睡反复下床喝水找玩具", "不肯关灯要大人一直陪", "睡前看动画停不下来"],
+      primary: ["约好时间到了仍不交平板", "写完作业还要看一集视频", "催刷牙上床拉锯半小时"],
+      teen: ["熄灯后躲在房间刷手机", "打游戏到深夜叫不动", "强行收设备怕彻底闹僵"],
+    },
+    recommended_workshop: {
+      workshop: "bedtime",
+      sub_mode: "close",
+      label: "睡前温和收尾仪式",
+    },
     library_cluster: "bedtime",
     normalize_line: "睡前的拉扯最磨人，累了也很正常。",
     micro_title: "提前温和预告，一起把手机停在客厅充电",
@@ -316,6 +393,23 @@ export const DEFAULT_TRIAGE_CLUSTERS: readonly TriageClusterItem[] = [
     cluster_id: "CL-04",
     index_label: "04",
     button_label: "顶嘴关门聊不拢",
+    stage_labels: {
+      all: "顶嘴关门聊不拢",
+      preschool: "公共场合哭闹撒泼",
+      primary: "顶嘴倔强说不听",
+      teen: "关门沉默聊不拢",
+    },
+    sub_scenes: {
+      all: ["说话带刺一开口就顶嘴", "孩子受委屈不知怎么接", "冷战关门聊不进去"],
+      preschool: ["商场或户外大闹怕被看", "输了游戏立刻大哭摔东西", "跟同伴抢玩具受委屈"],
+      primary: ["讲道理翻白眼捂耳朵", "被同学排斥回家闷闷不乐", "遇到挫折怕输直接放弃"],
+      teen: ["回房间反锁门拒绝交流", "一关心就被嫌烦少管我", "在学校闹矛盾不愿开口"],
+    },
+    recommended_workshop: {
+      workshop: "repair",
+      sub_mode: "three_step",
+      label: "降温后三步关系修复",
+    },
     library_cluster: "talk",
     normalize_line: "被顶回来会难受，这不代表你做错了。",
     micro_title: "先接住情绪，留一句带退路的短话",
@@ -351,6 +445,23 @@ export const DEFAULT_TRIAGE_CLUSTERS: readonly TriageClusterItem[] = [
     cluster_id: "CL-05",
     index_label: "05",
     button_label: "班群通知心里慌",
+    stage_labels: {
+      all: "班群通知心里慌",
+      preschool: "育儿圈同龄对比慌",
+      primary: "班群接龙心里慌",
+      teen: "升学对比听着心慌",
+    },
+    sub_scenes: {
+      all: ["班群打卡接龙越看越慌", "班主任点名或私信心一紧", "听别人家进度忍不住比较"],
+      preschool: ["育儿圈晒绘本识字心里慌", "同龄娃作息习惯一比就急", "亲友议论带娃方式怕失职"],
+      primary: ["家长群晒工整作业心里紧", "班群提醒漏签字怕丢脸", "听说同学报班担心落后"],
+      teen: ["家长群聊模考分数心发慌", "亲友打听升学去向倍感压力", "刷到别人家自律作息自责"],
+    },
+    recommended_workshop: {
+      workshop: "prevention",
+      sub_mode: "comparison",
+      label: "班群比较 60 秒断链",
+    },
     library_cluster: "group",
     normalize_line: "看到通知心里一紧，很多家长都会这样。",
     micro_title: "倒扣手机三分钟，把小疏漏和羞耻感拆开",
@@ -386,6 +497,23 @@ export const DEFAULT_TRIAGE_CLUSTERS: readonly TriageClusterItem[] = [
     cluster_id: "CL-06",
     index_label: "06",
     button_label: "分工带娃两头压",
+    stage_labels: {
+      all: "分工带娃两头压",
+      preschool: "独自带娃隔代分歧",
+      primary: "职场辅导两头压",
+      teen: "家庭分担孤立过载",
+    },
+    sub_scenes: {
+      all: ["伴侣育儿标准不同难放手", "隔代意见不合夹在中间", "加班和带娃两头透支"],
+      preschool: ["独自一拖一或一拖二透支", "隔代宠溺喂饭观念冲突", "孩子突发发烧打乱全天"],
+      primary: ["下班加班回家还要盯作业", "二胎争抢同时应付不过来", "家务辅导全扛在一人肩上"],
+      teen: ["伴侣回避沟通只剩一人盯", "工作高压叠加陪考耗竭", "突发状况没人能整包接手"],
+    },
+    recommended_workshop: {
+      workshop: "prevention",
+      sub_mode: "handoff",
+      label: "低风险放手分工约",
+    },
     library_cluster: "load",
     normalize_line: "两头压着喘不过气，不是你不够好。",
     micro_title: "今晚主动降档一件小事，温和说出一项具体交接",
@@ -421,6 +549,23 @@ export const DEFAULT_TRIAGE_CLUSTERS: readonly TriageClusterItem[] = [
     cluster_id: "CL-07",
     index_label: "07",
     button_label: "忍不住火又自责",
+    stage_labels: {
+      all: "忍不住火又自责",
+      preschool: "累到没忍住吼又悔",
+      primary: "催作业失控又自责",
+      teen: "话重闹僵深夜自责",
+    },
+    sub_scenes: {
+      all: ["没忍住发火后深深自责", "白天硬憋晚上突然引爆", "睡前反复回放失误睡不着"],
+      preschool: ["累到极限忍不住吼哭孩子", "发完火看着小脸满心愧疚", "总觉得自己不够温柔失职"],
+      primary: ["催作业失控拍桌子又后悔", "吼完孩子躺下翻来覆去自责", "把一整天用心一票否决"],
+      teen: ["情急说出重话闹僵后懊悔", "硬憋委屈到崩溃爆发", "深夜回想对话怕伤了关系"],
+    },
+    recommended_workshop: {
+      workshop: "referee",
+      sub_mode: "volume",
+      label: "给育儿裁判拧低音量",
+    },
     library_cluster: "guilt",
     normalize_line: "这一刻火气顶上来，说明你已经扛了很久。",
     micro_title: "把耳边苛责调低两格，先照顾刚才失控的自己",
@@ -536,42 +681,152 @@ export async function trackH5Event(eventName: H5FunnelEventName, payload: H5Even
   }
 }
 
+export const DEFAULT_EXPANDED_SCENES: readonly TriageExpandedSceneItem[] = [
+  { id: "es_01", label: "隔代教养意见不合", cluster_id: "CL-06", stages: ["preschool", "primary", "all"], recommended_workshop: { workshop: "prevention", sub_mode: "handoff", label: "低风险放手分工约" }, card_id: "coparent_warmth_buffer" },
+  { id: "es_02", label: "二胎或多孩手足争抢", cluster_id: "CL-06", stages: ["preschool", "primary", "all"], recommended_workshop: { workshop: "up", sub_mode: "grounding", label: "先稳身体再处理" }, card_id: "three_second_pause" },
+  { id: "es_03", label: "兴趣班或练琴卡壳哭", cluster_id: "CL-01", stages: ["preschool", "primary", "all"], recommended_workshop: { workshop: "rule", sub_mode: "guide", label: "把必须改成灵活指南" }, card_id: "exam_effort_process_notice" },
+  { id: "es_04", label: "孩子受同伴委屈或怕输", cluster_id: "CL-04", stages: ["preschool", "primary", "teen", "all"], recommended_workshop: { workshop: "phrases", sub_mode: "swap", label: "先接情绪再开口" }, card_id: "validation_before_advice" },
+  { id: "es_05", label: "吃饭挑食与日常自理磨蹭", cluster_id: "CL-02", stages: ["preschool", "primary", "all"], recommended_workshop: { workshop: "experiment", sub_mode: "safe", label: "微瑕放手小实验" }, card_id: "alternative_behavior" },
+  { id: "es_06", label: "突发发烧生病打乱全天", cluster_id: "CL-06", stages: ["preschool", "primary", "teen", "all"], recommended_workshop: { workshop: "pie", sub_mode: "ease", label: "应急减法留喘息" }, card_id: "support_reach_out" },
+  { id: "es_07", label: "职场加班与带娃两头透支", cluster_id: "CL-06", stages: ["preschool", "primary", "teen", "all"], recommended_workshop: { workshop: "pie", sub_mode: "ease", label: "价值饼图留喘息" }, card_id: "parent_recharge_break" },
+  { id: "es_08", label: "哄睡磨蹭反复下床", cluster_id: "CL-03", stages: ["preschool", "primary", "all"], recommended_workshop: { workshop: "bedtime", sub_mode: "close", label: "睡前温和收尾" }, card_id: "bedtime_15min_preview" },
+  { id: "es_09", label: "公共场合哭闹怕被议论", cluster_id: "CL-04", stages: ["preschool", "primary", "all"], recommended_workshop: { workshop: "rule", sub_mode: "error", label: "失误三层拿掉羞耻" }, card_id: "parent_body_grounding" },
+  { id: "es_10", label: "作业涂改错题忍不住替改", cluster_id: "CL-01", stages: ["primary", "all"], recommended_workshop: { workshop: "experiment", sub_mode: "safe", label: "微瑕放手小实验" }, card_id: "exam_micro_start" },
+  { id: "es_11", label: "考分波动担心掉队", cluster_id: "CL-01", stages: ["primary", "teen", "all"], recommended_workshop: { workshop: "rule", sub_mode: "error", label: "拆开分数与自我价值" }, card_id: "exam_score_night_split_two_days" },
+  { id: "es_12", label: "睡前收手机谈判僵住", cluster_id: "CL-03", stages: ["primary", "teen", "all"], recommended_workshop: { workshop: "phrases", sub_mode: "swap", label: "急话换成合作一句" }, card_id: "bedtime_phone_dock_together" },
+  { id: "es_13", label: "家长群打卡晒娃心里发慌", cluster_id: "CL-05", stages: ["preschool", "primary", "teen", "all"], recommended_workshop: { workshop: "prevention", sub_mode: "comparison", label: "班群比较 60 秒断链" }, card_id: "defusion_noticing_thought" },
+  { id: "es_14", label: "伴侣育儿标准不同不敢放手", cluster_id: "CL-06", stages: ["preschool", "primary", "teen", "all"], recommended_workshop: { workshop: "prevention", sub_mode: "handoff", label: "低风险放手分工约" }, card_id: "relationship_gentle_expression" },
+  { id: "es_15", label: "青春期关门沉默不愿开口", cluster_id: "CL-04", stages: ["teen", "all"], recommended_workshop: { workshop: "repair", sub_mode: "three_step", label: "留门缝温和连接" }, card_id: "one_open_question" },
+  { id: "es_16", label: "没忍住发火后深夜反复自责", cluster_id: "CL-07", stages: ["preschool", "primary", "teen", "all"], recommended_workshop: { workshop: "bedtime", sub_mode: "close", label: "睡前合上今天" }, card_id: "parent_self_compassion_break" },
+];
+
+function normalizeExpandedScene(raw: unknown): TriageExpandedSceneItem | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  const id = typeof obj.id === "string" ? obj.id.trim() : "";
+  const label = typeof obj.label === "string" ? obj.label.trim() : "";
+  const clusterId = typeof obj.cluster_id === "string" ? obj.cluster_id.trim() : "";
+  if (!id || !label || !clusterId) return null;
+  const rawStages = Array.isArray(obj.stages) ? obj.stages : [];
+  const validStages = rawStages.filter(
+    (s): s is TriageStageKey => s === "all" || s === "preschool" || s === "primary" || s === "teen",
+  );
+  const stages: TriageStageKey[] = validStages.length > 0 ? validStages : ["all"];
+  const rawRw = obj.recommended_workshop;
+  const recommended_workshop =
+    rawRw &&
+    typeof rawRw === "object" &&
+    typeof (rawRw as Record<string, unknown>).workshop === "string" &&
+    typeof (rawRw as Record<string, unknown>).label === "string"
+      ? {
+          workshop: String((rawRw as Record<string, unknown>).workshop).trim(),
+          sub_mode:
+            typeof (rawRw as Record<string, unknown>).sub_mode === "string"
+              ? String((rawRw as Record<string, unknown>).sub_mode).trim()
+              : undefined,
+          label: String((rawRw as Record<string, unknown>).label).trim(),
+        }
+      : undefined;
+  const card_id = typeof obj.card_id === "string" && obj.card_id.trim() ? obj.card_id.trim() : undefined;
+  return { id, label, cluster_id: clusterId, stages, recommended_workshop, card_id };
+}
+
 export async function fetchTriageClusters(): Promise<TriageClustersResult> {
   try {
     const data = await requestDomainJson<{
       version?: string;
+      enabled_for_production?: boolean;
+      review_status?: string;
+      boundary_notice?: string;
       non_medical_disclaimer?: string;
+      safety_redline_interceptor?: {
+        non_medical_disclaimer?: string;
+      };
       scene_clusters?: Array<{
         cluster_id: string;
         button_label: string;
+        stage_labels?: Partial<Record<TriageStageKey, string>>;
+        sub_scenes?: Partial<Record<TriageStageKey, string[]>>;
+        recommended_workshop?: TriageRecommendedWorkshop;
+        member_scenarios?: string[];
         routes_by_temperature?: TriageClusterItem["routes_by_temperature"];
       }>;
+      expanded_scenes?: unknown[];
     }>("/api/content-map/triage-clusters");
 
+    const disclaimer =
+      data?.safety_redline_interceptor?.non_medical_disclaimer ||
+      data?.non_medical_disclaimer ||
+      NON_MEDICAL_DISCLAIMER;
     const remoteList = Array.isArray(data?.scene_clusters) ? data.scene_clusters : [];
-    if (!remoteList.length) {
+    const remoteExpanded = Array.isArray(data?.expanded_scenes)
+      ? data.expanded_scenes
+          .map(normalizeExpandedScene)
+          .filter((item): item is TriageExpandedSceneItem => item !== null)
+      : [];
+
+    // 严格尊重服务端发布门禁关闭：200 响应返回 enabled_for_production === false 或空簇时绝不静默回填默认簇
+    if (data?.enabled_for_production === false || remoteList.length === 0) {
       return {
-        version: data?.version || "2026.11-triage-draft-v1",
-        non_medical_disclaimer: data?.non_medical_disclaimer || NON_MEDICAL_DISCLAIMER,
-        scene_clusters: [...DEFAULT_TRIAGE_CLUSTERS],
-        from_fallback: true,
+        version: data?.version || "",
+        non_medical_disclaimer: disclaimer,
+        boundary_notice: data?.boundary_notice || "",
+        enabled_for_production: data?.enabled_for_production ?? false,
+        review_status: data?.review_status,
+        scene_clusters: [],
+        expanded_scenes: [],
+        gate_closed: true,
+        from_fallback: false,
       };
     }
 
-    const remoteById = new Map(remoteList.map((item) => [item.cluster_id, item]));
-    const merged = DEFAULT_TRIAGE_CLUSTERS.map((fallback) => {
-      const remote = remoteById.get(fallback.cluster_id);
-      if (!remote) return fallback;
+    const fallbackById = new Map(DEFAULT_TRIAGE_CLUSTERS.map((item) => [item.cluster_id, item]));
+    const merged: TriageClusterItem[] = remoteList
+      .map((remote, idx): TriageClusterItem | null => {
+        const fallback = fallbackById.get(remote.cluster_id);
+        if (!fallback) return null;
+        return {
+          ...fallback,
+          index_label: fallback.index_label || String(idx + 1).padStart(2, "0"),
+          button_label: remote.button_label || fallback.button_label,
+          stage_labels: remote.stage_labels
+            ? { ...fallback.stage_labels, ...remote.stage_labels }
+            : fallback.stage_labels,
+          sub_scenes: remote.sub_scenes
+            ? { ...fallback.sub_scenes, ...remote.sub_scenes }
+            : fallback.sub_scenes,
+          recommended_workshop: remote.recommended_workshop || fallback.recommended_workshop,
+          member_scenarios: Array.isArray(remote.member_scenarios)
+            ? remote.member_scenarios
+            : fallback.member_scenarios,
+          routes_by_temperature: remote.routes_by_temperature || fallback.routes_by_temperature,
+        };
+      })
+      .filter((item): item is TriageClusterItem => item !== null);
+
+    if (merged.length === 0) {
       return {
-        ...fallback,
-        button_label: remote.button_label || fallback.button_label,
-        routes_by_temperature: remote.routes_by_temperature || fallback.routes_by_temperature,
+        version: data?.version || "",
+        non_medical_disclaimer: disclaimer,
+        boundary_notice: data?.boundary_notice || "",
+        enabled_for_production: data?.enabled_for_production ?? false,
+        review_status: data?.review_status,
+        scene_clusters: [],
+        expanded_scenes: [],
+        gate_closed: true,
+        from_fallback: false,
       };
-    });
+    }
+
     return {
       version: data?.version || "2026.11-triage-draft-v1",
-      non_medical_disclaimer: data?.non_medical_disclaimer || NON_MEDICAL_DISCLAIMER,
+      non_medical_disclaimer: disclaimer,
+      boundary_notice: data?.boundary_notice || "",
+      enabled_for_production: data?.enabled_for_production ?? true,
+      review_status: data?.review_status,
       scene_clusters: merged,
+      expanded_scenes: remoteExpanded,
+      gate_closed: false,
       from_fallback: false,
     };
   } catch {
@@ -579,6 +834,8 @@ export async function fetchTriageClusters(): Promise<TriageClustersResult> {
       version: "2026.11-triage-draft-v1",
       non_medical_disclaimer: NON_MEDICAL_DISCLAIMER,
       scene_clusters: [...DEFAULT_TRIAGE_CLUSTERS],
+      expanded_scenes: [...DEFAULT_EXPANDED_SCENES],
+      gate_closed: false,
       from_fallback: true,
     };
   }

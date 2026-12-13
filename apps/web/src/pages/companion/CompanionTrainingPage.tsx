@@ -17,6 +17,7 @@ import {
   createCheckin,
   createFeedbackLedgerEntry,
   groupTrainingCardsByStage,
+  isHighRiskTriggered,
   listCheckins,
   listPendingGuestQuickCheckins,
   listTrainingCards,
@@ -24,6 +25,7 @@ import {
   type CheckinHelpfulness,
   type CheckinListCounts,
   type CheckinRecord,
+  type EffectiveCardItem,
   type FeedbackEvaluationValue,
   type TrainingCardItem,
 } from "../../services/domains/parentCompanionApi";
@@ -47,6 +49,33 @@ import { playCeladonChime } from "../../utils/gentleAudioCue";
 const SCORES_0_TO_10 = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 const UNSET_SCORE_LABEL = "还没选，点选或拖动滑块";
 const ANCHOR_DURATION_SECONDS = 15;
+const CHECKIN_PAGE_SIZE = 12;
+
+function looksLikeInternalCardId(text: string, cardId: string): boolean {
+  const clean = text.trim();
+  if (!clean) return true;
+  if (cardId && clean === cardId.trim()) return true;
+  if (/_/.test(clean) && !/[\u4e00-\u9fff]/.test(clean)) return true;
+  if (/^[A-Za-z0-9_-]+$/.test(clean)) return true;
+  return false;
+}
+
+function resolveCheckinCardTitle(
+  cardId: string,
+  rawTitle: string | undefined,
+  cardById: Map<string, TrainingCardItem>,
+): string {
+  const trimmedRaw = String(rawTitle || "").trim();
+  if (trimmedRaw && !looksLikeInternalCardId(trimmedRaw, cardId)) {
+    return sanitizeParentCopy(trimmedRaw) || "日常亲子微练习";
+  }
+  const matched = cardId ? cardById.get(cardId) : undefined;
+  const catalogTitle = String(matched?.user_facing_title || matched?.title || "").trim();
+  if (catalogTitle && !looksLikeInternalCardId(catalogTitle, cardId)) {
+    return sanitizeParentCopy(catalogTitle) || "日常亲子微练习";
+  }
+  return "日常亲子微练习";
+}
 
 type PracticeViewMode = "guided" | "all";
 type GuidedStepId = "anchor" | "steps" | "phrases" | "checkin";
@@ -272,11 +301,19 @@ export function CompanionTrainingPage() {
   const [checkinError, setCheckinError] = useState("");
   const [checkinFeedback, setCheckinFeedback] = useState<WritingFeedbackResponse | null>(null);
   const [checkinFeedbackAt, setCheckinFeedbackAt] = useState("");
+  const [checkinRiskReceipt, setCheckinRiskReceipt] = useState<{
+    risk_level?: string;
+    safe_response?: string;
+  } | null>(null);
   const [postPracticeHighTension, setPostPracticeHighTension] = useState(false);
 
   const [checkins, setCheckins] = useState<CheckinRecord[]>([]);
   const [checkinCounts, setCheckinCounts] = useState<CheckinListCounts | null>(null);
+  const [effectiveCards, setEffectiveCards] = useState<EffectiveCardItem[]>([]);
+  const [checkinsHasMore, setCheckinsHasMore] = useState(false);
+  const [checkinsTotal, setCheckinsTotal] = useState(0);
   const [checkinsLoading, setCheckinsLoading] = useState(false);
+  const [checkinsLoadingMore, setCheckinsLoadingMore] = useState(false);
   const [checkinsError, setCheckinsError] = useState("");
 
   const mountedRef = useRef(true);
@@ -295,7 +332,13 @@ export function CompanionTrainingPage() {
   }, []);
 
   const currentAfterHighTension = Boolean(checkinForm.afterSet && checkinForm.emotionAfter >= 8);
-  const highRiskCheckin = Boolean(checkinFeedback?.crisis_intercept);
+  const highRiskCheckin = Boolean(
+    checkinFeedback?.crisis_intercept ||
+      (checkinRiskReceipt &&
+        (checkinRiskReceipt.risk_level === "high" ||
+          isHighRiskTriggered(checkinRiskReceipt) ||
+          Boolean(checkinRiskReceipt.safe_response))),
+  );
   const allowGentleEffects = !highRiskCheckin && !currentAfterHighTension && !postPracticeHighTension;
   const effectiveSoundEnabled = soundEnabled && allowGentleEffects;
 
@@ -404,10 +447,14 @@ export function CompanionTrainingPage() {
     setCheckinSuccess("");
     setCheckinError("");
     setCheckinFeedback(null);
+    setCheckinRiskReceipt(null);
     setPostPracticeHighTension(false);
     if (!userId) {
       setCheckins([]);
       setCheckinCounts(null);
+      setEffectiveCards([]);
+      setCheckinsHasMore(false);
+      setCheckinsTotal(0);
       setCheckinsError("");
       setCheckinForm(INITIAL_CHECKIN);
     }
@@ -418,17 +465,24 @@ export function CompanionTrainingPage() {
     if (!userId) {
       setCheckins([]);
       setCheckinCounts(null);
+      setEffectiveCards([]);
+      setCheckinsHasMore(false);
+      setCheckinsTotal(0);
       setCheckinsLoading(false);
       setCheckinsError("");
       return;
     }
     setCheckinsLoading(true);
     setCheckinsError("");
-    listCheckins({ limit: 100 })
+    listCheckins({ limit: CHECKIN_PAGE_SIZE, offset: 0 })
       .then((res) => {
         if (!mountedRef.current || seq !== checkinsReqSeqRef.current) return;
-        setCheckins(res.items || []);
+        const loadedItems = res.items || [];
+        setCheckins(loadedItems);
         setCheckinCounts(res.counts || null);
+        setEffectiveCards(Array.isArray(res.effective_cards) ? res.effective_cards : []);
+        setCheckinsHasMore(Boolean(res.has_more));
+        setCheckinsTotal(typeof res.total === "number" ? res.total : loadedItems.length);
         setCheckinsLoading(false);
       })
       .catch((err: unknown) => {
@@ -438,17 +492,47 @@ export function CompanionTrainingPage() {
       });
   }, [userId]);
 
+  const handleLoadMoreCheckins = useCallback(async () => {
+    if (!userId || checkinsLoadingMore || !checkinsHasMore) return;
+    const seq = checkinsReqSeqRef.current;
+    setCheckinsLoadingMore(true);
+    try {
+      const res = await listCheckins({ limit: CHECKIN_PAGE_SIZE, offset: checkins.length });
+      if (!mountedRef.current || seq !== checkinsReqSeqRef.current) return;
+      const incoming = res.items || [];
+      setCheckins((prev) => {
+        const seen = new Set(prev.map((item) => item.id));
+        return [...prev, ...incoming.filter((item) => !seen.has(item.id))];
+      });
+      if (res.counts) setCheckinCounts(res.counts);
+      if (Array.isArray(res.effective_cards)) setEffectiveCards(res.effective_cards);
+      setCheckinsHasMore(Boolean(res.has_more));
+      if (typeof res.total === "number") setCheckinsTotal(res.total);
+    } catch (err: unknown) {
+      if (mountedRef.current) {
+        setCheckinsError(err instanceof Error ? err.message : "更多练习记录暂时未能加载，请稍后重试。");
+      }
+    } finally {
+      if (mountedRef.current) setCheckinsLoadingMore(false);
+    }
+  }, [userId, checkinsLoadingMore, checkinsHasMore, checkins.length]);
+
   useEffect(() => {
     refreshCheckins();
   }, [refreshCheckins]);
 
-  // Count completed practice checkins per card (with graceful guest local fallback)
+  // Count completed practice checkins per card (with effective_cards + guest local fallback)
   const practiceCountByCardId = useMemo(() => {
     const counts: Record<string, number> = {};
     if (userId) {
       for (const rec of checkins) {
         if (rec.card_id && rec.completed !== false) {
           counts[rec.card_id] = (counts[rec.card_id] || 0) + 1;
+        }
+      }
+      for (const eff of effectiveCards) {
+        if (eff.card_id && eff.completed_count > 0) {
+          counts[eff.card_id] = Math.max(counts[eff.card_id] || 0, eff.completed_count);
         }
       }
     } else {
@@ -460,7 +544,7 @@ export function CompanionTrainingPage() {
       }
     }
     return counts;
-  }, [userId, checkins]);
+  }, [userId, checkins, effectiveCards]);
 
   const practicedCardCount = useMemo(
     () => Object.keys(practiceCountByCardId).length,
@@ -705,7 +789,7 @@ export function CompanionTrainingPage() {
       const beforeSnapshot = checkinForm.beforeSet ? checkinForm.emotionBefore : undefined;
       const afterSnapshot = checkinForm.afterSet ? checkinForm.emotionAfter : undefined;
 
-      await createCheckin({
+      const created = await createCheckin({
         card_id: selectedCard.id,
         diary_id: queryParams.diaryId || undefined,
         completed: true,
@@ -721,8 +805,29 @@ export function CompanionTrainingPage() {
       setCheckinForm(INITIAL_CHECKIN);
       const isHighAfter = Boolean(afterSnapshot !== undefined && afterSnapshot >= 8);
       setPostPracticeHighTension(isHighAfter);
-      setCheckinSuccess("已记下这次练习尝试，可以继续留意这个小动作在日常里的顺手程度。");
       refreshCheckins();
+
+      const createdHighRisk = Boolean(
+        created.risk_level === "high" ||
+          isHighRiskTriggered(created) ||
+          Boolean(created.safe_response),
+      );
+      if (createdHighRisk) {
+        speech.stop();
+        setCheckinRiskReceipt({
+          risk_level: created.risk_level || "high",
+          safe_response:
+            created.safe_response ||
+            created.risk_assessment?.safe_response ||
+            "",
+        });
+        setCheckinFeedback(null);
+        setCheckinSuccess("");
+        setRecommendedQueue([]);
+        return;
+      }
+
+      setCheckinSuccess("已记下这次练习尝试，可以继续留意这个小动作在日常里的顺手程度。");
 
       const summaryText = reflectionSnapshot
         ? `完成练习「${cardTitleSnapshot}」：${reflectionSnapshot}`
@@ -736,7 +841,12 @@ export function CompanionTrainingPage() {
       if (!mountedRef.current) return;
       setCheckinFeedback(wf);
       setCheckinFeedbackAt(new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }));
-      if (!wf?.crisis_intercept && !isHighAfter) {
+      if (wf?.crisis_intercept) {
+        speech.stop();
+        setRecommendedQueue([]);
+        return;
+      }
+      if (!isHighAfter) {
         setReleaseSeq((prev) => prev + 1);
         playCeladonChime(soundEnabled);
       }
@@ -758,7 +868,7 @@ export function CompanionTrainingPage() {
   const reflectionQuestions = useMemo(() => {
     if (!selectedCard?.reflection_questions?.length) return [];
     return selectedCard.reflection_questions
-      .map((q) => String(q || "").trim())
+      .map((q) => sanitizeParentCopy(String(q || "").trim()))
       .filter(Boolean)
       .slice(0, 3);
   }, [selectedCard]);
@@ -771,7 +881,7 @@ export function CompanionTrainingPage() {
   const stopRulesList = selectedCard?.stop_rules?.length
     ? selectedCard.stop_rules
     : selectedCard?.not_suitable_for || [];
-  const recentCheckinsDisplay = useMemo(() => checkins.slice(0, 12), [checkins]);
+  const recentCheckinsDisplay = checkins;
   const selectedCardTitle = selectedCard ? selectedCard.user_facing_title || selectedCard.title : "选择一张练习卡";
 
   const isStepComplete = (stepId: GuidedStepId): boolean => {
@@ -1071,7 +1181,7 @@ export function CompanionTrainingPage() {
             </span>
           </div>
           {selectedCard.before_note_prompt ? (
-            <p className="cp-trn-field-hint">{selectedCard.before_note_prompt}</p>
+            <p className="cp-trn-field-hint">{sanitizeParentCopy(selectedCard.before_note_prompt)}</p>
           ) : null}
           <input
             id="checkin-before-range"
@@ -1131,7 +1241,7 @@ export function CompanionTrainingPage() {
             </span>
           </div>
           {selectedCard.after_note_prompt ? (
-            <p className="cp-trn-field-hint">{selectedCard.after_note_prompt}</p>
+            <p className="cp-trn-field-hint">{sanitizeParentCopy(selectedCard.after_note_prompt)}</p>
           ) : null}
           <input
             id="checkin-after-range"
@@ -1226,17 +1336,24 @@ export function CompanionTrainingPage() {
             一句小发现（可选）
           </label>
           {reflectionQuestions.length > 0 ? (
-            <div className="cp-trn-prompt-chips" role="group" aria-label="本卡反思引导题">
-              {reflectionQuestions.map((question, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  className="cp-trn-prompt-chip"
-                  onClick={() => handleApplyReflectionPrompt(question)}
-                >
-                  {question}
-                </button>
-              ))}
+            <div className="cp-trn-prompt-wrap">
+              <span className="cp-trn-field-hint">点一句直接填入反思框</span>
+              <div className="cp-trn-prompt-chips" role="group" aria-label="本卡反思引导题">
+                {reflectionQuestions.map((question, idx) => {
+                  const applied = checkinForm.reflection.includes(question);
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      className={`cp-trn-prompt-chip${applied ? " is-applied" : ""}`}
+                      aria-pressed={applied}
+                      onClick={() => handleApplyReflectionPrompt(question)}
+                    >
+                      {applied ? `✓ ${question}` : `+ ${question}`}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           ) : null}
           <textarea
@@ -1282,13 +1399,14 @@ export function CompanionTrainingPage() {
   };
 
   return (
-    <CompanionShell title="练习卡库">
+    <CompanionShell title="练习卡库" disableEffects={highRiskCheckin || postPracticeHighTension}>
       {/* High-risk safety intercept pinned at top */}
       {highRiskCheckin ? (
         <section className="cp-banner-safety" role="alert" aria-live="assertive">
           <h3>此刻先暂停练习，把安全放在第一位</h3>
           <p>
-            {checkinFeedback?.safety_guidance?.message ||
+            {checkinRiskReceipt?.safe_response ||
+              checkinFeedback?.safety_guidance?.message ||
               "你在练习反思中提到了需要优先关注安全的线索。现在不必继续打卡，请优先联系身边可信赖的人或官方援助热线。"}
           </p>
           <div className="cp-row">
@@ -1306,8 +1424,8 @@ export function CompanionTrainingPage() {
         </section>
       ) : null}
 
-      {/* Recommended Queue Spotlight (only shown when routed with recommendation context) */}
-      {recommendedQueue.length > 0 ? (
+      {/* Recommended Queue Spotlight (strictly suppressed when highRiskCheckin is active) */}
+      {!highRiskCheckin && recommendedQueue.length > 0 ? (
         <section className="cp-trn-spotlight" aria-labelledby="rec-spotlight-heading">
           <div className="cp-row-between">
             <div className="cp-stack-xs">
@@ -1856,7 +1974,7 @@ export function CompanionTrainingPage() {
         </div>
       )}
 
-      {/* Recent Checkin History + Summary Strip + 1-Click Re-Practice */}
+      {/* Recent Checkin History + Effective Cards Strip + Pagination */}
       {user ? (
         <section className="cp-trn-history" aria-labelledby="checkin-history-heading">
           <div className="cp-trn-history-head">
@@ -1876,6 +1994,41 @@ export function CompanionTrainingPage() {
               </div>
             ) : null}
           </div>
+
+          {/* 非高危态展示「对我最管用的卡」轻展示条（消费 listCheckins 返回的 effective_cards） */}
+          {!highRiskCheckin && effectiveCards.length > 0 ? (
+            <div className="cp-trn-effective-strip" aria-label="对我最管用的卡">
+              <div className="cp-trn-effective-head">
+                <span className="cp-trn-effective-kicker">对我最管用的卡</span>
+                <span className="cp-help">按你过往练后的降温变化自然排序，点一下即可再练</span>
+              </div>
+              <div className="cp-trn-effective-list">
+                {effectiveCards.slice(0, 5).map((entry) => {
+                  const title = resolveCheckinCardTitle(entry.card_id, entry.card_title, cardById);
+                  const coolingText =
+                    typeof entry.avg_cooling_delta === "number" && entry.avg_cooling_delta > 0
+                      ? `平均降温 ${entry.avg_cooling_delta.toFixed(1)} 分`
+                      : null;
+                  return (
+                    <button
+                      key={entry.card_id}
+                      type="button"
+                      className="cp-trn-effective-pill"
+                      onClick={() => handleSelectCard(entry.card_id, true)}
+                    >
+                      <strong className="cp-trn-effective-title">{title}</strong>
+                      <span className="cp-trn-effective-meta cp-tabular">
+                        <span>练过 {entry.completed_count} 次</span>
+                        {coolingText ? (
+                          <span className="cp-trn-effective-cool">{coolingText}</span>
+                        ) : null}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
 
           {checkinsLoading ? (
             <p className="cp-help" aria-live="polite">
@@ -1897,42 +2050,54 @@ export function CompanionTrainingPage() {
           ) : recentCheckinsDisplay.length === 0 ? (
             <p className="cp-help">还没有练习打卡记录，挑一张 1 分钟的卡片试完后记下第一笔。</p>
           ) : (
-            <div className="cp-grid-2">
-              {recentCheckinsDisplay.map((item) => {
-                const matchedCard = cardById.get(item.card_id);
-                const title =
-                  item.card_title ||
-                  matchedCard?.user_facing_title ||
-                  matchedCard?.title ||
-                  "情绪稳态练习卡";
-                return (
+            <>
+              <div className="cp-grid-2">
+                {recentCheckinsDisplay.map((item) => {
+                  const title = resolveCheckinCardTitle(item.card_id, item.card_title, cardById);
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className="cp-timeline-item cp-trn-history-card"
+                      onClick={() => handleSelectCard(item.card_id, true)}
+                    >
+                      <div className="cp-trn-history-body">
+                        <strong>{title}</strong>
+                        <p className="cp-help cp-meta-offset cp-tabular">
+                          {item.emotion_before != null || item.emotion_after != null
+                            ? `练前 ${item.emotion_before ?? "-"} → 练后 ${item.emotion_after ?? "-"}${item.emotion_after === 0 ? "（平静）" : ""}`
+                            : "已完成一次练习"}
+                        </p>
+                        {item.reflection ? (
+                          <p className="cp-copy-soft cp-meta-offset">{item.reflection}</p>
+                        ) : null}
+                      </div>
+                      <div className="cp-trn-history-right">
+                        <span className="cp-help cp-meta-nowrap cp-tabular">
+                          {String(item.created_at || "").slice(5, 16).replace("T", " ")}
+                        </span>
+                        <span className="cp-trn-history-reopen">再练一次</span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+              {checkinsHasMore ? (
+                <div className="cp-trn-history-more">
+                  <span className="cp-help cp-tabular">
+                    已显示 {recentCheckinsDisplay.length} / {Math.max(checkinsTotal, recentCheckinsDisplay.length)} 条
+                  </span>
                   <button
-                    key={item.id}
                     type="button"
-                    className="cp-timeline-item cp-trn-history-card"
-                    onClick={() => handleSelectCard(item.card_id, true)}
+                    className="cp-btn cp-btn-outline cp-btn-sm"
+                    disabled={checkinsLoadingMore}
+                    onClick={() => void handleLoadMoreCheckins()}
                   >
-                    <div className="cp-trn-history-body">
-                      <strong>{title}</strong>
-                      <p className="cp-help cp-meta-offset cp-tabular">
-                        {item.emotion_before != null || item.emotion_after != null
-                          ? `练前 ${item.emotion_before ?? "-"} → 练后 ${item.emotion_after ?? "-"}${item.emotion_after === 0 ? "（平静）" : ""}`
-                          : "已完成一次练习"}
-                      </p>
-                      {item.reflection ? (
-                        <p className="cp-copy-soft cp-meta-offset">{item.reflection}</p>
-                      ) : null}
-                    </div>
-                    <div className="cp-trn-history-right">
-                      <span className="cp-help cp-meta-nowrap cp-tabular">
-                        {String(item.created_at || "").slice(5, 16).replace("T", " ")}
-                      </span>
-                      <span className="cp-trn-history-reopen">再练一次</span>
-                    </div>
+                    {checkinsLoadingMore ? "正在加载更多…" : "加载更多练习记录"}
                   </button>
-                );
-              })}
-            </div>
+                </div>
+              ) : null}
+            </>
           )}
         </section>
       ) : null}

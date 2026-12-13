@@ -20150,3 +20150,435 @@ h2.cp-card-title {
     transition: none;
   }
 }
+
+/* ==========================================================================
+   W16-02: Triage Stage Selector, 16 Expanded & Custom Scenes, Library
+   Safety-First & Effective Phrases, Training Effective Cards & Pagination
+   (Pure CSS Token Palette — Zero Hardcoded Hex, Zero Nested Double Cards)
+   ========================================================================== */
+
+.h5-gate-closed-card {
+  display: grid;
+  gap: 14px;
+}
+
+.h5-gate-closed-hotlines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.h5-gate-closed-hotlines span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--cp-danger-border);
+  background: var(--cp-danger-bg);
+  color: var(--cp-danger-ink);
+  font-size: 13px;
+  font-weight: var(--cp-fw-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.h5-step-head--stage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+
+.h5-stage-strip {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.h5-stage-pill {
+  appearance: none;
+  min-height: 36px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-paper);
+  color: var(--cp-ink-soft);
+  font: inherit;
+  font-size: 13px;
+  font-weight: var(--cp-fw-medium);
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.h5-stage-pill:hover {
+  border-color: var(--cp-control);
+  color: var(--cp-ink);
+}
+
+.h5-stage-pill.is-active {
+  background: var(--cp-primary);
+  border-color: var(--cp-primary);
+  color: var(--cp-on-primary);
+  font-weight: var(--cp-fw-semibold);
+}
+
+.h5-stage-pill:focus-visible,
+.h5-subscene-pill:focus-visible,
+.h5-more-toggle:focus-visible,
+.h5-custom-chip-pick:focus-visible,
+.h5-custom-chip-del:focus-visible,
+.cp-trn-effective-pill:focus-visible {
+  outline: 2px solid var(--cp-primary);
+  outline-offset: 2px;
+}
+
+.h5-subscene-block {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--cp-line);
+}
+
+.h5-subscene-kicker {
+  font-size: 13px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-muted);
+}
+
+.h5-subscene-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.h5-subscene-pill {
+  appearance: none;
+  min-height: 38px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface-soft);
+  color: var(--cp-ink-soft);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.h5-subscene-pill:hover {
+  border-color: var(--cp-control);
+  background: var(--cp-mist);
+  color: var(--cp-ink);
+}
+
+.h5-subscene-pill.is-active {
+  background: var(--cp-soft);
+  border-color: var(--cp-primary);
+  color: var(--cp-primary-deep);
+  font-weight: var(--cp-fw-semibold);
+}
+
+.h5-more-scenes {
+  padding-top: 10px;
+  border-top: 1px solid var(--cp-line);
+  display: grid;
+  gap: 12px;
+}
+
+.h5-more-toggle {
+  appearance: none;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--cp-primary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: var(--cp-fw-medium);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.h5-more-toggle:hover {
+  color: var(--cp-primary-deep);
+}
+
+.h5-more-caret {
+  font-size: 13px;
+  color: var(--cp-muted);
+  white-space: nowrap;
+}
+
+.h5-more-body {
+  display: grid;
+  gap: 16px;
+}
+
+.h5-more-group {
+  display: grid;
+  gap: 8px;
+}
+
+.h5-more-custom-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.h5-custom-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid var(--cp-teal-line);
+  background: var(--cp-mist);
+  overflow: hidden;
+}
+
+.h5-custom-chip.is-active {
+  border-color: var(--cp-primary);
+  background: var(--cp-soft);
+}
+
+.h5-custom-chip-pick {
+  appearance: none;
+  min-height: 36px;
+  padding: 5px 10px 5px 13px;
+  border: 0;
+  background: transparent;
+  color: var(--cp-ink);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.h5-custom-chip.is-active .h5-custom-chip-pick {
+  color: var(--cp-primary-deep);
+  font-weight: var(--cp-fw-semibold);
+}
+
+.h5-custom-chip-del {
+  appearance: none;
+  min-width: 30px;
+  min-height: 36px;
+  padding: 0 8px 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--cp-muted);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.h5-custom-chip-del:hover {
+  color: var(--cp-danger-ink);
+}
+
+.h5-custom-form {
+  display: grid;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.h5-custom-input {
+  width: 100%;
+}
+
+.h5-custom-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.h5-custom-select {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.h5-result-primary-actions {
+  display: grid;
+  gap: 10px;
+}
+
+/* Content Library: Safety-First Support & Cloud Effective Phrases */
+.cp-lib-safety-support {
+  background: var(--cp-danger-bg);
+  border-color: var(--cp-danger-border);
+}
+
+.cp-lib-safety-support h3 {
+  color: var(--cp-danger-ink);
+}
+
+.cp-lib-effective-box {
+  display: grid;
+  gap: 12px;
+  padding: 16px 0 18px;
+  border-top: 1px solid var(--cp-line);
+  border-bottom: 1px solid var(--cp-line);
+}
+
+.cp-lib-effective-title {
+  margin: 0;
+  font-family: var(--cp-font-serif);
+  font-size: 18px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-ink);
+}
+
+.cp-lib-effective-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.cp-lib-effective-card {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--cp-teal-line);
+  background: var(--cp-mist);
+}
+
+.cp-lib-effective-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+
+.cp-lib-effective-text {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--cp-ink);
+}
+
+/* Training Page: Reflection Prompts, Effective Cards Strip & Pagination */
+.cp-trn-prompt-wrap {
+  display: grid;
+  gap: 6px;
+}
+
+.cp-trn-prompt-chip.is-applied {
+  background: var(--cp-soft);
+  border-color: var(--cp-primary);
+  color: var(--cp-primary-deep);
+  font-weight: var(--cp-fw-medium);
+}
+
+.cp-trn-effective-strip {
+  display: grid;
+  gap: 10px;
+  padding: 14px 0 16px;
+  border-top: 1px solid var(--cp-line);
+  border-bottom: 1px solid var(--cp-line);
+}
+
+.cp-trn-effective-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.cp-trn-effective-kicker {
+  font-size: 14px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-primary-deep);
+}
+
+.cp-trn-effective-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cp-trn-effective-pill {
+  appearance: none;
+  display: grid;
+  gap: 4px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--cp-teal-line);
+  background: var(--cp-mist);
+  color: var(--cp-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.cp-trn-effective-pill:hover {
+  background: var(--cp-soft);
+  border-color: var(--cp-primary);
+}
+
+.cp-trn-effective-title {
+  font-size: 14px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-ink);
+  line-height: 1.4;
+}
+
+.cp-trn-effective-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--cp-muted);
+}
+
+.cp-trn-effective-cool {
+  color: var(--cp-success-ink);
+  font-weight: var(--cp-fw-medium);
+}
+
+.cp-trn-history-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 12px;
+}
+
+@media (max-width: 720px) {
+  .cp-lib-effective-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .h5-stage-pill {
+    min-height: 40px;
+  }
+
+  .h5-subscene-pill {
+    min-height: 42px;
+  }
+
+  .cp-trn-effective-pill {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .h5-stage-pill,
+  .h5-subscene-pill,
+  .cp-trn-effective-pill {
+    transition: none;
+  }
+}

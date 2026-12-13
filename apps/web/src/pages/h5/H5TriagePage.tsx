@@ -13,7 +13,6 @@ import {
   subscribeAuthSession,
 } from "../../services/authState";
 import {
-  DEFAULT_TRIAGE_CLUSTERS,
   fetchHomePeerCounts,
   fetchTriageClusters,
   NON_MEDICAL_DISCLAIMER,
@@ -21,8 +20,25 @@ import {
   trackH5Event,
   type HomePeerClusterCount,
   type TriageClusterItem,
+  type TriageExpandedSceneItem,
+  type TriageRecommendedWorkshop,
 } from "../../services/domains/h5FlowApi";
-import { createEmotionThermometer } from "../../services/domains/parentCompanionApi";
+import { DomainApiError } from "../../services/domains/httpClient";
+import {
+  createEmotionThermometer,
+  getPerfectionismState,
+  isHighRiskTriggered,
+  savePerfectionismState,
+  type PerfectionismCloudState,
+  type PerfectionismSnapshot,
+} from "../../services/domains/parentCompanionApi";
+import {
+  CHILD_STAGE_OPTIONS,
+  loadSavedChildStage,
+  normalizeChildStage,
+  saveChildStageLocal,
+  type ChildStageId,
+} from "../../components/topic/workshopSeriesData";
 import { AmbientCeladonCanvas, resolveCircadianLight } from "../../components/AmbientCeladonCanvas";
 import { BreathingCeladonOrb } from "../../components/BreathingCeladonOrb";
 import { GentleReleaseParticles, InkBrushUnderline } from "../../components/CompanionMotionFx";
@@ -34,6 +50,17 @@ import "../../styles/companion.css";
 const BREATH_SECONDS = 60;
 const BREATH_CYCLE = 10; // 4 秒吸气 + 6 秒呼气
 const QUICK_TEMP_MARKS = [0, 3, 5, 8, 10] as const;
+const CUSTOM_SCENES_MAX = 12;
+const CUSTOM_SCENE_MAX_LEN = 40;
+const INTERNAL_CODE_RE = /(?:CL|K)-\d+/gi;
+const VALID_CLUSTER_IDS = new Set(["CL-01", "CL-02", "CL-03", "CL-04", "CL-05", "CL-06", "CL-07"]);
+
+interface CustomSceneItem {
+  id: string;
+  label: string;
+  cluster_id: string;
+  created_at?: string;
+}
 const SLIDER_COMMIT_KEYS = new Set([
   "ArrowLeft",
   "ArrowRight",
@@ -112,6 +139,79 @@ function resolveInitialClusterId(search: string, clusters: readonly TriageCluste
   return hit ? hit.cluster_id : "";
 }
 
+function resolveInitialStage(search: string): ChildStageId {
+  const raw = new URLSearchParams(search).get("stage");
+  return raw ? normalizeChildStage(raw) : loadSavedChildStage();
+}
+
+function getClusterStageLabel(cluster: TriageClusterItem, stage: ChildStageId): string {
+  return cluster.stage_labels?.[stage] || cluster.stage_labels?.all || cluster.button_label;
+}
+
+function getClusterSubScenes(cluster: TriageClusterItem, stage: ChildStageId): readonly string[] {
+  const stageList = cluster.sub_scenes?.[stage];
+  if (Array.isArray(stageList) && stageList.length > 0) {
+    return stageList.slice(0, 3);
+  }
+  const allList = cluster.sub_scenes?.all;
+  return Array.isArray(allList) ? allList.slice(0, 3) : [];
+}
+
+function sanitizeSceneLabelText(raw: string): string {
+  return String(raw || "")
+    .replace(INTERNAL_CODE_RE, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, CUSTOM_SCENE_MAX_LEN);
+}
+
+function buildWorkshopBridgeUrl(rw: TriageRecommendedWorkshop, stage: ChildStageId): string {
+  const rawWorkshop = String(rw.workshop || "").trim().toLowerCase();
+  const rawSub = String(rw.sub_mode || "").trim().toLowerCase();
+  let targetWorkshop = rawWorkshop;
+  if (rawWorkshop === "prevention") {
+    targetWorkshop = rawSub === "handoff" ? "handoff" : "compare";
+  } else if (rawWorkshop === "rule" && rawSub === "error") {
+    targetWorkshop = "error_layers";
+  }
+  return `/companion/topic?workshop=${encodeURIComponent(targetWorkshop)}&stage=${encodeURIComponent(stage)}`;
+}
+
+function parseCustomScenesFromCloud(raw: unknown): CustomSceneItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: CustomSceneItem[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < raw.length; i += 1) {
+    const entry = raw[i];
+    if (typeof entry === "string") {
+      const label = sanitizeSceneLabelText(entry);
+      if (!label || seen.has(label)) continue;
+      seen.add(label);
+      out.push({ id: `cs-str-${i}`, label, cluster_id: "CL-04" });
+    } else if (entry && typeof entry === "object" && !Array.isArray(entry)) {
+      const obj = entry as Record<string, unknown>;
+      const rawLabel = typeof obj.label === "string" ? obj.label : typeof obj.name === "string" ? obj.name : "";
+      const label = sanitizeSceneLabelText(rawLabel);
+      if (!label || seen.has(label)) continue;
+      seen.add(label);
+      const rawCid = typeof obj.cluster_id === "string" ? obj.cluster_id.trim() : "";
+      const clusterId = VALID_CLUSTER_IDS.has(rawCid) ? rawCid : "CL-04";
+      const id =
+        typeof obj.id === "string" && obj.id.trim()
+          ? obj.id.trim()
+          : `cs-obj-${i}-${label.slice(0, 6)}`;
+      out.push({
+        id,
+        label,
+        cluster_id: clusterId,
+        created_at: typeof obj.created_at === "string" ? obj.created_at : undefined,
+      });
+    }
+    if (out.length >= CUSTOM_SCENES_MAX) break;
+  }
+  return out;
+}
+
 export function H5TriagePage() {
   const location = useLocationState();
   const authSessionRevision = useSyncExternalStore(
@@ -119,19 +219,40 @@ export function H5TriagePage() {
     getAuthSessionRevision,
     getAuthSessionRevision,
   );
-  const isLoggedInUser = useMemo(() => Boolean(getToken() && getUser()), [authSessionRevision]);
+  const currentUser = useMemo(() => (getToken() ? getUser() : null), [authSessionRevision]);
+  const isLoggedInUser = Boolean(currentUser);
+  const userId = currentUser?.id || "";
 
-  const [clusters, setClusters] = useState<TriageClusterItem[]>(() => [...DEFAULT_TRIAGE_CLUSTERS]);
+  const [clustersLoading, setClustersLoading] = useState<boolean>(true);
+  const [gateClosed, setGateClosed] = useState<boolean>(false);
+  const [clusters, setClusters] = useState<TriageClusterItem[]>([]);
+  const [expandedScenes, setExpandedScenes] = useState<TriageExpandedSceneItem[]>([]);
   const [peerCounts, setPeerCounts] = useState<Record<string, HomePeerClusterCount>>({});
   const [disclaimer, setDisclaimer] = useState(NON_MEDICAL_DISCLAIMER);
-  const [selectedClusterId, setSelectedClusterId] = useState<string>(() =>
-    resolveInitialClusterId(location.search, DEFAULT_TRIAGE_CLUSTERS),
-  );
+  const [stage, setStage] = useState<ChildStageId>(() => resolveInitialStage(location.search));
+  const [selectedClusterId, setSelectedClusterId] = useState<string>("");
+  const [selectedSubScene, setSelectedSubScene] = useState<string>("");
+  const [selectedExpandedSceneId, setSelectedExpandedSceneId] = useState<string>("");
+  const [selectedCustomSceneId, setSelectedCustomSceneId] = useState<string>("");
+  const [moreScenesOpen, setMoreScenesOpen] = useState<boolean>(false);
+
+  // 云端自定义场景（<=40 字，上限 12 条，乐观锁增量合并，绝不覆盖其他 21 键）
+  const [customScenes, setCustomScenes] = useState<CustomSceneItem[]>([]);
+  const [customInput, setCustomInput] = useState<string>("");
+  const [customBindClusterId, setCustomBindClusterId] = useState<string>("CL-01");
+  const [customSaving, setCustomSaving] = useState<boolean>(false);
+  const [customError, setCustomError] = useState<string>("");
+  const [customNotice, setCustomNotice] = useState<string>("");
+  const cloudSnapRef = useRef<PerfectionismSnapshot | null>(null);
+
   const [temperature, setTemperature] = useState<number>(5);
   const [tempCommitted, setTempCommitted] = useState<boolean>(false);
   const [editingInput, setEditingInput] = useState<boolean>(false);
   const [safetyConfirmOpen, setSafetyConfirmOpen] = useState<boolean>(false);
   const [groundingForced, setGroundingForced] = useState<boolean>(false);
+  const [serverSafetyLock, setServerSafetyLock] = useState<boolean>(false);
+  const [serverSafeMessage, setServerSafeMessage] = useState<string>("");
+  const [receiptPracticeAvailable, setReceiptPracticeAvailable] = useState<boolean | null>(null);
 
   // 60 秒呼吸引导圆环（4 秒吸气 / 6 秒呼气）
   const [breathRunning, setBreathRunning] = useState<boolean>(false);
@@ -148,9 +269,11 @@ export function H5TriagePage() {
   const [practiceDone, setPracticeDone] = useState<boolean>(false);
   const [thermoBusy, setThermoBusy] = useState<boolean>(false);
   const [thermoSaved, setThermoSaved] = useState<boolean>(false);
+  const [thermoReceiptText, setThermoReceiptText] = useState<string>("");
   const [thermoError, setThermoError] = useState<string>("");
   const [focusScrollNonce, setFocusScrollNonce] = useState<number>(0);
   const trackedTriageRef = useRef<string>("");
+  const initialSearchRef = useRef<string>(location.search);
   const safetyConfirmRef = useRef<HTMLElement | null>(null);
   const resultCardRef = useRef<HTMLElement | null>(null);
   const circadian = useMemo(() => resolveCircadianLight(), []);
@@ -160,14 +283,32 @@ export function H5TriagePage() {
   useEffect(() => {
     void trackH5Event("landing_view", { target_type: "page", target_id: "h5_triage" });
     let active = true;
+    setClustersLoading(true);
     fetchTriageClusters()
       .then((res) => {
         if (!active) return;
-        setClusters(res.scene_clusters);
         setDisclaimer(res.non_medical_disclaimer || NON_MEDICAL_DISCLAIMER);
+        if (res.gate_closed || res.scene_clusters.length === 0) {
+          setGateClosed(true);
+          setClusters([]);
+          setExpandedScenes([]);
+          setSelectedClusterId("");
+          setClustersLoading(false);
+          return;
+        }
+        setGateClosed(false);
+        setClusters(res.scene_clusters);
+        setExpandedScenes(Array.isArray(res.expanded_scenes) ? res.expanded_scenes : []);
+        const initCid = resolveInitialClusterId(initialSearchRef.current, res.scene_clusters);
+        if (initCid) {
+          setSelectedClusterId((prev) => prev || initCid);
+          setCustomBindClusterId(initCid);
+        }
+        setClustersLoading(false);
       })
       .catch(() => {
-        // 已内置兜底配置，忽略网络异常
+        if (!active) return;
+        setClustersLoading(false);
       });
     fetchHomePeerCounts()
       .then((counts) => {
@@ -179,6 +320,31 @@ export function H5TriagePage() {
       stopSpeech();
     };
   }, [stopSpeech]);
+
+  // 登录家长加载云端 custom_scenes（只读回显，绝不覆盖其他 21 键）
+  useEffect(() => {
+    if (!userId) {
+      cloudSnapRef.current = null;
+      setCustomScenes([]);
+      setSelectedCustomSceneId("");
+      setCustomError("");
+      setCustomNotice("");
+      return;
+    }
+    let active = true;
+    getPerfectionismState()
+      .then((snap) => {
+        if (!active) return;
+        cloudSnapRef.current = snap;
+        setCustomScenes(parseCustomScenesFromCloud(snap.state?.custom_scenes));
+      })
+      .catch(() => {
+        // 离线静默忽略，不影响分诊主流程
+      });
+    return () => {
+      active = false;
+    };
+  }, [userId]);
 
   useEffect(() => {
     if (!breathRunning) return;
@@ -215,21 +381,73 @@ export function H5TriagePage() {
     [clusters, selectedClusterId],
   );
 
+  const selectedExpandedScene = useMemo(
+    () =>
+      selectedExpandedSceneId
+        ? expandedScenes.find((item) => item.id === selectedExpandedSceneId) || null
+        : null,
+    [expandedScenes, selectedExpandedSceneId],
+  );
+
+  const selectedCustomScene = useMemo(
+    () =>
+      selectedCustomSceneId
+        ? customScenes.find((item) => item.id === selectedCustomSceneId) || null
+        : null,
+    [customScenes, selectedCustomSceneId],
+  );
+
+  const stageExpandedScenes = useMemo(() => {
+    if (stage === "all") return expandedScenes;
+    return expandedScenes.filter((item) => item.stages.includes(stage) || item.stages.includes("all"));
+  }, [expandedScenes, stage]);
+
+  const activeSubScenes = useMemo(
+    () => (selectedCluster ? getClusterSubScenes(selectedCluster, stage) : []),
+    [selectedCluster, stage],
+  );
+
+  const activeSceneLabel = useMemo(() => {
+    if (selectedCustomScene) return sanitizeSceneLabelText(selectedCustomScene.label);
+    if (selectedExpandedScene) return sanitizeSceneLabelText(selectedExpandedScene.label);
+    if (selectedSubScene) return sanitizeSceneLabelText(selectedSubScene);
+    if (selectedCluster) return sanitizeSceneLabelText(getClusterStageLabel(selectedCluster, stage));
+    return "";
+  }, [selectedCustomScene, selectedExpandedScene, selectedSubScene, selectedCluster, stage]);
+
+  const activeRecommendedWorkshop = useMemo<TriageRecommendedWorkshop | null>(() => {
+    if (selectedExpandedScene?.recommended_workshop) return selectedExpandedScene.recommended_workshop;
+    return selectedCluster?.recommended_workshop || null;
+  }, [selectedExpandedScene, selectedCluster]);
+
+  const isServerPracticeBlocked = Boolean(serverSafetyLock || receiptPracticeAvailable === false);
   const isFormCollapsed = Boolean(selectedCluster && tempCommitted && !editingInput);
-  const isHighTension = tempCommitted && (temperature >= 8 || groundingForced);
-  const isQuietSafetyMode = Boolean(isHighTension || safetyConfirmOpen || temperature >= 8);
+  const isHighTension = tempCommitted && (temperature >= 8 || groundingForced || isServerPracticeBlocked);
+  const isQuietSafetyMode = Boolean(
+    gateClosed || isHighTension || safetyConfirmOpen || temperature >= 8 || isServerPracticeBlocked,
+  );
   const isSelfBlameHigh = Boolean(selectedCluster && selectedCluster.cluster_id === "CL-07" && temperature >= 8);
   const selectedPeerCount = selectedCluster ? peerCounts[selectedCluster.cluster_id] : null;
   const sceneEmotionLabel = selectedCluster
     ? CLUSTER_EMOTION_LABELS[selectedCluster.cluster_id] || "紧绷"
     : "紧绷";
 
+  const canShowWorkshopBridge = Boolean(
+    activeRecommendedWorkshop &&
+      !isHighTension &&
+      !isQuietSafetyMode &&
+      !isServerPracticeBlocked &&
+      !isSelfBlameHigh &&
+      temperature < 8,
+  );
+
   const activeCardId = useMemo(() => {
     if (!selectedCluster) return "";
     if (isHighTension) return selectedCluster.routes_by_temperature["8_to_10_high"].primary_card_id;
+    if (selectedExpandedScene?.card_id) return selectedExpandedScene.card_id;
     if (temperature <= 3) return selectedCluster.routes_by_temperature["0_to_3_low"].primary_card_id;
     return selectedCluster.routes_by_temperature["4_to_7_mid"].primary_card_id;
-  }, [selectedCluster, isHighTension, temperature]);
+  }, [selectedCluster, selectedExpandedScene, isHighTension, temperature]);
 
   const activeSteps = useMemo(() => {
     if (!selectedCluster) return [];
@@ -269,9 +487,20 @@ export function H5TriagePage() {
       ? "已完成 60 秒呼气，肩膀可以放下来一点"
       : "吸气 4 秒，缓慢呼气 6 秒";
 
-  function handleSelectCluster(clusterId: string) {
+  function handleChangeStage(nextStage: ChildStageId) {
+    setStage(nextStage);
+    saveChildStageLocal(nextStage);
+    setSelectedSubScene("");
+    if (selectedExpandedSceneId) {
+      const hit = expandedScenes.find((item) => item.id === selectedExpandedSceneId);
+      if (hit && nextStage !== "all" && !hit.stages.includes(nextStage) && !hit.stages.includes("all")) {
+        setSelectedExpandedSceneId("");
+      }
+    }
+  }
+
+  function resetSelectionTriageProgress() {
     stopSpeech();
-    setSelectedClusterId(clusterId);
     setTempCommitted(false);
     setEditingInput(false);
     setSafetyConfirmOpen(false);
@@ -281,9 +510,182 @@ export function H5TriagePage() {
     setColdCopied(false);
     setResonanceMessage("");
     setThermoSaved(false);
+    setThermoReceiptText("");
     setThermoError("");
     setBreathRunning(false);
     setBreathLeft(BREATH_SECONDS);
+  }
+
+  function handleSelectCluster(clusterId: string) {
+    resetSelectionTriageProgress();
+    setSelectedClusterId(clusterId);
+    setCustomBindClusterId(clusterId);
+    setSelectedSubScene("");
+    setSelectedExpandedSceneId("");
+    setSelectedCustomSceneId("");
+  }
+
+  function handleSelectSubScene(subLabel: string) {
+    setSelectedExpandedSceneId("");
+    setSelectedCustomSceneId("");
+    setSelectedSubScene((prev) => (prev === subLabel ? "" : subLabel));
+  }
+
+  function handleSelectExpandedScene(scene: TriageExpandedSceneItem) {
+    resetSelectionTriageProgress();
+    setSelectedClusterId(scene.cluster_id);
+    setCustomBindClusterId(scene.cluster_id);
+    setSelectedSubScene("");
+    setSelectedCustomSceneId("");
+    setSelectedExpandedSceneId(scene.id);
+  }
+
+  function handleSelectCustomScene(scene: CustomSceneItem) {
+    resetSelectionTriageProgress();
+    setSelectedClusterId(scene.cluster_id);
+    setCustomBindClusterId(scene.cluster_id);
+    setSelectedSubScene("");
+    setSelectedExpandedSceneId("");
+    setSelectedCustomSceneId(scene.id);
+  }
+
+  async function commitCustomScenesToCloud(
+    mutate: (existing: Array<Record<string, unknown> | string>) => Array<Record<string, unknown> | string>,
+  ): Promise<PerfectionismSnapshot> {
+    let baseSnap = cloudSnapRef.current;
+    if (!baseSnap) {
+      baseSnap = await getPerfectionismState();
+      cloudSnapRef.current = baseSnap;
+    }
+    let attemptState = baseSnap.state;
+    let attemptVersion = baseSnap.version;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const currentList = Array.isArray(attemptState.custom_scenes) ? attemptState.custom_scenes : [];
+      const nextCustomScenes = mutate(currentList).slice(0, CUSTOM_SCENES_MAX);
+      const mergedPayload: PerfectionismCloudState = {
+        ...attemptState,
+        custom_scenes: nextCustomScenes,
+      };
+      try {
+        const saved = await savePerfectionismState(mergedPayload, attemptVersion);
+        cloudSnapRef.current = saved;
+        return saved;
+      } catch (err) {
+        if (err instanceof DomainApiError && err.status === 409) {
+          const details = err.details as Partial<PerfectionismSnapshot> | undefined;
+          if (details?.state && typeof details.version === "number") {
+            attemptState = details.state;
+            attemptVersion = details.version;
+            cloudSnapRef.current = { state: details.state, version: details.version };
+            continue;
+          }
+          const fresh = await getPerfectionismState();
+          attemptState = fresh.state;
+          attemptVersion = fresh.version;
+          cloudSnapRef.current = fresh;
+          continue;
+        }
+        throw err;
+      }
+    }
+    throw new Error("云端保存冲突，请稍后重试。");
+  }
+
+  async function handleAddCustomScene(event: React.FormEvent) {
+    event.preventDefault();
+    if (!isLoggedInUser || customSaving) return;
+    setCustomError("");
+    setCustomNotice("");
+    const raw = customInput.trim();
+    if (!raw) {
+      setCustomError("先写一句你家常卡壳的画面，最多 40 字。");
+      return;
+    }
+    if (/(?:CL|K)-\d+/i.test(raw)) {
+      setCustomError("请直接填写中文场景描述，不要输入编号代码。");
+      return;
+    }
+    const cleanLabel = raw.slice(0, CUSTOM_SCENE_MAX_LEN);
+    if (customScenes.some((item) => item.label === cleanLabel)) {
+      setCustomError("这条自定义画面已经保存过了，直接点选即可。");
+      return;
+    }
+    if (customScenes.length >= CUSTOM_SCENES_MAX) {
+      setCustomError("已达到 12 条自定义画面上限，可先删掉不常用的一条再添加。");
+      return;
+    }
+    const bindCid = VALID_CLUSTER_IDS.has(customBindClusterId)
+      ? customBindClusterId
+      : selectedClusterId && VALID_CLUSTER_IDS.has(selectedClusterId)
+        ? selectedClusterId
+        : "CL-01";
+    const newId = `cs_${Date.now().toString(36)}`;
+    const newRecord: Record<string, unknown> = {
+      id: newId,
+      label: cleanLabel,
+      cluster_id: bindCid,
+      created_at: new Date().toISOString(),
+    };
+    setCustomSaving(true);
+    try {
+      const saved = await commitCustomScenesToCloud((existing) => {
+        const filtered = existing.filter((entry) => {
+          if (typeof entry === "string") return entry.trim() !== cleanLabel;
+          const obj = entry as Record<string, unknown>;
+          return String(obj.label || obj.name || "").trim() !== cleanLabel;
+        });
+        return [newRecord, ...filtered].slice(0, CUSTOM_SCENES_MAX);
+      });
+      const parsed = parseCustomScenesFromCloud(saved.state?.custom_scenes);
+      setCustomScenes(parsed);
+      setCustomInput("");
+      if (saved.risk_level === "high" || isHighRiskTriggered(saved) || Boolean(saved.safe_response)) {
+        stopSpeech();
+        setServerSafetyLock(true);
+        setReceiptPracticeAvailable(false);
+        setServerSafeMessage(
+          saved.safe_response ||
+            saved.risk_assessment?.safe_response ||
+            "刚才写下的内容包含需要优先关注安全的线索，先暂停常规练习，把现实里的安全放在第一位。",
+        );
+        return;
+      }
+      const inserted = parsed.find((item) => item.label === cleanLabel);
+      if (inserted) {
+        handleSelectCustomScene(inserted);
+      }
+      setCustomNotice("已同步保存到你的常用画面，跨设备可用。");
+    } catch (err: unknown) {
+      setCustomError(err instanceof Error ? err.message : "暂时未能同步保存这条画面，请稍后重试。");
+    } finally {
+      setCustomSaving(false);
+    }
+  }
+
+  async function handleRemoveCustomScene(scene: CustomSceneItem) {
+    if (!isLoggedInUser || customSaving) return;
+    setCustomError("");
+    setCustomNotice("");
+    setCustomSaving(true);
+    try {
+      const saved = await commitCustomScenesToCloud((existing) =>
+        existing.filter((entry) => {
+          if (typeof entry === "string") return sanitizeSceneLabelText(entry) !== scene.label;
+          const obj = entry as Record<string, unknown>;
+          const idMatch = typeof obj.id === "string" && obj.id === scene.id;
+          const labelMatch = sanitizeSceneLabelText(String(obj.label || obj.name || "")) === scene.label;
+          return !idMatch && !labelMatch;
+        }),
+      );
+      setCustomScenes(parseCustomScenesFromCloud(saved.state?.custom_scenes));
+      if (selectedCustomSceneId === scene.id) {
+        setSelectedCustomSceneId("");
+      }
+    } catch (err: unknown) {
+      setCustomError(err instanceof Error ? err.message : "这条自定义画面暂时未能移除，请稍后再试。");
+    } finally {
+      setCustomSaving(false);
+    }
   }
 
   function commitTemperature(nextVal: number) {
@@ -388,14 +790,45 @@ export function H5TriagePage() {
     if (!selectedCluster || !isLoggedInUser || thermoBusy || thermoSaved) return;
     setThermoBusy(true);
     setThermoError("");
+    const safeSceneLabel = activeSceneLabel || sanitizeSceneLabelText(getClusterStageLabel(selectedCluster, stage));
     try {
-      await createEmotionThermometer({
+      const record = await createEmotionThermometer({
         intensity_level: temperature,
         emotion_label: sceneEmotionLabel,
-        brief_text: `5 秒分诊：${selectedCluster.button_label}（完成${isHighTension ? "60 秒躯体落地" : "3 分钟微动作"}）`,
+        scene_label: safeSceneLabel || undefined,
+        brief_text: `5 秒分诊：${safeSceneLabel || selectedCluster.button_label}（完成${isHighTension ? "60 秒躯体落地" : "3 分钟微动作"}）`.slice(0, 200),
         scene_cluster: selectedCluster.cluster_id,
       });
       setThermoSaved(true);
+      const seqToday = record.receipt?.sequence_today;
+      setThermoReceiptText(
+        seqToday
+          ? `已记入今日第 ${seqToday} 次情绪温度（${temperature} 分${temperature === 0 ? "，平静" : ""}，${sceneEmotionLabel}）。`
+          : `已记入今日情绪温度（${temperature} 分${temperature === 0 ? "，平静" : ""}，${sceneEmotionLabel}）。`,
+      );
+      const practiceAllowed = record.receipt?.practice_available;
+      if (typeof practiceAllowed === "boolean") {
+        setReceiptPracticeAvailable(practiceAllowed);
+      }
+      const triggeredSafetyLock = Boolean(
+        record.risk_level === "high" ||
+          isHighRiskTriggered(record) ||
+          practiceAllowed === false ||
+          Boolean(record.safe_response),
+      );
+      if (triggeredSafetyLock) {
+        stopSpeech();
+        setBreathRunning(false);
+        setServerSafetyLock(true);
+        setGroundingForced(true);
+        setServerSafeMessage(
+          record.safe_response ||
+            record.risk_assessment?.safe_response ||
+            "当前状态需要先把现实里的安全放在第一位，已为你暂停常规练习推荐。官方求助热线 24 小时可拨打，无需登录。",
+        );
+      } else if (temperature >= 8) {
+        setGroundingForced(true);
+      }
     } catch {
       setThermoError("暂时没能记入今日情绪温度，可稍后重试或直接前往情绪温度计记录。");
     } finally {
@@ -423,8 +856,25 @@ export function H5TriagePage() {
           </AppLink>
         </header>
 
-        {/* 高紧绷 >= 8 分且未弹出安全确认卡时：单条温和安全直达带，避免双红警报夹击 */}
-        {tempCommitted && temperature >= 8 && !safetyConfirmOpen ? (
+        {/* 服务端高危/安全锁回执（最高优先级，立即收起全部常规练习卡与工坊桥接，置顶 DK-09 四热线） */}
+        {isServerPracticeBlocked ? (
+          <section className="h5-risk-banner" role="alert" aria-live="assertive">
+            <div className="h5-risk-banner-copy">
+              <strong>此刻先暂停常规练习，把现实里的安全放在第一位</strong>
+              <p>
+                {serverSafeMessage ||
+                  "系统识别到此刻压力已到需要优先关注安全的程度。官方求助热线（12356 / 120 / 110 / 12338）24 小时可拨打，无需登录。"}
+              </p>
+              {thermoSaved && thermoReceiptText ? (
+                <p className="h5-meta-muted">{thermoReceiptText}</p>
+              ) : null}
+            </div>
+            <AppLink className="h5-risk-btn" to="/emergency">
+              打开 12356 / 120 / 110 / 12338
+            </AppLink>
+          </section>
+        ) : tempCommitted && temperature >= 8 && !safetyConfirmOpen ? (
+          /* 高紧绷 >= 8 分且未弹出安全确认卡时：单条温和安全直达带，避免双红警报夹击 */
           <section className="h5-risk-banner" role="region" aria-label="紧急安全求助直达">
             <div className="h5-risk-banner-copy">
               <strong>此刻压力已经很高，先把安全放在第一位</strong>
@@ -437,22 +887,86 @@ export function H5TriagePage() {
         ) : null}
 
         <main id="main-content" className="h5-main">
-          {!isFormCollapsed ? (
+          {clustersLoading ? (
+            <section className="h5-card" aria-live="polite">
+              <p className="h5-meta-muted">正在整理此刻可用的日常画面…</p>
+            </section>
+          ) : gateClosed || clusters.length === 0 ? (
+            /* 严格尊重服务端发布门禁关闭：不渲染伪造场景，仅保留温和说明与紧急求助直达 */
+            <section className="h5-card h5-gate-closed-card" aria-labelledby="h5-gate-closed-title">
+              <div className="h5-step-head">
+                <h1 id="h5-gate-closed-title">快速分诊暂未开放</h1>
+              </div>
+              <p className="h5-body-copy">
+                当前快速分诊内容正在审校与维护中，暂时不提供场景分流建议。如果眼下情绪压力很高、快撑不住或家里出现安全担忧，国家官方求助热线 24 小时可拨打，无需登录。
+              </p>
+              <div className="h5-gate-closed-hotlines" aria-label="国家官方紧急求助热线">
+                <span>12356 心理援助热线</span>
+                <span>120 医疗急救</span>
+                <span>110 报警求助</span>
+                <span>12338 妇联维权热线</span>
+              </div>
+              <div className="h5-confirm-actions">
+                <AppLink className="h5-risk-btn h5-full-btn" to="/emergency">
+                  打开紧急求助（12356 / 120 / 110 / 12338）
+                </AppLink>
+                <AppLink className="cp-btn cp-btn-outline h5-full-btn" to="/">
+                  返回心安处首页
+                </AppLink>
+              </div>
+            </section>
+          ) : isServerPracticeBlocked ? (
+            /* 安全锁激活时彻底收起常规练习卡与工坊桥接，仅留重选/返乡温和出口 */
+            <section className="h5-card" aria-label="安全支持后续指引">
+              <p className="h5-body-copy">
+                你不需要在这会儿勉强完成任何练习卡或工坊任务。先喝一口温水、联系身边可信赖的人，或直接拨打上方官方求助热线。
+              </p>
+              <div className="h5-confirm-actions">
+                <AppLink className="h5-risk-btn h5-full-btn" to="/emergency">
+                  前往紧急求助指引页（12356 / 120 / 110 / 12338）
+                </AppLink>
+                <AppLink className="cp-btn cp-btn-ghost h5-full-btn" to="/companion/thermometer">
+                  查看今日情绪温度记录
+                </AppLink>
+              </div>
+            </section>
+          ) : !isFormCollapsed ? (
             <>
               <section className="h5-head">
                 <h1 className="h5-title">此刻哪件事最耗神？</h1>
-                <p className="h5-sub">不用打字，先选眼下的画面，再滑出紧绷分。</p>
+                <p className="h5-sub">不用打字，先选学段和画面，再滑出紧绷分。</p>
               </section>
 
-              {/* Step 1：单选高频育儿画面 */}
+              {/* Step 1：4 学段轻切换 + 单选高频育儿画面 + 3 个具体子画面 + 16 扩展与自定义场景 */}
               <section className="h5-card" aria-labelledby="h5-step1-title">
-                <div className="h5-step-head">
+                <div className="h5-step-head h5-step-head--stage">
                   <h2 id="h5-step1-title">先选一个眼下的画面</h2>
+                  <div className="h5-stage-strip" role="group" aria-label="按孩子学段切换场景说法">
+                    {CHILD_STAGE_OPTIONS.map((opt) => {
+                      const active = stage === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          className={`h5-stage-pill${active ? " is-active" : ""}`}
+                          aria-pressed={active}
+                          onClick={() => handleChangeStage(opt.id)}
+                        >
+                          {opt.shortLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
+
                 <div className="h5-cluster-list" role="radiogroup" aria-label="选择眼下最贴近的育儿画面">
                   {clusters.map((cluster, idx) => {
-                    const isSelected = cluster.cluster_id === selectedClusterId;
+                    const isSelected =
+                      cluster.cluster_id === selectedClusterId &&
+                      !selectedExpandedSceneId &&
+                      !selectedCustomSceneId;
                     const isOrphanLast = idx === clusters.length - 1 && clusters.length % 2 === 1;
+                    const displayLabel = getClusterStageLabel(cluster, stage);
                     return (
                       <button
                         key={cluster.cluster_id}
@@ -462,12 +976,187 @@ export function H5TriagePage() {
                         className={`h5-cluster-btn${isSelected ? " is-active" : ""}${isOrphanLast ? " h5-cluster-btn--span" : ""}`}
                         onClick={() => handleSelectCluster(cluster.cluster_id)}
                       >
-                        <span className="h5-cluster-label">{cluster.button_label}</span>
+                        <span className="h5-cluster-label">{displayLabel}</span>
                         <span className="h5-cluster-dot" aria-hidden="true" />
                       </button>
                     );
                   })}
                 </div>
+
+                {/* 选中场景簇后展示当前学段对应的 3 个具体子画面轻胶囊 */}
+                {selectedCluster &&
+                activeSubScenes.length > 0 &&
+                !selectedExpandedSceneId &&
+                !selectedCustomSceneId ? (
+                  <div className="h5-subscene-block" role="group" aria-label="可选更贴近的具体子画面">
+                    <span className="h5-subscene-kicker">更贴近哪一个瞬间（可选）</span>
+                    <div className="h5-subscene-pills">
+                      {activeSubScenes.map((sub) => {
+                        const active = selectedSubScene === sub;
+                        return (
+                          <button
+                            key={sub}
+                            type="button"
+                            className={`h5-subscene-pill${active ? " is-active" : ""}`}
+                            aria-pressed={active}
+                            onClick={() => handleSelectSubScene(sub)}
+                          >
+                            {sub}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : null}
+
+                {/* 可折叠：16 扩展日常画面 + 自定义场景云同步 */}
+                <div className="h5-more-scenes">
+                  <button
+                    type="button"
+                    className={`h5-more-toggle${moreScenesOpen ? " is-open" : ""}`}
+                    aria-expanded={moreScenesOpen}
+                    onClick={() => setMoreScenesOpen((prev) => !prev)}
+                  >
+                    <span>
+                      更多日常画面与自定义场景（{stageExpandedScenes.length + customScenes.length}）
+                    </span>
+                    <span className="h5-more-caret" aria-hidden="true">
+                      {moreScenesOpen ? "收起" : "展开"}
+                    </span>
+                  </button>
+
+                  {moreScenesOpen ? (
+                    <div className="h5-more-body">
+                      {stageExpandedScenes.length > 0 ? (
+                        <div className="h5-more-group">
+                          <span className="h5-subscene-kicker">
+                            常见细分画面（按当前学段整理）
+                          </span>
+                          <div className="h5-subscene-pills" role="group" aria-label="扩展日常画面">
+                            {stageExpandedScenes.map((scene) => {
+                              const active = selectedExpandedSceneId === scene.id;
+                              return (
+                                <button
+                                  key={scene.id}
+                                  type="button"
+                                  className={`h5-subscene-pill${active ? " is-active" : ""}`}
+                                  aria-pressed={active}
+                                  onClick={() => handleSelectExpandedScene(scene)}
+                                >
+                                  {scene.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ) : null}
+
+                      <div className="h5-more-group">
+                        <div className="h5-more-custom-head">
+                          <span className="h5-subscene-kicker">我家的自定义画面</span>
+                          {isLoggedInUser ? (
+                            <span className="h5-meta-muted cp-tabular-nums">
+                              {customScenes.length} / {CUSTOM_SCENES_MAX}
+                            </span>
+                          ) : null}
+                        </div>
+
+                        {customScenes.length > 0 ? (
+                          <div className="h5-subscene-pills" role="group" aria-label="已保存的自定义画面">
+                            {customScenes.map((scene) => {
+                              const active = selectedCustomSceneId === scene.id;
+                              return (
+                                <span
+                                  key={scene.id}
+                                  className={`h5-custom-chip${active ? " is-active" : ""}`}
+                                >
+                                  <button
+                                    type="button"
+                                    className="h5-custom-chip-pick"
+                                    aria-pressed={active}
+                                    onClick={() => handleSelectCustomScene(scene)}
+                                  >
+                                    {scene.label}
+                                  </button>
+                                  {isLoggedInUser ? (
+                                    <button
+                                      type="button"
+                                      className="h5-custom-chip-del"
+                                      aria-label={`移除自定义画面：${scene.label}`}
+                                      disabled={customSaving}
+                                      onClick={() => void handleRemoveCustomScene(scene)}
+                                    >
+                                      ×
+                                    </button>
+                                  ) : null}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        ) : null}
+
+                        {isLoggedInUser ? (
+                          <form className="h5-custom-form" onSubmit={(e) => void handleAddCustomScene(e)}>
+                            <input
+                              type="text"
+                              className="cp-input h5-custom-input"
+                              maxLength={CUSTOM_SCENE_MAX_LEN}
+                              value={customInput}
+                              onChange={(e) => setCustomInput(e.target.value)}
+                              placeholder="写一句你家常卡壳的画面（最多 40 字）"
+                              aria-label="新增自定义育儿画面"
+                              disabled={customSaving || customScenes.length >= CUSTOM_SCENES_MAX}
+                            />
+                            <div className="h5-custom-form-row">
+                              <select
+                                className="cp-input h5-custom-select"
+                                value={customBindClusterId}
+                                onChange={(e) => setCustomBindClusterId(e.target.value)}
+                                aria-label="选择最接近的日常大类"
+                                disabled={customSaving || customScenes.length >= CUSTOM_SCENES_MAX}
+                              >
+                                {clusters.map((c) => (
+                                  <option key={c.cluster_id} value={c.cluster_id}>
+                                    归入：{getClusterStageLabel(c, stage)}
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="submit"
+                                className="cp-btn cp-btn-secondary cp-btn-sm"
+                                disabled={
+                                  customSaving ||
+                                  !customInput.trim() ||
+                                  customScenes.length >= CUSTOM_SCENES_MAX
+                                }
+                              >
+                                {customSaving ? "保存中…" : "添加画面"}
+                              </button>
+                            </div>
+                            {customError ? (
+                              <p className="h5-error-note" role="alert">
+                                {customError}
+                              </p>
+                            ) : null}
+                            {customNotice ? (
+                              <p className="h5-status-note" role="status">
+                                {customNotice}
+                              </p>
+                            ) : null}
+                          </form>
+                        ) : (
+                          <p className="h5-meta-muted">
+                            <AppLink className="h5-inline-link" to="/login?next=%2Fh5%2Ftriage">
+                              登录后可添加最多 12 条自家常见画面
+                            </AppLink>
+                            ，自动同步到你的记录。
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+
                 {selectedPeerCount &&
                 selectedPeerCount.status === "available" &&
                 typeof selectedPeerCount.n === "number" &&
@@ -539,7 +1228,7 @@ export function H5TriagePage() {
                     className="cp-btn cp-btn-primary h5-full-btn"
                     onClick={() => commitTemperature(temperature)}
                   >
-                    生成此刻的 3 分钟微动作
+                    {temperature >= 8 ? "先做 60 秒躯体落地" : "生成此刻的 3 分钟微动作"}
                   </button>
                 </section>
               ) : null}
@@ -548,9 +1237,11 @@ export function H5TriagePage() {
             /* 完成后收起 Step 1 & Step 2 为单行摘要条，核心内容一屏居中 */
             <div className="h5-summary-bar" role="region" aria-label="当前分诊选择">
               <div className="h5-summary-text">
-                <span className="h5-summary-scene">当前画面：{selectedCluster.button_label}</span>
+                <span className="h5-summary-scene">
+                  当前画面：{activeSceneLabel || getClusterStageLabel(selectedCluster, stage)}
+                </span>
                 <span className={`h5-summary-score${temperature >= 8 ? " is-high" : ""}`}>
-                  紧绷 {temperature}/10
+                  紧绷 {temperature}/10{temperature === 0 ? "（平静）" : ""}
                 </span>
               </div>
               <button type="button" className="h5-summary-reset" onClick={handleReopenForm}>
@@ -560,7 +1251,7 @@ export function H5TriagePage() {
           ) : null}
 
           {/* 高危 1 句安全确认卡（CL-07 且 >= 8 分触发；单卡占屏，避免双红警报夹击） */}
-          {safetyConfirmOpen ? (
+          {!gateClosed && !isServerPracticeBlocked && safetyConfirmOpen ? (
             <section
               ref={safetyConfirmRef}
               className="h5-confirm-card"
@@ -598,15 +1289,22 @@ export function H5TriagePage() {
             </section>
           ) : null}
 
-          {/* 分诊结果卡：3 分钟微动作或 60 秒躯体落地 */}
-          {selectedCluster && tempCommitted && !safetyConfirmOpen && !editingInput ? (
+          {/* 分诊结果卡：3 分钟微动作或 60 秒躯体落地（服务端安全锁激活时彻底隐藏） */}
+          {!gateClosed &&
+          !isServerPracticeBlocked &&
+          selectedCluster &&
+          tempCommitted &&
+          !safetyConfirmOpen &&
+          !editingInput ? (
             <article ref={resultCardRef} className="h5-card h5-result-card" aria-live="polite">
               {!isQuietSafetyMode ? (
                 <GentleReleaseParticles triggerSeq={doneReleaseSeq} tone="celadon" />
               ) : null}
               <div className="h5-result-meta">
                 <div className="h5-result-meta-left">
-                  <span className="h5-scene-tag">{selectedCluster.button_label}</span>
+                  <span className="h5-scene-tag">
+                    {activeSceneLabel || getClusterStageLabel(selectedCluster, stage)}
+                  </span>
                   <span className="h5-meta-muted">
                     {isHighTension ? "60 秒躯体落地" : "今晚这一张微卡"}
                   </span>
@@ -751,15 +1449,25 @@ export function H5TriagePage() {
                 ) : null}
               </div>
 
-              {/* 完练主按钮 & 完练收口 */}
+              {/* 完练主按钮 & 双路径工坊直达（仅非高紧绷/非高危且允许练习时显示工坊桥接） */}
               {!practiceDone ? (
-                <button
-                  type="button"
-                  className="cp-btn cp-btn-primary h5-full-btn"
-                  onClick={handleCompletePractice}
-                >
-                  {isHighTension ? "我已稳住 60 秒" : "我做完这次 3 分钟微动作了"}
-                </button>
+                <div className="h5-result-primary-actions">
+                  <button
+                    type="button"
+                    className="cp-btn cp-btn-primary h5-full-btn"
+                    onClick={handleCompletePractice}
+                  >
+                    {isHighTension ? "我已稳住 60 秒" : "我做完这次 3 分钟微动作了"}
+                  </button>
+                  {canShowWorkshopBridge && activeRecommendedWorkshop ? (
+                    <AppLink
+                      className="cp-btn cp-btn-secondary h5-full-btn"
+                      to={buildWorkshopBridgeUrl(activeRecommendedWorkshop, stage)}
+                    >
+                      去「{activeRecommendedWorkshop.label}」工坊 →
+                    </AppLink>
+                  ) : null}
+                </div>
               ) : (
                 <section className="h5-done-box" aria-live="polite">
                   <h2>这一次，你替自己稳住了几分钟</h2>
@@ -771,7 +1479,8 @@ export function H5TriagePage() {
                     thermoSaved ? (
                       <div className="h5-thermo-receipt" role="status">
                         <span>
-                          已记入今日情绪温度（{temperature} 分，{sceneEmotionLabel}）。
+                          {thermoReceiptText ||
+                            `已记入今日情绪温度（${temperature} 分${temperature === 0 ? "，平静" : ""}，${sceneEmotionLabel}）。`}
                         </span>
                         <AppLink className="h5-inline-link" to="/companion/thermometer">
                           前往情绪温度计查看趋势
@@ -807,11 +1516,19 @@ export function H5TriagePage() {
                   )}
 
                   <div className="h5-done-actions">
-                    {!isHighTension && !isSelfBlameHigh ? (
+                    {!isHighTension && !isSelfBlameHigh && !isServerPracticeBlocked ? (
                       <>
-                        {activeCardId ? (
+                        {canShowWorkshopBridge && activeRecommendedWorkshop ? (
                           <AppLink
                             className="cp-btn cp-btn-secondary h5-full-btn"
+                            to={buildWorkshopBridgeUrl(activeRecommendedWorkshop, stage)}
+                          >
+                            去「{activeRecommendedWorkshop.label}」工坊 →
+                          </AppLink>
+                        ) : null}
+                        {activeCardId ? (
+                          <AppLink
+                            className="cp-btn cp-btn-outline h5-full-btn"
                             to={`/companion/training?card_id=${encodeURIComponent(activeCardId)}`}
                           >
                             深练这张配套微卡 →
@@ -823,15 +1540,17 @@ export function H5TriagePage() {
                       </>
                     ) : (
                       <AppLink className="h5-risk-btn h5-full-btn" to="/emergency">
-                        仍觉得难顶？打开官方求助热线
+                        仍觉得难顶？打开官方求助热线（12356 / 120 / 110 / 12338）
                       </AppLink>
                     )}
-                    <AppLink
-                      className="cp-btn cp-btn-ghost h5-full-btn"
-                      to={`/companion/library?cluster=${encodeURIComponent(selectedCluster.library_cluster)}`}
-                    >
-                      顺手读一张同场景科普卡
-                    </AppLink>
+                    {!isHighTension && !isServerPracticeBlocked ? (
+                      <AppLink
+                        className="cp-btn cp-btn-ghost h5-full-btn"
+                        to={`/companion/library?cluster=${encodeURIComponent(selectedCluster.library_cluster)}`}
+                      >
+                        顺手读一张同场景科普卡
+                      </AppLink>
+                    ) : null}
                   </div>
                 </section>
               )}

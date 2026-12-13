@@ -392,10 +392,12 @@ export function CompanionHomePage() {
   const bootstrapSafety = bootstrap?.safety_state;
   const bootstrapHighRisk = Boolean(
     bootstrapSafety &&
-      (bootstrapSafety.risk_tier === "high" ||
+      (bootstrapSafety.show_support_first === true ||
+        bootstrapSafety.risk_tier === "high" ||
         bootstrapSafety.risk_level === "high" ||
         bootstrapSafety.safety_route === "crisis_intercept" ||
-        bootstrapSafety.allow_recommended_training_cards === false),
+        bootstrapSafety.allow_recommended_training_cards === false ||
+        bootstrapSafety.safety_state?.current_tier === "high"),
   );
 
   const hasHighRiskSignal = Boolean(
@@ -633,8 +635,8 @@ export function CompanionHomePage() {
               </h2>
               <p className="cp-help cp-meta-tight">
                 {user
-                  ? latestThermo
-                    ? `今日已记 ${thermoDay?.summary?.count ?? bootstrap?.today_thermometer?.summary?.count ?? 1} 次，最近一次 ${latestThermo.intensity_level} / 10`
+                  ? latestThermo && latestThermo.intensity_level != null
+                    ? `今日已记 ${thermoDay?.summary?.count ?? bootstrap?.today_thermometer?.summary?.count ?? 1} 次，最近一次 ${latestThermo.intensity_level} / 10${latestThermo.intensity_level === 0 ? "（平静）" : ""}`
                     : "滑动或点选刻度，10 秒留住此刻紧绷程度"
                   : "滑动或点选刻度感受此刻状态，登录后可保存变化"}
               </p>
@@ -939,7 +941,9 @@ export function CompanionHomePage() {
                         <strong>{item.scene || "亲子互动"}</strong>
                         <p className="cp-help cp-meta-tight">
                           {displayStoredEmotion(item.parent_emotion)}
-                          {item.parent_emotion_intensity ? `，紧绷 ${item.parent_emotion_intensity}/10` : ""}
+                          {item.parent_emotion_intensity != null
+                            ? `，紧绷 ${item.parent_emotion_intensity}/10${item.parent_emotion_intensity === 0 ? "（平静）" : ""}`
+                            : ""}
                         </p>
                         <p className="cp-copy-soft cp-meta-offset">
                           {item.event_description.slice(0, 60)}
@@ -977,7 +981,13 @@ export function CompanionHomePage() {
                       className="cp-timeline-item cp-timeline-item--interactive"
                     >
                       <div className="cp-timeline-main">
-                        <strong>{item.card_title?.trim() || "陪伴练习"}</strong>
+                        <strong>
+                          {item.card_title?.trim() &&
+                          item.card_title.trim() !== item.card_id &&
+                          !/^[A-Za-z0-9_-]+$/.test(item.card_title.trim())
+                            ? item.card_title.trim()
+                            : "日常亲子微练习"}
+                        </strong>
                         <p className="cp-help cp-meta-tight">
                           {item.emotion_before != null || item.emotion_after != null
                             ? `练习前 ${item.emotion_before ?? "-"} → 练习后 ${item.emotion_after ?? "-"}${item.emotion_after === 0 ? "（平静）" : ""}`

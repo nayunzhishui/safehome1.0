@@ -3,7 +3,7 @@
 // 青瓷米纸编辑部画册 + layoutId 滑轨转场 + 双版海报高清灯箱 + 滚轮逐段饱墨显影与阅读丝带 +
 // 64 张知识卡配套训练卡直达与上下篇连读 + 10 场景孩子顶嘴 3 秒接话指南（reply_guides）+
 // 暖陶泥/青瓷纸情绪温差对照、轻声听与今晚收藏闭环 + 390px 双列画册首屏。
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { motion } from "motion/react";
 import { CompanionShell } from "../../components/CompanionShell";
 import {
@@ -22,6 +22,17 @@ import {
   useLibraryCollectionSync,
 } from "../../components/topic/perfectionismCloudSync";
 import { AppLink, navigate, useLocationState } from "../../router";
+import {
+  getAuthSessionRevision,
+  getToken,
+  getUser,
+  subscribeAuthSession,
+} from "../../services/authState";
+import {
+  getHomeBootstrap,
+  getPerfectionismState,
+  type HomeBootstrapSafetyState,
+} from "../../services/domains/parentCompanionApi";
 import { sanitizeParentCopy } from "../../utils/parentCopySanitizer";
 import {
   getContentLibrary,
@@ -70,6 +81,14 @@ interface LinkedTrainingCard {
 interface SceneExplainerBridge {
   id: string;
   title: string;
+}
+
+interface EffectivePhraseViewItem {
+  id: string;
+  scene: string;
+  text: string;
+  rawPhrase?: string;
+  clusterKey: Exclude<ClusterKey, "all">;
 }
 
 const ALLOWED_TABS: readonly LibraryTab[] = ["cards", "stories", "phrases"];
@@ -254,6 +273,49 @@ function extractTrainingCardId(rawId?: string | null): string {
   return "";
 }
 
+function parseEffectivePhrasesFromCloud(raw: unknown): EffectivePhraseViewItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: EffectivePhraseViewItem[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < raw.length; i += 1) {
+    const entry = raw[i];
+    if (typeof entry === "string") {
+      const cleanText = stripOuterQuotes(entry);
+      if (!cleanText || seen.has(cleanText)) continue;
+      seen.add(cleanText);
+      const clusterKey = matchClusterKey("", cleanText, "");
+      out.push({
+        id: `eff-str-${i}`,
+        scene: clusterLabelForKey(clusterKey),
+        text: cleanText,
+        clusterKey,
+      });
+    } else if (entry && typeof entry === "object" && !Array.isArray(entry)) {
+      const obj = entry as Record<string, unknown>;
+      const rawText = typeof obj.text === "string" ? obj.text : typeof obj.phrase === "string" ? obj.phrase : "";
+      const cleanText = stripOuterQuotes(rawText);
+      if (!cleanText || seen.has(cleanText)) continue;
+      seen.add(cleanText);
+      const rawScene = typeof obj.scene === "string" ? sanitizeDisplayText(obj.scene) : "";
+      const rawPhrase = typeof obj.raw_phrase === "string" ? stripOuterQuotes(obj.raw_phrase) : "";
+      const clusterKey = matchClusterKey(rawScene, cleanText, rawPhrase);
+      const id =
+        typeof obj.id === "string" && obj.id.trim()
+          ? obj.id.trim()
+          : `eff-obj-${i}-${cleanText.slice(0, 6)}`;
+      out.push({
+        id,
+        scene: normalizePhraseSceneLabel(rawScene) || clusterLabelForKey(clusterKey),
+        text: cleanText,
+        ...(rawPhrase ? { rawPhrase } : {}),
+        clusterKey,
+      });
+    }
+    if (out.length >= 60) break;
+  }
+  return out;
+}
+
 async function copyTextToClipboard(text: string): Promise<boolean> {
   const clean = text.trim();
   if (!clean) return false;
@@ -336,6 +398,15 @@ export function CompanionLibraryPage() {
   const params = useMemo(() => new URLSearchParams(location.search), [location.search]);
   const speech = useGentleSpeech();
   const reducedMotion = prefersReducedMotion();
+  const authSessionRevision = useSyncExternalStore(
+    subscribeAuthSession,
+    getAuthSessionRevision,
+    getAuthSessionRevision,
+  );
+  const loggedInUserId = useMemo(
+    () => (getToken() ? getUser()?.id || "" : ""),
+    [authSessionRevision],
+  );
   const {
     tonightPhrases,
     savedCardIds,
@@ -344,6 +415,9 @@ export function CompanionLibraryPage() {
     toggleSavedCard,
     toggleReadCard,
   } = useLibraryCollectionSync();
+
+  const [safetyState, setSafetyState] = useState<HomeBootstrapSafetyState | null>(null);
+  const [effectivePhrases, setEffectivePhrases] = useState<EffectivePhraseViewItem[]>([]);
 
   const initialTab = useMemo<LibraryTab>(() => {
     const raw = params.get("tab") as LibraryTab | null;
@@ -522,6 +596,60 @@ export function CompanionLibraryPage() {
     void loadAll();
   }, [loadAll]);
 
+  // 登录用户拉取实时安全态与云端「我家实测管用句」（不影响游客浏览）
+  useEffect(() => {
+    if (!loggedInUserId) {
+      setSafetyState(null);
+      setEffectivePhrases([]);
+      return;
+    }
+    let active = true;
+    getHomeBootstrap()
+      .then((boot) => {
+        if (active) setSafetyState(boot?.safety_state || null);
+      })
+      .catch(() => {
+        // 离线或瞬断不阻断内容库阅读
+      });
+
+    const loadEffectivePhrases = () => {
+      getPerfectionismState()
+        .then((snap) => {
+          if (active) {
+            setEffectivePhrases(parseEffectivePhrasesFromCloud(snap?.state?.effective_phrases));
+          }
+        })
+        .catch(() => {});
+    };
+    loadEffectivePhrases();
+
+    const onCloudUpdated = () => {
+      if (active) loadEffectivePhrases();
+    };
+    if (typeof window !== "undefined") {
+      window.addEventListener("safehome:perfectionism-state-updated", onCloudUpdated);
+    }
+    return () => {
+      active = false;
+      if (typeof window !== "undefined") {
+        window.removeEventListener("safehome:perfectionism-state-updated", onCloudUpdated);
+      }
+    };
+  }, [loggedInUserId]);
+
+  const isSafetyFirstMode = Boolean(
+    safetyState &&
+      (safetyState.show_support_first === true ||
+        safetyState.risk_level === "high" ||
+        safetyState.risk_tier === "high" ||
+        safetyState.safety_route === "crisis_intercept" ||
+        safetyState.allow_recommended_training_cards === false ||
+        safetyState.safety_state?.current_tier === "high"),
+  );
+  const currentRiskLevel = isSafetyFirstMode
+    ? "high"
+    : safetyState?.risk_level || safetyState?.risk_tier || undefined;
+
   const cards = useMemo<DecoratedCard[]>(() => {
     return rawCards.map((item) => {
       const clusterKey = matchClusterKey(item.scene, item.title, item.category);
@@ -591,16 +719,20 @@ export function CompanionLibraryPage() {
     }
   }, [activeTab, selectedCard, selectedStory]);
 
-  // Load safe next-steps for active card (including paired training cards!)
+  // Load safe next-steps for active card (explicitly passes risk_level; suppressed in safety-first mode)
   useEffect(() => {
     if (!selectedCard) {
       setCardNextSteps([]);
       return;
     }
     let active = true;
-    getNextStep(`article:${selectedCard.id}`)
+    getNextStep(`article:${selectedCard.id}`, currentRiskLevel)
       .then((res) => {
         if (!active) return;
+        if (isSafetyFirstMode) {
+          setCardNextSteps([]);
+          return;
+        }
         const items = Array.isArray(res.next) ? res.next : [];
         setCardNextSteps(
           items.filter(
@@ -620,18 +752,22 @@ export function CompanionLibraryPage() {
     return () => {
       active = false;
     };
-  }, [selectedCard]);
+  }, [selectedCard, currentRiskLevel, isSafetyFirstMode]);
 
-  // Load linked training cards for active story
+  // Load linked training cards for active story (explicitly passes risk_level; suppressed in safety-first mode)
   useEffect(() => {
     if (!selectedStory) {
       setStoryTrainingSteps([]);
       return;
     }
     let active = true;
-    getNextStep(`story:${selectedStory.id}`)
+    getNextStep(`story:${selectedStory.id}`, currentRiskLevel)
       .then((res) => {
         if (!active) return;
+        if (isSafetyFirstMode) {
+          setStoryTrainingSteps([]);
+          return;
+        }
         const items = Array.isArray(res.next) ? res.next : [];
         setStoryTrainingSteps(
           items.filter((step) => step.type === "card" || String(step.id || "").startsWith("card:")),
@@ -643,11 +779,11 @@ export function CompanionLibraryPage() {
     return () => {
       active = false;
     };
-  }, [selectedStory]);
+  }, [selectedStory, currentRiskLevel, isSafetyFirstMode]);
 
-  // Linked training cards for Knowledge Card (fixes 64/64 next_id drop!)
+  // Linked training cards for Knowledge Card (hidden in safety-first / high-risk mode)
   const cardLinkedTrainingCards = useMemo<LinkedTrainingCard[]>(() => {
-    if (!selectedCard) return [];
+    if (!selectedCard || isSafetyFirstMode) return [];
     const seen = new Set<string>();
     const list: LinkedTrainingCard[] = [];
     const primaryCardId = extractTrainingCardId(selectedCard.nextId);
@@ -668,18 +804,20 @@ export function CompanionLibraryPage() {
       });
     }
     return list.slice(0, 3);
-  }, [selectedCard, cardNextSteps]);
+  }, [selectedCard, cardNextSteps, isSafetyFirstMode]);
 
   const cardNonTrainingNextSteps = useMemo(
     () =>
-      cardNextSteps.filter(
-        (step) => step.type !== "card" && !String(step.id || "").startsWith("card:"),
-      ),
-    [cardNextSteps],
+      isSafetyFirstMode
+        ? []
+        : cardNextSteps.filter(
+            (step) => step.type !== "card" && !String(step.id || "").startsWith("card:"),
+          ),
+    [cardNextSteps, isSafetyFirstMode],
   );
 
   const storyLinkedTrainingCards = useMemo<LinkedTrainingCard[]>(() => {
-    if (!selectedStory) return [];
+    if (!selectedStory || isSafetyFirstMode) return [];
     const seen = new Set<string>();
     const list: LinkedTrainingCard[] = [];
     const primaryCardId = extractTrainingCardId(selectedStory.nextId);
@@ -700,7 +838,7 @@ export function CompanionLibraryPage() {
       });
     }
     return list.slice(0, 3);
-  }, [selectedStory, storyTrainingSteps]);
+  }, [selectedStory, storyTrainingSteps, isSafetyFirstMode]);
 
   const posterLookup = useMemo(() => {
     const map = new Map<string, Partial<Record<PosterEdition, string>>>();
@@ -824,6 +962,19 @@ export function CompanionLibraryPage() {
       return item.quote.toLowerCase().includes(kw) || (item.context || "").toLowerCase().includes(kw);
     });
   }, [allVoices, activeCluster, searchQuery]);
+
+  const filteredEffectivePhrases = useMemo(() => {
+    const kw = searchQuery.trim().toLowerCase();
+    return effectivePhrases.filter((item) => {
+      if (activeCluster !== "all" && item.clusterKey !== activeCluster) return false;
+      if (!kw) return true;
+      return (
+        item.text.toLowerCase().includes(kw) ||
+        item.scene.toLowerCase().includes(kw) ||
+        (item.rawPhrase || "").toLowerCase().includes(kw)
+      );
+    });
+  }, [effectivePhrases, activeCluster, searchQuery]);
 
   const visibleSwaps = filteredSwaps.slice(0, visibleSwapCount);
   const visiblePhrases = filteredPhrases.slice(0, visiblePhraseCount);
@@ -1043,8 +1194,23 @@ export function CompanionLibraryPage() {
     : null;
 
   return (
-    <CompanionShell title="内容库">
+    <CompanionShell title="内容库" disableEffects={isSafetyFirstMode}>
       <div className={`cp-lib-column${!isImmersiveReader ? " cp-lib-column--catalog" : ""}`}>
+        {isSafetyFirstMode ? (
+          <section className="cp-banner-safety" role="alert">
+            <h3>此刻先把现实里的安全放在第一位</h3>
+            <p>
+              {safetyState?.safe_response ||
+                "我们识别到你近期处于需要优先照顾安全与支持的阶段，已暂时收起常规练习卡推荐。如果你感到难以独自承受，国家官方求助热线 24 小时可拨打，无需登录。"}
+            </p>
+            <div className="cp-row">
+              <AppLink to="/emergency" className="cp-btn cp-btn-danger">
+                打开紧急求助（12356 / 120 / 110 / 12338）
+              </AppLink>
+            </div>
+          </section>
+        ) : null}
+
         {/* 顶部分类下划线页签（layoutId 丝滑轨）+ 同行右置搜索 + 7 簇单行横滑筛选 */}
         {!isImmersiveReader ? (
           <section className="cp-lib-panel" aria-label="科普精读筛选">
@@ -1174,7 +1340,9 @@ export function CompanionLibraryPage() {
         {!loading && !errorMessage && activeTab === "cards" && selectedCard ? (
           <article ref={readerArticleRef} className="cp-lib-article" aria-labelledby="cp-lib-card-title">
             <ArticleReadingRibbon targetRef={readerArticleRef} />
-            <GentleReleaseParticles triggerSeq={releaseSeq} tone="celadon" />
+            {!isSafetyFirstMode ? (
+              <GentleReleaseParticles triggerSeq={releaseSeq} tone="celadon" />
+            ) : null}
 
             <div className="cp-lib-article-nav">
               <button type="button" className="cp-btn cp-btn-ghost cp-btn-sm" onClick={closeCardReader}>
@@ -1223,7 +1391,9 @@ export function CompanionLibraryPage() {
                 <h2 id="cp-lib-card-title" className="cp-lib-article-title">
                   {selectedCard.title}
                 </h2>
-                <InkBrushUnderline key={selectedCard.id} tone="celadon" className="cp-lib-title-brush" />
+                {!isSafetyFirstMode ? (
+                  <InkBrushUnderline key={selectedCard.id} tone="celadon" className="cp-lib-title-brush" />
+                ) : null}
               </div>
             </header>
 
@@ -1272,8 +1442,20 @@ export function CompanionLibraryPage() {
               </ScrollInkFocusSection>
             ) : null}
 
-            {/* 64/64 知识卡配套训练卡直达 + 同场景 Stage 11 科普动画 */}
-            {(cardLinkedTrainingCards.length > 0 || selectedCardExplainer) ? (
+            {/* 64/64 知识卡配套训练卡直达 + 同场景 Stage 11 科普动画（安全优先态隐藏练习推荐，仅展示温和安全支持与官方热线直达） */}
+            {isSafetyFirstMode ? (
+              <section className="cp-lib-section cp-lib-safety-support" aria-label="安全支持直达">
+                <h3>此刻先把安全与支持放在第一位</h3>
+                <p>
+                  当前处于安全优先保护状态，已暂时收起常规练习卡推荐。如需要即时人工接住或现实帮助，可直接打开官方求助热线，无需登录。
+                </p>
+                <div className="cp-row">
+                  <AppLink to="/emergency" className="cp-btn cp-btn-danger cp-btn-sm">
+                    打开紧急求助（12356 / 120 / 110 / 12338）
+                  </AppLink>
+                </div>
+              </section>
+            ) : (cardLinkedTrainingCards.length > 0 || selectedCardExplainer) ? (
               <section className="cp-lib-section cp-lib-bridge-card" aria-label="下一步练习与动画衔接">
                 <div className="cp-lib-section-head">
                   <h3>读完顺手练一步</h3>
@@ -1458,18 +1640,26 @@ export function CompanionLibraryPage() {
               >
                 看「{selectedCard.clusterLabel}」同场景说法
               </button>
-              <AppLink className="cp-btn cp-btn-ghost cp-btn-sm" to="/companion/topic">
-                进入松动完美工坊
-              </AppLink>
-              {cardNonTrainingNextSteps
-                .map((step) => ({ step, route: resolveSafe2CRoute(step.id) }))
-                .filter((entry): entry is { step: ContentNextStepItem; route: string } => Boolean(entry.route))
-                .slice(0, 2)
-                .map(({ step, route }) => (
-                  <AppLink key={step.id} className="cp-btn cp-btn-ghost cp-btn-sm" to={route}>
-                    延伸阅读：{sanitizeDisplayText(step.title)}
+              {!isSafetyFirstMode ? (
+                <>
+                  <AppLink className="cp-btn cp-btn-ghost cp-btn-sm" to="/companion/topic">
+                    进入松动完美工坊
                   </AppLink>
-                ))}
+                  {cardNonTrainingNextSteps
+                    .map((step) => ({ step, route: resolveSafe2CRoute(step.id) }))
+                    .filter((entry): entry is { step: ContentNextStepItem; route: string } => Boolean(entry.route))
+                    .slice(0, 2)
+                    .map(({ step, route }) => (
+                      <AppLink key={step.id} className="cp-btn cp-btn-ghost cp-btn-sm" to={route}>
+                        延伸阅读：{sanitizeDisplayText(step.title)}
+                      </AppLink>
+                    ))}
+                </>
+              ) : (
+                <AppLink className="cp-btn cp-btn-danger cp-btn-sm" to="/emergency">
+                  紧急求助（12356 / 120 / 110 / 12338）
+                </AppLink>
+              )}
             </footer>
           </article>
         ) : null}
@@ -1699,7 +1889,9 @@ export function CompanionLibraryPage() {
                 <h2 id="cp-lib-story-title" className="cp-lib-article-title">
                   {selectedStory.title}
                 </h2>
-                <InkBrushUnderline key={selectedStory.id} tone="warm" className="cp-lib-title-brush" />
+                {!isSafetyFirstMode ? (
+                  <InkBrushUnderline key={selectedStory.id} tone="warm" className="cp-lib-title-brush" />
+                ) : null}
               </div>
               {selectedStory.summary ? <p className="cp-lib-story-lead">{selectedStory.summary}</p> : null}
             </header>
@@ -1732,49 +1924,63 @@ export function CompanionLibraryPage() {
               </ScrollInkFocusSection>
             ) : null}
 
-            {/* 关联训练卡与场景科普动画直达 */}
-            <section className="cp-lib-section cp-lib-story-cards" aria-label="关联训练卡直达">
-              <div className="cp-lib-section-head">
-                <h3>关联训练卡与短课直达</h3>
-                <AppLink className="cp-text-link" to="/companion/training">
-                  查看全部练习卡
-                </AppLink>
-              </div>
-              <div className="cp-lib-story-card-list">
-                {storyLinkedTrainingCards.length > 0 ? (
-                  storyLinkedTrainingCards.map((item) => (
+            {/* 关联训练卡与场景科普动画直达（安全优先态隐藏练习推荐，仅展示安全支持与官方热线直达） */}
+            {isSafetyFirstMode ? (
+              <section className="cp-lib-section cp-lib-safety-support" aria-label="安全支持直达">
+                <h3>此刻先把安全与支持放在第一位</h3>
+                <p>
+                  当前处于安全优先保护状态，已暂时收起常规练习卡推荐。如需要即时人工接住或现实帮助，国家官方求助热线 24 小时可拨打，无需登录。
+                </p>
+                <div className="cp-row">
+                  <AppLink to="/emergency" className="cp-btn cp-btn-danger cp-btn-sm">
+                    打开紧急求助（12356 / 120 / 110 / 12338）
+                  </AppLink>
+                </div>
+              </section>
+            ) : (
+              <section className="cp-lib-section cp-lib-story-cards" aria-label="关联训练卡直达">
+                <div className="cp-lib-section-head">
+                  <h3>关联训练卡与短课直达</h3>
+                  <AppLink className="cp-text-link" to="/companion/training">
+                    查看全部练习卡
+                  </AppLink>
+                </div>
+                <div className="cp-lib-story-card-list">
+                  {storyLinkedTrainingCards.length > 0 ? (
+                    storyLinkedTrainingCards.map((item) => (
+                      <AppLink
+                        key={item.cardId}
+                        to={`/companion/training?card_id=${encodeURIComponent(item.cardId)}`}
+                        className="cp-lib-story-card-link"
+                      >
+                        <span className="cp-lib-bridge-copy">
+                          <span className="cp-lib-bridge-tag">配套轻练习</span>
+                          <strong>{item.title}</strong>
+                        </span>
+                        <span aria-hidden="true">去练这张卡 →</span>
+                      </AppLink>
+                    ))
+                  ) : (
+                    <AppLink to="/companion/training" className="cp-lib-story-card-link">
+                      <strong>进入练习卡库，挑一张 1 分钟轻练习</strong>
+                      <span aria-hidden="true">去练习 →</span>
+                    </AppLink>
+                  )}
+                  {selectedStoryExplainer ? (
                     <AppLink
-                      key={item.cardId}
-                      to={`/companion/training?card_id=${encodeURIComponent(item.cardId)}`}
+                      to={`/companion/courses?explainer=${encodeURIComponent(selectedStoryExplainer.id)}`}
                       className="cp-lib-story-card-link"
                     >
                       <span className="cp-lib-bridge-copy">
-                        <span className="cp-lib-bridge-tag">配套轻练习</span>
-                        <strong>{item.title}</strong>
+                        <span className="cp-lib-bridge-tag is-warm">科普动画短课</span>
+                        <strong>{selectedStoryExplainer.title}</strong>
                       </span>
-                      <span aria-hidden="true">去练这张卡 →</span>
+                      <span aria-hidden="true">看动画短课 →</span>
                     </AppLink>
-                  ))
-                ) : (
-                  <AppLink to="/companion/training" className="cp-lib-story-card-link">
-                    <strong>进入练习卡库，挑一张 1 分钟轻练习</strong>
-                    <span aria-hidden="true">去练习 →</span>
-                  </AppLink>
-                )}
-                {selectedStoryExplainer ? (
-                  <AppLink
-                    to={`/companion/courses?explainer=${encodeURIComponent(selectedStoryExplainer.id)}`}
-                    className="cp-lib-story-card-link"
-                  >
-                    <span className="cp-lib-bridge-copy">
-                      <span className="cp-lib-bridge-tag is-warm">科普动画短课</span>
-                      <strong>{selectedStoryExplainer.title}</strong>
-                    </span>
-                    <span aria-hidden="true">看动画短课 →</span>
-                  </AppLink>
-                ) : null}
-              </div>
-            </section>
+                  ) : null}
+                </div>
+              </section>
+            )}
 
             {/* 故事上下篇连读导航 */}
             {(prevStory || nextStory) ? (
@@ -1817,9 +2023,15 @@ export function CompanionLibraryPage() {
               >
                 读「{selectedStory.clusterLabel}」知识卡
               </button>
-              <AppLink className="cp-btn cp-btn-ghost cp-btn-sm" to="/companion/topic">
-                去松动完美工坊
-              </AppLink>
+              {!isSafetyFirstMode ? (
+                <AppLink className="cp-btn cp-btn-ghost cp-btn-sm" to="/companion/topic">
+                  去松动完美工坊
+                </AppLink>
+              ) : (
+                <AppLink className="cp-btn cp-btn-danger cp-btn-sm" to="/emergency">
+                  紧急求助（12356 / 120 / 110 / 12338）
+                </AppLink>
+              )}
             </footer>
           </article>
         ) : null}
@@ -1928,6 +2140,70 @@ export function CompanionLibraryPage() {
               </section>
             ) : null}
 
+            {/* 云端回流：「我家实测管用句」（与 15 条 reply_guides 与专业求助入口并存，不喧宾夺主） */}
+            {loggedInUserId && effectivePhrases.length > 0 ? (
+              <section className="cp-lib-effective-box" aria-label="我家实测管用句">
+                <div className="cp-lib-section-head">
+                  <h3 className="cp-lib-effective-title">我家实测管用句</h3>
+                  <span className="cp-lib-muted cp-tabular">
+                    {filteredEffectivePhrases.length > 0
+                      ? `已沉淀 ${filteredEffectivePhrases.length} 句`
+                      : `全部场景共 ${effectivePhrases.length} 句`}
+                  </span>
+                </div>
+                {filteredEffectivePhrases.length > 0 ? (
+                  <div className="cp-lib-effective-grid">
+                    {filteredEffectivePhrases.map((item) => {
+                      const copyKey = `eff-${item.id}`;
+                      const clipId = `eff-voice-${item.id}`;
+                      const speaking = speech.isPlaying && speech.activeClipId === clipId;
+                      return (
+                        <article key={item.id} className="cp-lib-effective-card">
+                          <div className="cp-lib-effective-head">
+                            <span className="cp-lib-badge">{item.scene}</span>
+                            <div className="cp-lib-contrast-actions">
+                              <button
+                                type="button"
+                                className={`cp-trn-voice-btn${speaking ? " is-playing" : ""}`}
+                                aria-pressed={speaking}
+                                onClick={() => handleToggleSpeak(clipId, item.text)}
+                              >
+                                {speaking ? "停播" : "轻声听"}
+                              </button>
+                              <button
+                                type="button"
+                                className="cp-lib-quote-copy cp-lib-contrast-copy"
+                                onClick={() => void handleCopy(copyKey, item.text)}
+                              >
+                                {copiedId === copyKey ? "已复制" : "复制这句"}
+                              </button>
+                            </div>
+                          </div>
+                          <p className="cp-lib-effective-text">“{item.text}”</p>
+                          {renderVoiceProgress(clipId)}
+                        </article>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="cp-lib-muted">
+                    当前筛选下暂无实测管用句，
+                    <button
+                      type="button"
+                      className="cp-text-link"
+                      onClick={() => {
+                        setSearchQuery("");
+                        handleClusterSelect("all");
+                      }}
+                    >
+                      切回「全部」查看已保存的 {effectivePhrases.length} 句
+                    </button>
+                    。
+                  </p>
+                )}
+              </section>
+            ) : null}
+
             <div className="cp-lib-list-head">
               <div className="cp-lib-head-title-group">
                 <h2>气话换法对照</h2>
@@ -1945,9 +2221,11 @@ export function CompanionLibraryPage() {
                   </button>
                 ) : null}
               </div>
-              <AppLink className="cp-btn cp-btn-outline cp-btn-sm" to="/companion/topic?workshop=phrases">
-                去工坊练翻卡
-              </AppLink>
+              {!isSafetyFirstMode ? (
+                <AppLink className="cp-btn cp-btn-outline cp-btn-sm" to="/companion/topic?workshop=phrases">
+                  去工坊练翻卡
+                </AppLink>
+              ) : null}
             </div>
 
             {filteredSwaps.length === 0 ? (
@@ -2016,7 +2294,7 @@ export function CompanionLibraryPage() {
                           <span className="cp-lib-contrast-label">稳住重说</span>
                           <p className="cp-lib-contrast-quote">{betterDisplay}</p>
                           {renderVoiceProgress(clipId)}
-                          {linkedCardId ? (
+                          {!isSafetyFirstMode && linkedCardId ? (
                             <AppLink
                               to={`/companion/training?card_id=${encodeURIComponent(linkedCardId)}`}
                               className="cp-lib-card-bridge-pill"
@@ -2109,7 +2387,7 @@ export function CompanionLibraryPage() {
                         >
                           {copiedId === copyKey ? "已复制" : "复制这句"}
                         </button>
-                        {linkedCardId ? (
+                        {!isSafetyFirstMode && linkedCardId ? (
                           <AppLink
                             to={`/companion/training?card_id=${encodeURIComponent(linkedCardId)}`}
                             className="cp-lib-card-bridge-pill"
@@ -2190,8 +2468,8 @@ export function CompanionLibraryPage() {
                 title: selectedCard.title,
                 clusterLabel: selectedCard.clusterLabel,
                 category: selectedCard.category,
-                pairedCardId: cardLinkedTrainingCards[0]?.cardId,
-                pairedCardTitle: cardLinkedTrainingCards[0]?.title,
+                pairedCardId: isSafetyFirstMode ? undefined : cardLinkedTrainingCards[0]?.cardId,
+                pairedCardTitle: isSafetyFirstMode ? undefined : cardLinkedTrainingCards[0]?.title,
               }
             : null
         }

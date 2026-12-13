@@ -129,6 +129,15 @@ export interface EmotionThermometerRecord {
   receipt?: ThermometerReceipt;
   risk_level?: string;
   safe_response?: string;
+  risk_assessment?: {
+    risk_level?: string;
+    risk_tier?: string;
+    safe_response?: string;
+    allow_recommended_training_cards?: boolean;
+    safety_state?: {
+      current_tier?: string;
+    };
+  };
 }
 
 export interface EmotionThermometerDaySummary {
@@ -350,6 +359,14 @@ export interface CheckinRecord {
   helpfulness_rating?: string | null;
   skip_reason?: string | null;
   created_at: string;
+  risk_level?: string;
+  safe_response?: string;
+  risk_assessment?: {
+    risk_level?: string;
+    risk_tier?: string;
+    safe_response?: string;
+    allow_recommended_training_cards?: boolean;
+  };
 }
 
 export interface CheckinListCounts {
@@ -359,6 +376,27 @@ export interface CheckinListCounts {
   avg_delta: number | null;
   worsened_count: number;
   completion_rate: number;
+}
+
+export interface EffectiveCardItem {
+  card_id: string;
+  card_title?: string;
+  completed_count: number;
+  measured_count?: number;
+  avg_cooling_delta: number | null;
+  improved_count?: number;
+  last_completed_at?: string | null;
+}
+
+export interface CheckinListResponse {
+  items: CheckinRecord[];
+  total?: number;
+  counts?: CheckinListCounts;
+  effective_cards?: EffectiveCardItem[];
+  page?: number;
+  page_size?: number;
+  offset?: number;
+  has_more?: boolean;
 }
 
 export interface InAppMessageItem {
@@ -401,6 +439,10 @@ export interface HomeBootstrapSafetyState {
   safe_response?: string;
   ui_action?: string;
   allow_recommended_training_cards?: boolean;
+  show_support_first?: boolean;
+  safety_state?: {
+    current_tier?: string;
+  };
 }
 
 export interface HomeBootstrapResponse {
@@ -741,6 +783,7 @@ export function createEmotionThermometer(payload: {
   emotion_label?: string;
   brief_text?: string;
   scene_cluster?: string;
+  scene_label?: string;
 }): Promise<EmotionThermometerRecord> {
   return requestDomainJson<EmotionThermometerRecord>("/api/emotion-thermometer", {
     method: "POST",
@@ -874,10 +917,10 @@ export function createCheckin(payload: CreateCheckinPayload): Promise<CheckinRec
 }
 
 export function listCheckins(
-  params: { limit?: number } = {},
-): Promise<{ items: CheckinRecord[]; total?: number; counts?: CheckinListCounts }> {
+  params: { limit?: number; offset?: number; page?: number; page_size?: number } = {},
+): Promise<CheckinListResponse> {
   const query = buildQuery(params);
-  return requestDomainJson<{ items: CheckinRecord[]; total?: number; counts?: CheckinListCounts }>(`/api/checkins${query}`);
+  return requestDomainJson<CheckinListResponse>(`/api/checkins${query}`);
 }
 
 export function createSupervisionRequest(payload: CreateSupervisionPayload): Promise<SupervisionRecord> {
