@@ -169,6 +169,29 @@ function emptyIncidentDraft() {
   };
 }
 
+const RESOLUTION_ACTION_KEEP_LABEL = "保留原记录并附注不同理解";
+const RESOLUTION_ACTION_WITHDRAW_LABEL = "撤回原反馈";
+
+function buildResolutionActionState(incident, rawIndex = 0) {
+  const canWithdrawIncidentFeedback = Boolean(incident && String(incident.feedback_id || "").trim());
+  const resolutionActionOptions = canWithdrawIncidentFeedback
+    ? [RESOLUTION_ACTION_KEEP_LABEL, RESOLUTION_ACTION_WITHDRAW_LABEL]
+    : [RESOLUTION_ACTION_KEEP_LABEL];
+  const resolutionActionValues = canWithdrawIncidentFeedback
+    ? ["no_change", "withdraw"]
+    : ["no_change"];
+  const parsedIndex = Number(rawIndex);
+  const clampedIndex = Number.isInteger(parsedIndex)
+    ? Math.max(0, Math.min(resolutionActionValues.length - 1, parsedIndex))
+    : 0;
+  return {
+    canWithdrawIncidentFeedback,
+    resolutionActionOptions,
+    resolutionActionValues,
+    resolutionActionIndex: canWithdrawIncidentFeedback ? clampedIndex : 0,
+  };
+}
+
 function vibrateLight() {
   try {
     if (typeof wx !== "undefined" && typeof wx.vibrateShort === "function") {
@@ -221,9 +244,7 @@ Page({
     impactScopeIndex: 0,
     impactParticipantCount: "1",
     impactSummary: "",
-    resolutionActionIndex: 0,
-    resolutionActionOptions: ["保留原记录并附注不同理解", "撤回原反馈"],
-    resolutionActionValues: ["no_change", "withdraw"],
+    ...buildResolutionActionState(null, 0),
     resolutionSummary: "",
     uiThemeClass: getUiThemeClass(),
   },
@@ -290,6 +311,7 @@ Page({
         selectedReview: null,
         incidents: [],
         selectedIncident: null,
+        ...buildResolutionActionState(null, 0),
         errorMessage: "",
       });
       return;
@@ -363,10 +385,15 @@ Page({
   },
 
   hydrateIncidentDraft(incident) {
-    if (!incident || !incident.id) return emptyIncidentDraft();
-    const cached = this._incidentDrafts && this._incidentDrafts[incident.id];
-    if (cached) return { ...cached };
-    return emptyIncidentDraft();
+    const base = (!incident || !incident.id)
+      ? emptyIncidentDraft()
+      : ((this._incidentDrafts && this._incidentDrafts[incident.id])
+        ? { ...this._incidentDrafts[incident.id] }
+        : emptyIncidentDraft());
+    return {
+      ...base,
+      ...buildResolutionActionState(incident, base.resolutionActionIndex),
+    };
   },
 
   async loadData() {
@@ -726,6 +753,7 @@ Page({
       if (this._incidentDrafts) delete this._incidentDrafts[item.id];
       this.setData({
         ...emptyIncidentDraft(),
+        ...buildResolutionActionState(item, 0),
         notice: "影响分析已保存，等待另一位督导人员独立结案。",
       });
       await this.loadData();
@@ -737,7 +765,9 @@ Page({
   },
 
   onResolutionAction(event) {
-    this.setData({ resolutionActionIndex: Number(event.detail.value) });
+    const rawValue = event && event.detail ? event.detail.value : 0;
+    const actionState = buildResolutionActionState(this.data.selectedIncident, rawValue);
+    this.setData(actionState);
     this.persistCurrentIncidentDraft();
   },
 
@@ -749,7 +779,13 @@ Page({
       wx.showToast({ title: "请填写给参与者的处理说明", icon: "none" });
       return;
     }
-    const action = this.data.resolutionActionValues[this.data.resolutionActionIndex];
+    const action = this.data.resolutionActionValues[this.data.resolutionActionIndex] || "no_change";
+    if (action === "withdraw" && !String(item.feedback_id || "").trim()) {
+      if (typeof wx !== "undefined" && typeof wx.showToast === "function") {
+        wx.showToast({ title: "当前条目未绑定原反馈，仅可保留原记录并附注说明", icon: "none" });
+      }
+      return;
+    }
     if (action === "withdraw") {
       wx.showModal({
         title: "确认撤回原反馈并通知参与者？",
@@ -779,6 +815,7 @@ Page({
       if (this._incidentDrafts) delete this._incidentDrafts[item.id];
       this.setData({
         ...emptyIncidentDraft(),
+        ...buildResolutionActionState(null, 0),
         notice: action === "withdraw"
           ? "已撤回原反馈并向参与者发送站内说明。"
           : "已独立结案，并向参与者发送站内说明。",

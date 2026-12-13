@@ -176,6 +176,78 @@ page {
   font-weight: 500;
 }
 
+.self-check-diff {
+  gap: 18rpx;
+  padding: 26rpx 28rpx;
+}
+
+.self-check-diff__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.self-check-diff__title {
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
+  font-size: 30rpx;
+  line-height: 44rpx;
+  font-weight: 500;
+}
+
+.self-check-diff__group {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.self-check-diff__label {
+  color: var(--p3-journal-ink-soft);
+  font-size: 26rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+}
+
+.self-check-diff__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+
+.self-check-diff__tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 8rpx 20rpx;
+  border: none;
+  border-radius: var(--p3-radius-capsule);
+  font-size: 26rpx;
+  line-height: 38rpx;
+}
+
+.self-check-diff__tag--eased {
+  background: var(--p3-journal-celadon-card);
+  color: var(--p3-primary);
+}
+
+.self-check-diff__tag--new {
+  background: var(--p3-journal-warm-card);
+  color: var(--p3-journal-warm-ink);
+}
+
+.self-check-diff__tag--steady {
+  background: var(--p3-journal-paper);
+  color: var(--p3-journal-ink-soft);
+}
+
+.self-check-diff-hint {
+  display: block;
+  color: var(--p3-journal-ink-soft);
+  font-size: 26rpx;
+  line-height: 40rpx;
+  text-align: center;
+}
+
 .self-check-notes {
   display: flex;
   flex-direction: column;

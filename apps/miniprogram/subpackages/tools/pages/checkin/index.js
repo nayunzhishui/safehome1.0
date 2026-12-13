@@ -73,6 +73,45 @@ function parseHandoffPayload(cardId, options = {}) {
 
 const REFLECTION_PROMPTS = ["这次做到哪一步？", "练习前后情绪有什么变化？", "下次想轻一点尝试什么？"];
 
+function sanitizePromptText(raw) {
+  return String(raw || "")
+    .replace(/\s*\u00b7\s*/g, "、")
+    .trim();
+}
+
+function extractCardPrompts(card) {
+  if (!card || typeof card !== "object") {
+    return {
+      cardTitle: "",
+      beforeNotePrompt: "",
+      afterNotePrompt: "",
+      reflectionQuestions: [],
+      hasCompletePrompts: false,
+    };
+  }
+  const cardTitle = sanitizePromptText(card.user_facing_title || card.title || "");
+  const beforeNotePrompt = sanitizePromptText(card.before_note_prompt || card.pre_practice_prompt || "");
+  const afterNotePrompt = sanitizePromptText(card.after_note_prompt || card.post_practice_prompt || "");
+  const rawQuestions = Array.isArray(card.reflection_questions) ? card.reflection_questions : [];
+  const seen = new Set();
+  const reflectionQuestions = [];
+  rawQuestions.forEach((item) => {
+    const clean = sanitizePromptText(item);
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      reflectionQuestions.push(clean);
+    }
+  });
+  const topQuestions = reflectionQuestions.slice(0, 3);
+  return {
+    cardTitle,
+    beforeNotePrompt,
+    afterNotePrompt,
+    reflectionQuestions: topQuestions,
+    hasCompletePrompts: Boolean(beforeNotePrompt && afterNotePrompt && topQuestions.length),
+  };
+}
+
 // 前后分数不给默认值：没拖过滑块就不记分；0 分写“平静”。
 const UNSET_SCORE_TEXT = "还没选，拖一下滑块";
 function scoreText(isSet, value) {
@@ -150,6 +189,8 @@ Page({
     helpfulnessRating: "",
     skipReason: "",
     reflection: "",
+    beforeNotePrompt: "",
+    afterNotePrompt: "",
     reflectionPrompts: REFLECTION_PROMPTS,
     reflectionPromptsText: REFLECTION_PROMPTS.join(" / "),
     submitting: false,
@@ -196,10 +237,12 @@ Page({
     const hasExplicitTitle = Boolean(explicitCardTitle && explicitCardTitle !== "这张训练卡");
     const handoff = parseHandoffPayload(cardId, options);
     const selectedCard = readStorageSafe("safehome:selectedTrainingCard", null);
-    const selectedCardTitle = selectedCard && selectedCard.id === cardId
-      ? String(selectedCard.user_facing_title || selectedCard.title || "").trim()
-      : "";
-    const cardTitle = hasExplicitTitle ? explicitCardTitle : (selectedCardTitle || "这张训练卡");
+    const matchedSelectedCard = selectedCard && selectedCard.id === cardId ? selectedCard : null;
+    const cachedPrompts = extractCardPrompts(matchedSelectedCard);
+    const cardTitle = hasExplicitTitle ? sanitizePromptText(explicitCardTitle) : (cachedPrompts.cardTitle || "这张训练卡");
+    const initialReflectionPrompts = cachedPrompts.reflectionQuestions.length
+      ? cachedPrompts.reflectionQuestions
+      : REFLECTION_PROMPTS;
     const redirectParts = [
       `card_id=${encodeURIComponent(cardId)}`,
       `diary_id=${encodeURIComponent(diaryId)}`,
@@ -244,7 +287,11 @@ Page({
       cardId,
       diaryId,
       cardTitle,
-      sourceRecommendationId: selectedCard && selectedCard.id === cardId ? selectedCard.sourceRecommendationId || "" : "",
+      beforeNotePrompt: cachedPrompts.beforeNotePrompt,
+      afterNotePrompt: cachedPrompts.afterNotePrompt,
+      reflectionPrompts: initialReflectionPrompts,
+      reflectionPromptsText: initialReflectionPrompts.join(" / "),
+      sourceRecommendationId: matchedSelectedCard ? matchedSelectedCard.sourceRecommendationId || "" : "",
       ...values,
       beforeText: scoreText(nextBeforeSet, nextBefore),
       afterText: scoreText(nextAfterSet, nextAfter),
@@ -258,27 +305,48 @@ Page({
       if (prefilledFromTask && this.draftController) {
         this.draftController.flush(this.data);
       }
-      if (!hasExplicitTitle && cardId) {
-        this.resolveCardTitle(cardId);
+      if (cardId && (!cachedPrompts.hasCompletePrompts || (!hasExplicitTitle && !cachedPrompts.cardTitle))) {
+        this.resolveCardPrompts(cardId, { preserveExplicitTitle: hasExplicitTitle });
       }
     });
   },
 
   resolveCardTitle(cardId) {
+    return this.resolveCardPrompts(cardId, { preserveExplicitTitle: false });
+  },
+
+  resolveCardPrompts(cardId, options = {}) {
     if (!cardId || this._consentDisposed || typeof api.listCards !== "function") return;
-    const reqId = this._cardTitleReqId = (this._cardTitleReqId || 0) + 1;
+    const reqId = this._cardPromptReqId = (this._cardPromptReqId || 0) + 1;
+    this._cardTitleReqId = reqId;
+    const preserveExplicitTitle = Boolean(options && options.preserveExplicitTitle);
     api.listCards()
       .then((res) => {
-        if (this._consentDisposed || reqId !== this._cardTitleReqId) return;
+        if (this._consentDisposed || reqId !== this._cardPromptReqId || this.data.cardId !== cardId) return;
         const items = Array.isArray(res && res.items)
           ? res.items
           : Array.isArray(res)
             ? res
             : [];
         const card = items.find((item) => item && String(item.id || "") === cardId);
-        const resolvedTitle = card ? String(card.user_facing_title || card.title || "").trim() : "";
-        if (resolvedTitle && this.data.cardId === cardId) {
-          this.setData({ cardTitle: resolvedTitle });
+        if (!card) return;
+        const parsed = extractCardPrompts(card);
+        const patch = {};
+        if (parsed.cardTitle && (!preserveExplicitTitle || !this.data.cardTitle || this.data.cardTitle === "这张训练卡")) {
+          patch.cardTitle = parsed.cardTitle;
+        }
+        if (parsed.beforeNotePrompt) {
+          patch.beforeNotePrompt = parsed.beforeNotePrompt;
+        }
+        if (parsed.afterNotePrompt) {
+          patch.afterNotePrompt = parsed.afterNotePrompt;
+        }
+        if (parsed.reflectionQuestions.length) {
+          patch.reflectionPrompts = parsed.reflectionQuestions;
+          patch.reflectionPromptsText = parsed.reflectionQuestions.join(" / ");
+        }
+        if (Object.keys(patch).length) {
+          this.setData(patch);
         }
       })
       .catch(() => {});
@@ -288,6 +356,7 @@ Page({
   onUnload() {
     this._consentDisposed = true;
     this._cardTitleReqId = (this._cardTitleReqId || 0) + 1;
+    this._cardPromptReqId = (this._cardPromptReqId || 0) + 1;
     if (this.slowTimer) {
       clearTimeout(this.slowTimer);
       this.slowTimer = null;
@@ -333,6 +402,30 @@ Page({
 
   onReflectionInput(event) {
     this.setData({ reflection: event.detail.value, successMessage: "", errorMessage: "" }, () => this.scheduleDraftSave());
+  },
+
+  tapReflectionPrompt(event) {
+    const prompt = sanitizePromptText((event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.prompt) || "");
+    if (!prompt) return;
+    const current = String(this.data.reflection || "");
+    if (current.includes(prompt)) {
+      if (!this.data.notesOpen) {
+        this.setData({ notesOpen: true });
+      }
+      if (typeof wx !== "undefined" && typeof wx.showToast === "function") {
+        wx.showToast({ title: "这句引导已在复盘里了", icon: "none" });
+      }
+      return;
+    }
+    vibrateLight();
+    const trimmed = current.trimEnd();
+    const nextReflection = trimmed ? `${trimmed}\n${prompt}` : prompt;
+    this.setData({
+      reflection: nextReflection,
+      notesOpen: true,
+      successMessage: "",
+      errorMessage: "",
+    }, () => this.scheduleDraftSave());
   },
 
   chooseHelpfulness(event) {

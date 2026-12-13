@@ -267,6 +267,13 @@ page {
   text-align: center;
 }
 
+.quality-action-hint {
+  display: block;
+  color: var(--p3-journal-ink-soft);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
 .quality-incidents-list {
   padding: 4rpx 32rpx;
   gap: 0;

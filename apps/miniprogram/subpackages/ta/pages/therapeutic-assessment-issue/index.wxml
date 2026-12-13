@@ -72,6 +72,32 @@
       </button>
     </view>
 
+    <!-- 跨次非评判对照：仅在已有历史基准或实时改动时柔和呈现 -->
+    <view wx:if="{{selfCheckDiff.hasDiff}}" class="journal-slip self-check-diff" role="region" aria-label="较上次自查变化">
+      <view class="self-check-diff__head">
+        <text class="self-check-diff__title">较上次自查变化（基准 {{selfCheckDiff.baselineLabel}}）</text>
+      </view>
+      <view wx:if="{{selfCheckDiff.easedTitles.length}}" class="self-check-diff__group">
+        <text class="self-check-diff__label">松动了哪些格</text>
+        <view class="self-check-diff__tags">
+          <text wx:for="{{selfCheckDiff.easedTitles}}" wx:key="*this" class="self-check-diff__tag self-check-diff__tag--eased">{{item}}</text>
+        </view>
+      </view>
+      <view wx:if="{{selfCheckDiff.newTitles.length}}" class="self-check-diff__group">
+        <text class="self-check-diff__label">新增留意哪些格</text>
+        <view class="self-check-diff__tags">
+          <text wx:for="{{selfCheckDiff.newTitles}}" wx:key="*this" class="self-check-diff__tag self-check-diff__tag--new">{{item}}</text>
+        </view>
+      </view>
+      <view wx:if="{{selfCheckDiff.steadyTitles.length}}" class="self-check-diff__group">
+        <text class="self-check-diff__label">仍在留意的格</text>
+        <view class="self-check-diff__tags">
+          <text wx:for="{{selfCheckDiff.steadyTitles}}" wx:key="*this" class="self-check-diff__tag self-check-diff__tag--steady">{{item}}</text>
+        </view>
+      </view>
+    </view>
+    <text wx:elif="{{selfCheckDiff.singleSnapshotHint}}" class="self-check-diff-hint" role="status">{{selfCheckDiff.singleSnapshotHint}}</text>
+
     <view wx:if="{{selectedSelfCheckTiles.length}}" class="self-check-notes" role="region" aria-label="已选画面说明">
       <view wx:for="{{selectedSelfCheckTiles}}" wx:key="id" class="journal-slip self-check-note-card">
         <text class="journal-pill journal-pill--celadon self-check-note-card__pill">{{item.title}}</text>

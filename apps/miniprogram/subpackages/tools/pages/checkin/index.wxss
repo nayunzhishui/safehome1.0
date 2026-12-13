@@ -59,6 +59,13 @@ page {
   font-weight: 500;
 }
 
+.checkin-slider__prompt {
+  display: block;
+  color: var(--p3-journal-ink-soft);
+  font-size: 26rpx;
+  line-height: 40rpx;
+}
+
 /* 无边框实时降温水彩徽章 */
 .checkin-cooling {
   display: inline-flex;
@@ -181,11 +188,28 @@ page {
   border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
 }
 
-.checkin-prompts {
-  display: block;
+.checkin-prompt-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.checkin-prompt-chip {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  max-width: 100%;
+  min-height: 88rpx;
+  padding: 14rpx 24rpx;
+  border: none;
+  border-radius: 28rpx;
+  background: var(--p3-journal-paper);
   color: var(--p3-journal-ink-soft);
   font-size: 26rpx;
   line-height: 40rpx;
+  text-align: left;
+  white-space: normal;
+  word-break: break-word;
 }
 
 .checkin-save {

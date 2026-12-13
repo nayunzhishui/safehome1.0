@@ -280,6 +280,7 @@
               <p3-icon name="chevron-down" size="{{24}}" tone="muted" />
             </view>
           </picker>
+          <text wx:if="{{!canWithdrawIncidentFeedback}}" class="quality-action-hint">当前条目未绑定原反馈，仅支持保留原记录并附注说明</text>
         </view>
         <view class="p3-field">
           <label for="resolution-summary" class="p3-field__label">发给参与者的处理说明</label>

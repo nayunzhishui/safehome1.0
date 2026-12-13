@@ -33,6 +33,7 @@
     <view class="checkin-slider">
       <text class="checkin-slider__label checkin-nums">练习前情绪强度 {{beforeText}}</text>
       <p3-intensity-slider min="0" max="10" value="{{emotionBefore}}" unset="{{!beforeSet}}" aria-label="练习前情绪强度" bind:change="onEmotionBeforeChange" />
+      <text wx:if="{{beforeNotePrompt}}" class="checkin-slider__prompt">{{beforeNotePrompt}}</text>
     </view>
 
     <view class="journal-slip__divider" aria-hidden="true"></view>
@@ -40,6 +41,7 @@
     <view class="checkin-slider">
       <text class="checkin-slider__label checkin-nums">练习后情绪强度 {{afterText}}</text>
       <p3-intensity-slider min="0" max="10" value="{{emotionAfter}}" unset="{{!afterSet}}" aria-label="练习后情绪强度" bind:change="onEmotionAfterChange" />
+      <text wx:if="{{afterNotePrompt}}" class="checkin-slider__prompt">{{afterNotePrompt}}</text>
     </view>
 
     <!-- 实时降温徽章（无 middot，等宽数字） -->
@@ -85,7 +87,16 @@
     <view wx:if="{{notesOpen}}" class="checkin-notes-fold__body">
       <view class="p3-field">
         <text class="p3-field__label">练习复盘（可选）</text>
-        <text class="checkin-prompts">{{reflectionPromptsText}}</text>
+        <view wx:if="{{reflectionPrompts.length}}" class="checkin-prompt-chips" role="group" aria-label="反思引导提示，点按补充到下方">
+          <button
+            wx:for="{{reflectionPrompts}}"
+            wx:key="*this"
+            class="checkin-prompt-chip"
+            data-prompt="{{item}}"
+            aria-label="补充反思提示：{{item}}"
+            bindtap="tapReflectionPrompt"
+          >{{item}}</button>
+        </view>
         <textarea class="p3-field__input p3-field__input--multi" aria-label="练习复盘" placeholder-class="p3-field__placeholder" value="{{reflection}}" placeholder="例如：这次我先停了一下，说话慢了一点。下次想先从少说一句开始。" bindinput="onReflectionInput" />
       </view>
       <view class="p3-field">

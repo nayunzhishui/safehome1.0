@@ -2,6 +2,7 @@
 const { createStaffApi } = require("../../services/staffApi");
 const { beginSupervisionEntry, finishServiceConsent } = require("../../utils/staffConsent");
 const { getAuthUser, isLoggedIn, requireLogin } = require("../../../../utils/authGuard");
+const { parseLocalDate, formatLocalDateParts, formatLocalMDHM } = require("../../../../utils/chart");
 const { createResilientForm } = require("../../../../utils/resilientForm");
 const { applyRiskAssessment } = require("../../../../utils/safetyState");
 const { getUiThemeClass } = require("../../../../utils/uiTheme");
@@ -12,6 +13,11 @@ const DRAFT_FIELDS = ["selectedSource", "message", "contact", "riskHint"];
 const NON_REALTIME_AGREEMENT = "这里可以给项目支持老师留言，之后在本页查看补充回复。留言不会实时处理，暂不承诺具体回复时间。遇到紧急安全情况，请优先使用紧急安全指引。";
 const DEFAULT_HIGH_RISK_RESPONSE = "系统识别到这段留言可能涉及紧急安全风险。这里不会实时处理，请立即联系身边可信赖的成年人、当地紧急服务，或前往紧急安全指引求助。";
 const DK09_HOTLINES_TEXT = "12356 / 120 / 110 / 12338";
+const STARTER_CHIPS = [
+  { id: "stuck_talk", label: "卡住的亲子对话", text: "最近和孩子卡住的一段对话是：" },
+  { id: "ease_burnout", label: "耗竭时先减负", text: "这几天让我最累、最想先松一点的是：" },
+  { id: "assessment_doubt", label: "测评结果疑惑", text: "看测评或记录时，我有点拿不准的是：" },
+];
 
 const HISTORY_STATUS_LABELS = {
   pending: "已发给老师，待查看",
@@ -44,23 +50,43 @@ function statusTone(item) {
 }
 
 function resolveHistoryEmptyReplyHint(item) {
-  if (isWithdrawnItem(item)) return "你已撤回这条留言申请，不再等待支持老师处理。";
+  if (isWithdrawnItem(item)) return "你已主动撤回这条留言，不再等待支持老师处理。";
   const status = item && item.status;
   if (status === "closed" || status === "resolved") return "本次留言申请已结束。";
   return "留言不会实时处理，支持老师查阅后会在这里和站内消息中补充回复。";
 }
 
 function dayText(value) {
-  const matched = String(value || "").match(/^\d{4}-(\d{2})-(\d{2})/);
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  const parts = formatLocalDateParts(raw);
+  if (parts && parts.ym && parts.dayNum && parts.dayNum !== "--") {
+    const month = Number(parts.ym.split("-")[1]);
+    const day = Number(parts.dayNum);
+    if (Number.isFinite(month) && Number.isFinite(day)) {
+      return `${month}月${day}日`;
+    }
+  }
+  const mdhm = formatLocalMDHM(raw);
+  if (mdhm) return mdhm.split(" ")[0];
+  const matched = raw.match(/^\d{4}-(\d{2})-(\d{2})/);
   return matched ? `${Number(matched[1])}月${Number(matched[2])}日` : "";
 }
 
 function formatDateTime(value) {
-  const parsed = Date.parse(String(value || "").replace(/(\.\d{3})\d+/, "$1"));
-  if (!Number.isFinite(parsed)) return String(value || "").slice(0, 16).replace("T", " ");
-  const date = new Date(parsed);
-  const pad = (number) => String(number).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  const parsed = parseLocalDate(raw);
+  if (parsed) {
+    const pad = (number) => String(number).padStart(2, "0");
+    const datePart = `${parsed.y}-${pad(parsed.m)}-${pad(parsed.d)}`;
+    return parsed.hasTime ? `${datePart} ${pad(parsed.hh)}:${pad(parsed.mm)}` : datePart;
+  }
+  const parts = formatLocalDateParts(raw);
+  if (parts && parts.ym && parts.dayNum && parts.dayNum !== "--") {
+    return parts.timeText ? `${parts.ym}-${parts.dayNum} ${parts.timeText}` : `${parts.ym}-${parts.dayNum}`;
+  }
+  return raw.slice(0, 16).replace("T", " ");
 }
 
 function resolveErrorStatus(error) {
@@ -117,6 +143,7 @@ Page({
     uiThemeClass: getUiThemeClass(),
     agreementCopy: NON_REALTIME_AGREEMENT,
     hotlinesText: DK09_HOTLINES_TEXT,
+    starterChips: STARTER_CHIPS,
     serviceReady: false,
     needsLogin: false,
     isStaff: false,
@@ -400,6 +427,24 @@ Page({
     const key = event.currentTarget.dataset.key;
     this.setData({
       [key]: String((event.detail && event.detail.value) || ""),
+      successMessage: "",
+      errorMessage: "",
+    }, () => this.scheduleDraftSave());
+  },
+
+  applyStarterChip(event) {
+    const chipId = String((event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.id) || "").trim();
+    const chip = STARTER_CHIPS.find((item) => item.id === chipId);
+    if (!chip) return;
+    const current = String(this.data.message || "");
+    if (current.includes(chip.text)) {
+      toastNone("这句起笔已在留言框里了");
+      return;
+    }
+    const trimmed = current.trimEnd();
+    const nextMessage = trimmed ? `${trimmed}\n${chip.text}` : chip.text;
+    this.setData({
+      message: nextMessage,
       successMessage: "",
       errorMessage: "",
     }, () => this.scheduleDraftSave());

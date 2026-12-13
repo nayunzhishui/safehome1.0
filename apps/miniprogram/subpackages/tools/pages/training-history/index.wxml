@@ -22,6 +22,33 @@
         <text class="p3-meta history-total__label">次练习手记</text>
       </view>
 
+      <view class="history-summary" role="status">
+        <text class="history-summary__text history-nums">累计完成 {{summaryCompleted}} 次</text>
+        <text wx:if="{{summaryDeltaText}}" class="history-summary__sep" aria-hidden="true">｜</text>
+        <text wx:if="{{summaryDeltaText}}" class="history-summary__delta history-summary__delta--{{summaryDeltaTone}} history-nums">{{summaryDeltaText}}</text>
+      </view>
+
+      <view wx:if="{{effectiveCards.length}}" class="journal-slip history-effective" role="region" aria-label="我实测降温管用的卡">
+        <text class="history-effective__title">我实测降温管用的卡</text>
+        <view class="history-effective__list">
+          <button
+            wx:for="{{effectiveCards}}"
+            wx:key="cardId"
+            wx:for-item="card"
+            class="history-effective__row {{index > 0 ? 'history-effective__row--divided' : ''}}"
+            data-id="{{card.cardId}}"
+            data-card-id="{{card.cardId}}"
+            data-title="{{card.cardTitle}}"
+            aria-label="打开实测管用卡：{{card.cardTitle}}，{{card.effectText}}"
+            bindtap="openCard"
+          >
+            <text class="history-effective__name">{{card.cardTitle}}</text>
+            <text class="history-effective__meta history-nums">{{card.effectText}}</text>
+            <text class="history-effective__arrow" aria-hidden="true">›</text>
+          </button>
+        </view>
+      </view>
+
       <!-- 顶部轻筛选：全部 / 已完成 / 暂停 -->
       <view class="history-filters" role="tablist" aria-label="按状态筛选练习记录">
         <button

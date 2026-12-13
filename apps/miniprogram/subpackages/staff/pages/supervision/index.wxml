@@ -1,6 +1,6 @@
-<view class="p3-page supervision-page {{uiThemeClass}}" role="main" aria-label="人工支持留言">
-  <view class="journal-folio-bar" aria-label="人工支持留言">
-    <text class="journal-folio-bar__text">人工支持留言</text>
+<view class="p3-page supervision-page {{uiThemeClass}}" role="main" aria-label="督导补充支持">
+  <view class="journal-folio-bar" aria-label="督导补充支持">
+    <text class="journal-folio-bar__text">督导补充支持</text>
   </view>
 
   <view wx:if="{{isStaff}}" class="supervision-staff-bar" role="region" aria-label="督导待办快捷入口">
@@ -111,6 +111,16 @@
 
       <view class="p3-field">
         <text class="p3-field__label">想请老师帮我看看哪一段</text>
+        <view class="supervision-starters" role="group" aria-label="低压力起笔提示，点按可补充到下方">
+          <button
+            wx:for="{{starterChips}}"
+            wx:key="id"
+            class="supervision-starter-chip"
+            data-id="{{item.id}}"
+            aria-label="填入起笔提示：{{item.label}}"
+            bindtap="applyStarterChip"
+          >{{item.label}}</button>
+        </view>
         <textarea
           aria-label="想请老师帮我看看哪一段"
           placeholder-class="p3-field__placeholder"
@@ -121,6 +131,7 @@
           bindinput="onTextInput"
           data-key="message"
         />
+        <text class="supervision-privacy-hint">为保护家人隐私，请勿填写孩子全名、学校班级、电话或证件号等可直接识别身份的信息。</text>
       </view>
 
       <view class="p3-field">
