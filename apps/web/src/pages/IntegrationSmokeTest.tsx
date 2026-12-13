@@ -1,8 +1,15 @@
-// Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
-import { useCallback, useEffect, useMemo, useState } from "react";
+// Author: Antigravity | Date: 2026-12-14 | Tool created by Antigravity
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { copyToClipboard } from "../components/admin/benchmarkLabels";
+import {
+  WbKpiCard,
+  WbSegmentedTabs,
+  useWorkbenchShortcuts,
+  type WbSegmentedOption,
+} from "../components/admin/WorkbenchPrimitives";
 import { PageHeader } from "../components/WebUi";
+import { AppLink } from "../router";
 import { getStoredAuthUser } from "../services/authState";
 import { DomainApiError } from "../services/domains/httpClient";
 import {
@@ -12,10 +19,10 @@ import {
   type IntegrationSmokeRunPayload,
   type IntegrationSmokeStep,
 } from "../services/domains/integrationSmokeApi";
-import { formatSafeHomeError, SafeHomeApiError } from "../services/safehomeApi";
 
 type SmokeMode = "idle" | "read_only_probe" | "controlled_write_rollback";
 type VisualStepStatus = "pending" | "running" | "passed" | "failed" | "skipped";
+type StepFilterKey = "all" | "issues" | "passed";
 
 interface PipelineStepItem {
   index: string;
@@ -27,6 +34,14 @@ interface PipelineStepItem {
   summary: string;
   rawStepId: string;
   detailJson?: Record<string, unknown>;
+}
+
+interface ResidueEvaluation {
+  zeroResidue: boolean;
+  totalResidual: number | null;
+  tableCounts: Record<string, number>;
+  detailLabel: string;
+  issueSummary: string;
 }
 
 interface ErrorDiagnostic {
@@ -41,6 +56,9 @@ interface SmokeExecutionRecord {
   id: string;
   mode: "read_only_probe" | "controlled_write_rollback";
   ok: boolean;
+  zeroResidue: boolean;
+  residueDetail: string;
+  residueAlert: string;
   passedCount: number;
   totalCount: number;
   totalDurationMs: number;
@@ -57,6 +75,14 @@ interface ToastMessage {
   tone: "success" | "info" | "error";
 }
 
+const ADMIN_REFRESH_EVENT = "safehome:admin-refresh";
+
+const RESIDUE_TABLE_LABELS: Record<string, string> = {
+  emotion_diaries: "情绪日记表",
+  feedback_results: "支持反馈表",
+  risk_review_records: "风险复核记录表",
+};
+
 const DEFAULT_PIPELINE: ReadonlyArray<{
   index: string;
   key: string;
@@ -68,16 +94,16 @@ const DEFAULT_PIPELINE: ReadonlyArray<{
   {
     index: "01",
     key: "auth",
-    title: "鉴权与环境",
-    description: "验证当前工作台登录凭证、角色权限与后端部署通道配置。",
+    title: "鉴权与部署通道",
+    description: "验证登录凭证、角色权限边界与后端部署通道配置。",
     probeId: "auth_and_channel",
     runId: "admin_transaction_guard",
   },
   {
     index: "02",
     key: "diary",
-    title: "情绪记录",
-    description: "核验情绪记录数据表可读性；受控写入模式下在未提交事务内写入合成情绪记录。",
+    title: "情绪记录校验",
+    description: "只读探活核验表可读性；受控模式在事务内写入合成日记并待回滚。",
     probeId: "database_read",
     runId: "create_synthetic_diary",
   },
@@ -85,7 +111,7 @@ const DEFAULT_PIPELINE: ReadonlyArray<{
     index: "03",
     key: "feedback",
     title: "即时支持反馈",
-    description: "核验内容目录与规则健康度；受控写入模式下生成支持性反馈并写入同一未提交事务。",
+    description: "只读探活核验内容目录健康；受控模式在同一事务内生成支持性反馈。",
     probeId: "content_catalog_health",
     runId: "generate_feedback",
   },
@@ -93,15 +119,15 @@ const DEFAULT_PIPELINE: ReadonlyArray<{
     index: "04",
     key: "cards",
     title: "训练卡推荐",
-    description: "核验当前已发布规则下训练卡推荐输出与标签匹配链路。",
+    description: "在只读上下文中校验训练卡推荐输出与标签匹配链路。",
     probeId: "card_recommendation_ready",
     runId: "recommend_cards",
   },
   {
     index: "05",
     key: "risk_guard",
-    title: "高危词熔断只读探针",
-    description: "使用固定合成安全文本运行风险规则引擎（不落库）；受控模式同步核验事务回滚 0 残留。",
+    title: "风险校验与定向残留核验",
+    description: "只读探活执行合成风控 dry-run；受控模式核验事务回滚后本次合成 ID 定向残留为 0。",
     probeId: "risk_engine_dry_run",
     runId: "transaction_rollback_verify",
   },
@@ -154,21 +180,85 @@ function extractErrorDiagnostic(error: unknown, fallback: string): ErrorDiagnost
       occurredAt,
     };
   }
-  if (error instanceof SafeHomeApiError) {
-    return {
-      message: formatSafeHomeError(error, fallback),
-      code: error.code || "api_error",
-      httpStatus: error.status || 0,
-      requestId: error.requestId || "",
-      occurredAt: error.occurredAt || occurredAt,
-    };
-  }
   return {
-    message: formatSafeHomeError(error, fallback),
+    message: error instanceof Error && error.message ? error.message : fallback,
     code: "unknown_error",
     httpStatus: 0,
     requestId: "",
     occurredAt,
+  };
+}
+
+function evaluateControlledResidue(payload: IntegrationSmokeRunPayload): ResidueEvaluation {
+  const tableCounts: Record<string, number> = {};
+  let hasInvalidMetric = false;
+
+  const mergeMap = (source?: Record<string, number>) => {
+    if (!source || typeof source !== "object") return;
+    for (const [key, raw] of Object.entries(source)) {
+      if (typeof raw !== "number" || !Number.isFinite(raw)) {
+        hasInvalidMetric = true;
+      } else {
+        tableCounts[key] = raw;
+      }
+    }
+  };
+
+  mergeMap(payload.db_delta);
+  mergeMap(payload.remaining_by_table);
+
+  const hasRemainingCount = payload.remaining_count !== undefined && payload.remaining_count !== null;
+  const validRemainingCount =
+    !hasRemainingCount ||
+    (typeof payload.remaining_count === "number" && Number.isFinite(payload.remaining_count));
+  if (!validRemainingCount) {
+    hasInvalidMetric = true;
+  }
+
+  const entries = Object.entries(tableCounts);
+  const nonZeroEntries = entries.filter(([, count]) => count !== 0);
+  const remainingCountZero = !hasRemainingCount || payload.remaining_count === 0;
+  const hasAnyVerifiedMetric = entries.length > 0 || hasRemainingCount;
+
+  const zeroResidue =
+    payload.cleaned_up === true &&
+    hasAnyVerifiedMetric &&
+    !hasInvalidMetric &&
+    remainingCountZero &&
+    nonZeroEntries.length === 0;
+
+  const sumFromTables = entries.reduce((sum, [, value]) => sum + value, 0);
+  const totalResidual = hasInvalidMetric
+    ? null
+    : hasRemainingCount
+      ? Math.max(Number(payload.remaining_count), sumFromTables)
+      : sumFromTables;
+
+  const detailLabel = entries.length
+    ? entries
+        .map(([table, count]) => `${RESIDUE_TABLE_LABELS[table] || table}: ${count}`)
+        .join(" / ")
+    : hasRemainingCount
+      ? `总残留计数: ${String(payload.remaining_count)}`
+      : "未返回定向残留指标";
+
+  let issueSummary = "";
+  if (!zeroResidue) {
+    if (hasInvalidMetric || !hasAnyVerifiedMetric) {
+      issueSummary = "服务端未返回完整有效的定向残留计数，无法确认零残留，请核查后端日志与数据库状态。";
+    } else if (payload.cleaned_up !== true) {
+      issueSummary = `服务端标记回滚清理未完成（cleaned_up=false），当前检测计数：${detailLabel}。`;
+    } else {
+      issueSummary = `定向残留核验未清零（总计 ${totalResidual ?? "异常"} 条）：${detailLabel}，请立即核查数据库事务与风险复核表。`;
+    }
+  }
+
+  return {
+    zeroResidue,
+    totalResidual,
+    tableCounts,
+    detailLabel,
+    issueSummary,
   };
 }
 
@@ -211,13 +301,14 @@ function mapProbeSteps(payload: IntegrationSmokeProbePayload): PipelineStepItem[
   });
 }
 
-function mapControlledRunSteps(payload: IntegrationSmokeRunPayload): PipelineStepItem[] {
+function mapControlledRunSteps(
+  payload: IntegrationSmokeRunPayload,
+  residue: ResidueEvaluation,
+): PipelineStepItem[] {
   const byId = new Map<string, IntegrationSmokeStep>();
   for (const step of payload.steps || []) {
     byId.set(step.id, step);
   }
-  const deltaValues = Object.values(payload.db_delta || {});
-  const zeroResidue = Boolean(payload.cleaned_up) && deltaValues.every((value) => Number(value) === 0);
 
   return DEFAULT_PIPELINE.map((item) => {
     if (item.key === "auth") {
@@ -228,7 +319,7 @@ function mapControlledRunSteps(payload: IntegrationSmokeRunPayload): PipelineSte
         description: item.description,
         status: "passed",
         durationMs: 0,
-        summary: "已通过管理员鉴权并在独立未提交事务中隔离执行。",
+        summary: "已通过具名管理员鉴权并进入单连接受控事务流程。",
         rawStepId: item.runId,
         detailJson: {
           mode: payload.mode,
@@ -238,20 +329,37 @@ function mapControlledRunSteps(payload: IntegrationSmokeRunPayload): PipelineSte
     }
     if (item.key === "risk_guard") {
       const feedbackStep = byId.get("generate_feedback");
-      const ok = zeroResidue && feedbackStep?.status !== "failed";
+      let status: VisualStepStatus;
+      let summary: string;
+
+      if (!residue.zeroResidue) {
+        status = "failed";
+        summary = residue.issueSummary;
+      } else if (feedbackStep?.status === "failed") {
+        status = "failed";
+        summary = "支持反馈与风险校验步骤执行失败；受控事务已回滚，本次合成 ID 定向残留为 0。";
+      } else if (!feedbackStep || feedbackStep.status === "skipped") {
+        status = "skipped";
+        summary = "前序步骤失败，支持反馈与风险校验已跳过；受控事务已回滚，本次合成 ID 定向残留为 0。";
+      } else {
+        status = "passed";
+        summary = "合成反馈生成前已通过风险规则校验，事务回滚后定向核验日记、反馈及关联风险记录残留均为 0。";
+      }
+
       return {
         index: item.index,
         key: item.key,
-        title: "高危词熔断与事务回滚核验",
+        title: "风险校验与定向残留核验",
         description: item.description,
-        status: ok ? "passed" : "failed",
+        status,
         durationMs: 0,
-        summary: zeroResidue
-          ? "合成反馈生成前已通过风险规则校验，事务已自动回滚，业务表新增行数为 0。"
-          : "事务回滚核验未通过，请管理员检查数据库事务日志。",
+        summary,
         rawStepId: item.runId,
         detailJson: {
+          feedback_step_status: feedbackStep?.status || "missing",
           cleaned_up: payload.cleaned_up,
+          remaining_count: payload.remaining_count ?? residue.totalResidual,
+          remaining_by_table: payload.remaining_by_table ?? payload.db_delta,
           db_delta: payload.db_delta,
         },
       };
@@ -294,12 +402,18 @@ export function IntegrationSmokeTest() {
   const isAdmin = actor?.role === "admin";
 
   const [mode, setMode] = useState<SmokeMode>("idle");
-  const [runningMode, setRunningMode] = useState<"read_only_probe" | "controlled_write_rollback" | null>(null);
+  const [runningMode, setRunningMode] = useState<
+    "read_only_probe" | "controlled_write_rollback" | null
+  >(null);
+  const [stepFilter, setStepFilter] = useState<StepFilterKey>("all");
   const [latestRun, setLatestRun] = useState<SmokeExecutionRecord | null>(null);
   const [history, setHistory] = useState<SmokeExecutionRecord[]>([]);
   const [errorDiag, setErrorDiag] = useState<ErrorDiagnostic | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  const reqSeqRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
 
   const notify = useCallback((text: string, tone: ToastMessage["tone"] = "info") => {
     setToast({ text, tone });
@@ -307,9 +421,175 @@ export function IntegrationSmokeTest() {
 
   useEffect(() => {
     if (!toast) return undefined;
-    const timer = window.setTimeout(() => setToast(null), 5000);
+    const timer = window.setTimeout(() => setToast(null), 6000);
     return () => window.clearTimeout(timer);
   }, [toast]);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  const executeReadOnlyProbe = useCallback(async () => {
+    if (runningMode) return;
+    const seq = ++reqSeqRef.current;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    setRunningMode("read_only_probe");
+    setMode("read_only_probe");
+    setErrorDiag(null);
+    try {
+      const envelope = await probeIntegrationSmoke({ signal: controller.signal });
+      if (seq !== reqSeqRef.current) return;
+
+      const steps = mapProbeSteps(envelope.data);
+      const passedCount = steps.filter((step) => step.status === "passed").length;
+      const probeZeroDelta =
+        typeof envelope.data.db_delta === "number" &&
+        Number.isFinite(envelope.data.db_delta) &&
+        envelope.data.db_delta === 0;
+      const overallOk =
+        envelope.data.ok === true &&
+        probeZeroDelta &&
+        steps.every((step) => step.status === "passed");
+
+      const record: SmokeExecutionRecord = {
+        id: `probe-${Date.now()}`,
+        mode: "read_only_probe",
+        ok: overallOk,
+        zeroResidue: probeZeroDelta,
+        residueDetail: `db_delta: ${String(envelope.data.db_delta)}`,
+        residueAlert: probeZeroDelta
+          ? ""
+          : `只读探活返回非零数据库变动指标（db_delta=${String(envelope.data.db_delta)}），请排查后端探针状态。`,
+        passedCount,
+        totalCount: steps.length,
+        totalDurationMs: envelope.totalDurationMs,
+        requestId: envelope.requestId,
+        httpStatus: envelope.httpStatus,
+        checkedAt: envelope.data.checked_at,
+        dbDeltaLabel: probeZeroDelta
+          ? "只读核验变动 0 行"
+          : `变动指标异常（${String(envelope.data.db_delta)}）`,
+        steps,
+        rawPayload: envelope.data,
+      };
+      setLatestRun(record);
+      setHistory((prev) => [record, ...prev].slice(0, 8));
+      notify(
+        record.ok
+          ? `只读探活全部通过（${passedCount}/${steps.length}），耗时 ${formatMs(record.totalDurationMs)}。`
+          : `只读探活发现异常项（通过 ${passedCount}/${steps.length}），请展开失败步骤查看明细。`,
+        record.ok ? "success" : "error",
+      );
+    } catch (error) {
+      if (error instanceof DomainApiError && error.code === "aborted") return;
+      if (seq !== reqSeqRef.current) return;
+      const diag = extractErrorDiagnostic(error, "只读接口探活执行失败，请检查后端服务与登录状态。");
+      setErrorDiag(diag);
+      notify(`${diag.message}${diag.requestId ? `（请求编号：${diag.requestId}）` : ""}`, "error");
+    } finally {
+      if (seq === reqSeqRef.current) {
+        setRunningMode(null);
+      }
+    }
+  }, [notify, runningMode]);
+
+  useEffect(() => {
+    const onGlobalRefresh = () => {
+      // Global refresh only triggers safe read-only probe, never controlled write.
+      void executeReadOnlyProbe();
+    };
+    window.addEventListener(ADMIN_REFRESH_EVENT, onGlobalRefresh);
+    return () => window.removeEventListener(ADMIN_REFRESH_EVENT, onGlobalRefresh);
+  }, [executeReadOnlyProbe]);
+
+  useWorkbenchShortcuts({
+    enabled: true,
+    onEscape: () => setConfirmOpen(false),
+  });
+
+  async function executeControlledWriteRollback() {
+    if (!isAdmin || runningMode) return;
+    const seq = ++reqSeqRef.current;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    setConfirmOpen(false);
+    setRunningMode("controlled_write_rollback");
+    setMode("controlled_write_rollback");
+    setErrorDiag(null);
+    try {
+      const envelope = await runControlledIntegrationSmoke({ signal: controller.signal });
+      if (seq !== reqSeqRef.current) return;
+
+      const residue = evaluateControlledResidue(envelope.data);
+      const steps = mapControlledRunSteps(envelope.data, residue);
+      const passedCount = steps.filter((step) => step.status === "passed").length;
+      const allBackendStepsPassed =
+        Array.isArray(envelope.data.steps) &&
+        envelope.data.steps.length > 0 &&
+        envelope.data.steps.every((step) => step.status === "passed");
+      const overallOk =
+        envelope.data.ok === true &&
+        residue.zeroResidue === true &&
+        allBackendStepsPassed &&
+        steps.every((step) => step.status === "passed");
+
+      const record: SmokeExecutionRecord = {
+        id: `run-${Date.now()}`,
+        mode: "controlled_write_rollback",
+        ok: overallOk,
+        zeroResidue: residue.zeroResidue,
+        residueDetail: residue.detailLabel,
+        residueAlert: residue.issueSummary,
+        passedCount,
+        totalCount: steps.length,
+        totalDurationMs: envelope.totalDurationMs,
+        requestId: envelope.requestId,
+        httpStatus: envelope.httpStatus,
+        checkedAt: envelope.data.checked_at,
+        dbDeltaLabel: residue.zeroResidue
+          ? `定向残留 0（${residue.detailLabel}）`
+          : `残留告警（${residue.detailLabel}）`,
+        steps,
+        rawPayload: envelope.data,
+      };
+      setLatestRun(record);
+      setHistory((prev) => [record, ...prev].slice(0, 8));
+
+      if (!residue.zeroResidue) {
+        notify(
+          `残留核验告警：受控写入回滚后检测到异常残留（${residue.detailLabel}），未视为通过！`,
+          "error",
+        );
+      } else if (record.ok) {
+        notify(
+          `受控写入联调全部通过，定向核验 0 残留，耗时 ${formatMs(record.totalDurationMs)}。`,
+          "success",
+        );
+      } else {
+        notify(
+          `受控写入联调存在失败或跳过步骤（通过 ${passedCount}/${steps.length}），本次合成记录已回滚且定向残留为 0。`,
+          "error",
+        );
+      }
+    } catch (error) {
+      if (error instanceof DomainApiError && error.code === "aborted") return;
+      if (seq !== reqSeqRef.current) return;
+      const diag = extractErrorDiagnostic(error, "受控写入联调未能完成，未提交任何业务数据。");
+      setErrorDiag(diag);
+      notify(`${diag.message}${diag.requestId ? `（请求编号：${diag.requestId}）` : ""}`, "error");
+    } finally {
+      if (seq === reqSeqRef.current) {
+        setRunningMode(null);
+      }
+    }
+  }
 
   const activeSteps: PipelineStepItem[] = useMemo(() => {
     if (runningMode) {
@@ -320,7 +600,10 @@ export function IntegrationSmokeTest() {
         description: item.description,
         status: "running" as const,
         durationMs: null,
-        summary: runningMode === "read_only_probe" ? "正在执行只读探活检测…" : "正在事务隔离环境中执行三步校验并准备回滚…",
+        summary:
+          runningMode === "read_only_probe"
+            ? "正在执行只读探活检测…"
+            : "正在执行受控事务写入、回滚核验与只读推荐校验…",
         rawStepId: runningMode === "read_only_probe" ? item.probeId : item.runId,
       }));
     }
@@ -334,96 +617,43 @@ export function IntegrationSmokeTest() {
       description: item.description,
       status: "pending" as const,
       durationMs: null,
-      summary: "尚未执行，点击右上角「运行只读接口探活」即可无污染校验。",
+      summary: "尚未执行，点击右上角「运行只读接口探活」即可无写库检查。",
       rawStepId: item.probeId,
     }));
   }, [latestRun, runningMode]);
 
-  async function executeReadOnlyProbe() {
-    if (runningMode) return;
-    setRunningMode("read_only_probe");
-    setMode("read_only_probe");
-    setErrorDiag(null);
-    try {
-      const envelope = await probeIntegrationSmoke();
-      const steps = mapProbeSteps(envelope.data);
-      const passedCount = steps.filter((step) => step.status === "passed").length;
-      const record: SmokeExecutionRecord = {
-        id: `probe-${Date.now()}`,
-        mode: "read_only_probe",
-        ok: envelope.data.ok,
-        passedCount,
-        totalCount: steps.length,
-        totalDurationMs: envelope.totalDurationMs,
-        requestId: envelope.requestId,
-        httpStatus: envelope.httpStatus,
-        checkedAt: envelope.data.checked_at,
-        dbDeltaLabel: `数据库变动 ${envelope.data.db_delta} 行（只读零污染）`,
-        steps,
-        rawPayload: envelope.data,
-      };
-      setLatestRun(record);
-      setHistory((prev) => [record, ...prev].slice(0, 5));
-      notify(
-        record.ok
-          ? `只读探活全部通过（${passedCount}/${steps.length}），耗时 ${formatMs(record.totalDurationMs)}。`
-          : `只读探活发现异常项（通过 ${passedCount}/${steps.length}），请展开失败步骤查看明细。`,
-        record.ok ? "success" : "error",
-      );
-    } catch (error) {
-      const diag = extractErrorDiagnostic(error, "只读接口探活执行失败，请检查后端服务与登录状态。");
-      setErrorDiag(diag);
-      notify(`${diag.message}${diag.requestId ? `（请求编号：${diag.requestId}）` : ""}`, "error");
-    } finally {
-      setRunningMode(null);
+  const filteredSteps = useMemo(() => {
+    if (stepFilter === "issues") {
+      return activeSteps.filter((step) => step.status === "failed" || step.status === "skipped");
     }
-  }
+    if (stepFilter === "passed") {
+      return activeSteps.filter((step) => step.status === "passed");
+    }
+    return activeSteps;
+  }, [activeSteps, stepFilter]);
 
-  async function executeControlledWriteRollback() {
-    if (!isAdmin || runningMode) return;
-    setConfirmOpen(false);
-    setRunningMode("controlled_write_rollback");
-    setMode("controlled_write_rollback");
-    setErrorDiag(null);
-    try {
-      const envelope = await runControlledIntegrationSmoke();
-      const steps = mapControlledRunSteps(envelope.data);
-      const passedCount = steps.filter((step) => step.status === "passed").length;
-      const deltaSummary = Object.entries(envelope.data.db_delta || {})
-        .map(([table, count]) => `${table}: ${count}`)
-        .join(" / ");
-      const record: SmokeExecutionRecord = {
-        id: `run-${Date.now()}`,
-        mode: "controlled_write_rollback",
-        ok: envelope.data.ok && envelope.data.cleaned_up,
-        passedCount,
-        totalCount: steps.length,
-        totalDurationMs: envelope.totalDurationMs,
-        requestId: envelope.requestId,
-        httpStatus: envelope.httpStatus,
-        checkedAt: envelope.data.checked_at,
-        dbDeltaLabel: envelope.data.cleaned_up
-          ? `已自动回滚清理（${deltaSummary || "变动 0 行"}）`
-          : `请核查事务状态（${deltaSummary || "未确认"}）`,
-        steps,
-        rawPayload: envelope.data,
-      };
-      setLatestRun(record);
-      setHistory((prev) => [record, ...prev].slice(0, 5));
-      notify(
-        record.ok
-          ? `受控三步写入联调通过并已自动回滚（0 残留），耗时 ${formatMs(record.totalDurationMs)}。`
-          : `受控写入联调未全部通过（${passedCount}/${steps.length}），测试事务已回滚。`,
-        record.ok ? "success" : "error",
-      );
-    } catch (error) {
-      const diag = extractErrorDiagnostic(error, "受控写入联调未能完成，未提交任何业务数据。");
-      setErrorDiag(diag);
-      notify(`${diag.message}${diag.requestId ? `（请求编号：${diag.requestId}）` : ""}`, "error");
-    } finally {
-      setRunningMode(null);
-    }
-  }
+  const issueCount = useMemo(
+    () => activeSteps.filter((step) => step.status === "failed" || step.status === "skipped").length,
+    [activeSteps],
+  );
+  const passedStepCount = useMemo(
+    () => activeSteps.filter((step) => step.status === "passed").length,
+    [activeSteps],
+  );
+
+  const stepFilterOptions = useMemo<ReadonlyArray<WbSegmentedOption<StepFilterKey>>>(
+    () => [
+      { value: "all", label: "全部步骤", count: activeSteps.length },
+      {
+        value: "issues",
+        label: "异常与跳过",
+        count: issueCount,
+        tone: issueCount > 0 ? "danger" : "neutral",
+      },
+      { value: "passed", label: "已通过", count: passedStepCount, tone: "ok" },
+    ],
+    [activeSteps.length, issueCount, passedStepCount],
+  );
 
   async function handleCopyReport() {
     const lines: string[] = [
@@ -431,19 +661,30 @@ export function IntegrationSmokeTest() {
       `生成时间：${new Date().toISOString()}`,
       `联调模式：${
         mode === "controlled_write_rollback"
-          ? "管理员受控三步写入联调（自动回滚）"
+          ? "管理员受控写入联调（事务回滚 + 只读推荐）"
           : mode === "read_only_probe"
             ? "只读接口探活检查"
             : "尚未执行"
       }`,
     ];
     if (latestRun) {
-      lines.push(`检测结论：${latestRun.ok ? "全部通过" : "存在异常"}（${latestRun.passedCount}/${latestRun.totalCount}）`);
+      lines.push(
+        `检测结论：${
+          !latestRun.zeroResidue
+            ? "残留核验告警"
+            : latestRun.ok
+              ? "全部通过"
+              : "存在异常或跳过"
+        }（${latestRun.passedCount}/${latestRun.totalCount}）`,
+      );
       lines.push(`HTTP 状态：${latestRun.httpStatus}`);
       lines.push(`总耗时：${formatMs(latestRun.totalDurationMs)}`);
       lines.push(`请求编号（request_id）：${latestRun.requestId || "未返回"}`);
       lines.push(`服务端校验时间：${latestRun.checkedAt}`);
-      lines.push(`数据隔离校验：${latestRun.dbDeltaLabel}`);
+      lines.push(`定向残留核验：${latestRun.dbDeltaLabel}`);
+      if (latestRun.residueAlert) {
+        lines.push(`残留告警详情：${latestRun.residueAlert}`);
+      }
       lines.push("步骤明细：");
       for (const step of latestRun.steps) {
         lines.push(
@@ -460,8 +701,15 @@ export function IntegrationSmokeTest() {
       lines.push(`  发生时间：${errorDiag.occurredAt}`);
     }
     const copied = await copyToClipboard(lines.join("\n"));
-    notify(copied ? "已复制完整联调诊断报告到剪贴板。" : "复制失败，请检查浏览器剪贴板权限。", copied ? "success" : "error");
+    notify(
+      copied ? "已复制完整联调诊断报告到剪贴板。" : "复制失败，请检查浏览器剪贴板权限。",
+      copied ? "success" : "error",
+    );
   }
+
+  const passPercent = latestRun
+    ? Math.round((latestRun.passedCount / Math.max(1, latestRun.totalCount)) * 100)
+    : undefined;
 
   return (
     <section className="dashboardShell recordWorkspacePage wbBenchStack" aria-label="核心链路联调测试">
@@ -469,13 +717,13 @@ export function IntegrationSmokeTest() {
         <div>
           <h1>核心链路联调测试</h1>
           <p className="summary">
-            默认执行只读接口探活（零写库零污染）；具名管理员可触发带事务自动回滚的三步写入联调，核验情绪记录、即时支持反馈与训练卡推荐链路。
+            执行只读探活或管理员受控回滚联调，校验情绪记录、反馈生成、训练卡推荐及本次合成 ID 定向残留核验。
           </p>
         </div>
         <div className="actionRow">
-          <a className="secondaryButton" href="/dashboard">
+          <AppLink className="secondaryButton" to="/dashboard">
             返回总览
-          </a>
+          </AppLink>
           <button
             className="primaryButton"
             type="button"
@@ -491,7 +739,9 @@ export function IntegrationSmokeTest() {
               disabled={Boolean(runningMode)}
               onClick={() => setConfirmOpen(true)}
             >
-              {runningMode === "controlled_write_rollback" ? "受控联调中…" : "受控三步写入联调（自动回滚）"}
+              {runningMode === "controlled_write_rollback"
+                ? "受控联调中…"
+                : "受控写入联调（事务回滚）"}
             </button>
           ) : null}
         </div>
@@ -515,47 +765,143 @@ export function IntegrationSmokeTest() {
         </div>
       ) : null}
 
-      <section className="wbSmokeSummary" aria-label="总体通过率与诊断摘要">
+      {errorDiag ? (
+        <section className="wbSafetySurface" role="alert" aria-label="接口联调错误诊断">
+          <h4>
+            {errorDiag.httpStatus === 401
+              ? "登录会话已失效（401）"
+              : errorDiag.httpStatus === 403
+                ? "账号权限边界提示（403）"
+                : "接口联调错误诊断"}
+          </h4>
+          <p style={{ margin: 0, fontSize: 14, color: "#4f2522" }}>{errorDiag.message}</p>
+          <div className="wbSubheaderMeta wbTabular">
+            <span>错误码：<code className="wbMono">{errorDiag.code}</code></span>
+            <span>HTTP 状态：{errorDiag.httpStatus || "网络异常"}</span>
+            <span>请求编号：<code className="wbMono">{errorDiag.requestId || "未返回"}</code></span>
+            <span>发生时间：{formatTime(errorDiag.occurredAt)}</span>
+          </div>
+          <div className="wbActionRow">
+            {errorDiag.httpStatus === 401 ? (
+              <AppLink className="primaryButton" to="/login">
+                前往重新登录
+              </AppLink>
+            ) : errorDiag.httpStatus === 403 ? (
+              <AppLink className="secondaryButton" to="/dashboard">
+                返回工作台总览
+              </AppLink>
+            ) : (
+              <button
+                type="button"
+                className="secondaryButton wbCompactBtn"
+                disabled={Boolean(runningMode)}
+                onClick={() => void executeReadOnlyProbe()}
+              >
+                重试只读探活
+              </button>
+            )}
+          </div>
+        </section>
+      ) : null}
+
+      {latestRun && !latestRun.zeroResidue ? (
+        <section className="wbSafetySurface" role="alert" aria-label="定向残留告警">
+          <h4>定向残留核验告警（严禁视为通过）</h4>
+          <p style={{ margin: 0, fontSize: 14, color: "#4f2522" }}>
+            {latestRun.residueAlert}
+          </p>
+          <div className="wbSubheaderMeta wbTabular">
+            <span>核验明细：{latestRun.residueDetail}</span>
+            <span>请求编号：<code className="wbMono">{latestRun.requestId || "未返回"}</code></span>
+          </div>
+        </section>
+      ) : null}
+
+      <div className="wbKpiStrip wbKpiStrip--4" aria-label="联调核心指标">
+        <WbKpiCard
+          label="联调总体结论"
+          value={
+            runningMode
+              ? "检测中"
+              : errorDiag
+                ? "调用失败"
+                : latestRun
+                  ? !latestRun.zeroResidue
+                    ? "残留告警"
+                    : latestRun.ok
+                      ? "全部通过"
+                      : "部分异常"
+                  : "待执行"
+          }
+          meta={
+            mode === "controlled_write_rollback"
+              ? "受控事务回滚 + 只读推荐"
+              : "默认只读接口探活"
+          }
+          tone={
+            errorDiag || (latestRun && (!latestRun.ok || !latestRun.zeroResidue))
+              ? "danger"
+              : latestRun?.ok
+                ? "teal"
+                : "muted"
+          }
+        />
+        <WbKpiCard
+          label="步骤通过情况"
+          value={latestRun ? `${latestRun.passedCount} / ${latestRun.totalCount}` : "0 / 5"}
+          meta={latestRun ? `校验时间 ${formatTime(latestRun.checkedAt)}` : "尚未运行联调"}
+          tone={latestRun?.ok ? "teal" : latestRun ? "danger" : "default"}
+          progressPercent={passPercent}
+        />
+        <WbKpiCard
+          label="定向残留核验"
+          value={
+            latestRun
+              ? latestRun.zeroResidue
+                ? "0 残留"
+                : "残留告警"
+              : "待核验"
+          }
+          meta={latestRun ? latestRun.residueDetail : "按合成 ID 定向检查日记、反馈与风险表"}
+          tone={
+            latestRun
+              ? latestRun.zeroResidue
+                ? "teal"
+                : "danger"
+              : "muted"
+          }
+        />
+        <WbKpiCard
+          label="耗时与请求追踪"
+          value={latestRun ? formatMs(latestRun.totalDurationMs) : "—"}
+          meta={`HTTP ${latestRun ? latestRun.httpStatus : errorDiag?.httpStatus || "—"} | ${latestRun?.requestId || errorDiag?.requestId || "无请求编号"}`}
+          tone="default"
+        />
+      </div>
+
+      <section className="wbSmokeSummary" aria-label="联调模式与报告操作">
         <div className="wbSmokeSummaryMain">
           <div className="wbPillGroup">
-            <span
-              className={
-                errorDiag
-                  ? "wbPill wbPill--danger"
-                  : latestRun
-                    ? latestRun.ok
-                      ? "wbPill wbPill--teal"
-                      : "wbPill wbPill--danger"
-                    : "wbPill wbPill--neutral"
-              }
-            >
-              {runningMode
-                ? "检测执行中"
-                : errorDiag
-                  ? "接口调用失败"
-                  : latestRun
-                    ? latestRun.ok
-                      ? `全部通过 (${latestRun.passedCount}/${latestRun.totalCount})`
-                      : `部分异常 (${latestRun.passedCount}/${latestRun.totalCount})`
-                    : "待执行检测 (0/5)"}
-            </span>
             <span className="wbPill wbPill--neutral">
               {mode === "controlled_write_rollback"
-                ? "受控写入联调（事务自动回滚）"
-                : "默认模式：只读接口探活（零写库）"}
+                ? "当前模式：受控写入回滚联调"
+                : "当前模式：只读接口探活（零写库）"}
             </span>
             {latestRun ? (
-              <span className="wbPill wbPill--teal">{latestRun.dbDeltaLabel}</span>
+              <span className={latestRun.zeroResidue ? "wbPill wbPill--teal" : "wbPill wbPill--danger"}>
+                {latestRun.dbDeltaLabel}
+              </span>
             ) : (
-              <span className="wbPill wbPill--neutral">不会向真实业务表写入永久垃圾数据</span>
+              <span className="wbPill wbPill--neutral">
+                {isAdmin
+                  ? "管理员可执行只读探活与受控回滚联调"
+                  : "当前角色可执行只读探活（受控写入仅限管理员）"}
+              </span>
             )}
           </div>
           <div className="wbSmokeSummaryMeta wbTabular">
-            <span>总耗时：{latestRun ? formatMs(latestRun.totalDurationMs) : "—"}</span>
-            <span>HTTP 状态：{latestRun ? latestRun.httpStatus : errorDiag?.httpStatus || "—"}</span>
             <span>
-              请求编号：
-              <code className="wbMono">{latestRun?.requestId || errorDiag?.requestId || "未执行"}</code>
+              请求编号：<code className="wbMono">{latestRun?.requestId || errorDiag?.requestId || "未执行"}</code>
             </span>
             <span>校验时间：{latestRun ? formatTime(latestRun.checkedAt) : "尚未运行"}</span>
           </div>
@@ -572,72 +918,70 @@ export function IntegrationSmokeTest() {
         </div>
       </section>
 
-      {errorDiag ? (
-        <section className="wbSafetySurface" role="alert" aria-label="错误诊断详情">
-          <h4>接口联调错误诊断</h4>
-          <p style={{ margin: 0, fontSize: 14, color: "#4f2522" }}>{errorDiag.message}</p>
-          <div className="wbSubheaderMeta wbTabular">
-            <span>错误码：<code className="wbMono">{errorDiag.code}</code></span>
-            <span>HTTP 状态：{errorDiag.httpStatus || "网络异常"}</span>
-            <span>请求编号：<code className="wbMono">{errorDiag.requestId || "未返回"}</code></span>
-            <span>发生时间：{formatTime(errorDiag.occurredAt)}</span>
-          </div>
-        </section>
-      ) : null}
-
       <section className="wbPane wbBenchPane" aria-label="五步核心链路检查清单">
         <div className="wbPaneHeader">
           <div>
-            <h2>5 步核心链路可视化检查清单</h2>
+            <h2>5 步核心链路检查清单</h2>
             <p className="rdScopeFootnote">
-              鉴权与环境 -&gt; 情绪记录 -&gt; 即时支持反馈 -&gt; 训练卡推荐 -&gt; 高危词熔断只读探针
+              鉴权与通道 -&gt; 情绪记录 -&gt; 即时支持反馈 -&gt; 训练卡推荐 -&gt; 风险校验与定向残留核验
             </p>
           </div>
-          <span className="wbMuted wbTabular">
-            {latestRun ? `最近通过率 ${Math.round((latestRun.passedCount / latestRun.totalCount) * 100)}%` : "5 项待检"}
-          </span>
+          <WbSegmentedTabs
+            options={stepFilterOptions}
+            value={stepFilter}
+            onChange={setStepFilter}
+            ariaLabel="按步骤状态筛选"
+            layoutId="smoke-step-filter"
+            compact
+          />
         </div>
 
-        <ol className="wbSmokePipeline">
-          {activeSteps.map((step) => {
-            const meta = statusMeta(step.status);
-            return (
-              <li key={step.key} className={`wbSmokeStep wbSmokeStep--${step.status}`}>
-                <div className="wbSmokeStepHead">
-                  <div className="wbSmokeStepTitleWrap">
-                    <span className="wbBlockerIndex wbTabular">{step.index}</span>
-                    <div>
-                      <strong>{step.title}</strong>
-                      <p className="rdScopeFootnote">{step.description}</p>
+        {filteredSteps.length ? (
+          <ol className="wbSmokePipeline">
+            {filteredSteps.map((step) => {
+              const meta = statusMeta(step.status);
+              return (
+                <li key={step.key} className={`wbSmokeStep wbSmokeStep--${step.status}`}>
+                  <div className="wbSmokeStepHead">
+                    <div className="wbSmokeStepTitleWrap">
+                      <span className="wbBlockerIndex wbTabular">{step.index}</span>
+                      <div>
+                        <strong>{step.title}</strong>
+                        <p className="rdScopeFootnote">{step.description}</p>
+                      </div>
+                    </div>
+                    <div className="wbSmokeStepBadges">
+                      <span className="wbMuted wbTabular">{formatMs(step.durationMs)}</span>
+                      <span className={meta.pill}>
+                        <span className={meta.dot} aria-hidden="true" />
+                        {meta.label}
+                      </span>
                     </div>
                   </div>
-                  <div className="wbSmokeStepBadges">
-                    <span className="wbMuted wbTabular">{formatMs(step.durationMs)}</span>
-                    <span className={meta.pill}>
-                      <span className={meta.dot} aria-hidden="true" />
-                      {meta.label}
-                    </span>
-                  </div>
-                </div>
-                <p className="wbSmokeStepSummary">{step.summary}</p>
-                <details className="wbSourceDetails">
-                  <summary>展开返回摘要与诊断参数</summary>
-                  <div className="wbDetailStack">
-                    <div className="wbSubheaderMeta">
-                      <span>检查节点：<code className="wbMono">{step.rawStepId}</code></span>
-                      <span className="wbTabular">步骤耗时：{formatMs(step.durationMs)}</span>
+                  <p className="wbSmokeStepSummary">{step.summary}</p>
+                  <details className="wbSourceDetails">
+                    <summary>展开返回摘要与诊断参数</summary>
+                    <div className="wbDetailStack">
+                      <div className="wbSubheaderMeta">
+                        <span>检查节点：<code className="wbMono">{step.rawStepId}</code></span>
+                        <span className="wbTabular">步骤耗时：{formatMs(step.durationMs)}</span>
+                      </div>
+                      {step.detailJson ? (
+                        <pre className="wbJsonPre">{JSON.stringify(step.detailJson, null, 2)}</pre>
+                      ) : (
+                        <p className="rdScopeFootnote">执行探活或受控联调后，将展示脱敏结构化响应明细。</p>
+                      )}
                     </div>
-                    {step.detailJson ? (
-                      <pre className="wbJsonPre">{JSON.stringify(step.detailJson, null, 2)}</pre>
-                    ) : (
-                      <p className="rdScopeFootnote">执行探活或受控联调后，将在此展示脱敏结构化响应明细。</p>
-                    )}
-                  </div>
-                </details>
-              </li>
-            );
-          })}
-        </ol>
+                  </details>
+                </li>
+              );
+            })}
+          </ol>
+        ) : (
+          <div className="wbEmptyPane wbEmptyPane--compact">
+            <p>当前筛选条件下暂无对应状态的联调步骤。</p>
+          </div>
+        )}
       </section>
 
       <section className="wbPane wbBenchPane" aria-label="本次会话联调记录">
@@ -655,7 +999,7 @@ export function IntegrationSmokeTest() {
                   <th>结论</th>
                   <th className="wbNumCol">通过步骤</th>
                   <th className="wbNumCol">总耗时</th>
-                  <th>数据隔离</th>
+                  <th>定向残留核验</th>
                   <th>请求编号</th>
                 </tr>
               </thead>
@@ -664,11 +1008,13 @@ export function IntegrationSmokeTest() {
                   <tr key={item.id}>
                     <td className="wbTabular wbNoWrap">{formatTime(item.checkedAt)}</td>
                     <td className="wbNoWrap">
-                      {item.mode === "controlled_write_rollback" ? "受控写入（自动回滚）" : "只读接口探活"}
+                      {item.mode === "controlled_write_rollback"
+                        ? "受控写入（回滚 + 只读推荐）"
+                        : "只读接口探活"}
                     </td>
                     <td className="wbNoWrap">
-                      <span className={item.ok ? "wbPill wbPill--teal" : "wbPill wbPill--danger"}>
-                        {item.ok ? "通过" : "异常"}
+                      <span className={item.ok && item.zeroResidue ? "wbPill wbPill--teal" : "wbPill wbPill--danger"}>
+                        {!item.zeroResidue ? "残留告警" : item.ok ? "通过" : "异常"}
                       </span>
                     </td>
                     <td className="wbNumCol">
@@ -686,7 +1032,7 @@ export function IntegrationSmokeTest() {
           </div>
         ) : (
           <div className="wbEmptyPane wbEmptyPane--compact">
-            <p>尚未在当前会话运行联调检查。推荐优先点击「运行只读接口探活」确认服务状态，零写库风险。</p>
+            <p>尚未在当前会话运行联调检查，可先点击「运行只读接口探活」。</p>
           </div>
         )}
       </section>
@@ -702,13 +1048,14 @@ export function IntegrationSmokeTest() {
           }}
         >
           <div className="wbModalCard">
-            <h3 id="smoke-confirm-title">确认执行受控三步写入联调？</h3>
+            <h3 id="smoke-confirm-title">确认执行受控写入回滚联调？</h3>
             <p>
-              本操作仅限管理员执行：后端将在单个数据库未提交事务中顺序执行「创建合成日记 -&gt; 风险校验与支持性反馈生成 -&gt; 训练卡推荐」，结束后自动执行事务回滚（ROLLBACK），并核验情绪日记与反馈表新增行数为 0。
+              本操作仅限具名管理员执行：合成日记写入与支持性反馈生成将在单个数据库事务内顺序执行，并在{" "}
+              <code className="wbMono">finally</code> 中强制执行事务回滚（ROLLBACK），随后按本次合成 ID 定向核验情绪日记、反馈及关联风险复核记录残留为 0；训练卡推荐校验在回滚后的只读上下文中执行。
             </p>
             <div className="wbSoftBand">
               <span className="rdScopeFootnote">
-                安全保证：全程使用固定合成测试句，不读取任何真实参与者数据，执行完毕立即回滚清理，无业务库残留。
+                全程仅使用固定合成测试句，不读取真实参与者数据；若任意残留计数非 0，页面将立即标红告警且不判定通过。
               </span>
             </div>
             <div className="wbModalActions">
@@ -724,7 +1071,7 @@ export function IntegrationSmokeTest() {
                 className="primaryButton wbAutoBtn"
                 onClick={() => void executeControlledWriteRollback()}
               >
-                确认运行（自动回滚）
+                确认运行（事务回滚）
               </button>
             </div>
           </div>

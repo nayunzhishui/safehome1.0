@@ -1,4 +1,4 @@
-// Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
+// Author: Antigravity | Date: 2026-12-14 | Tool created by Antigravity
 import type { ApiResponse } from "../../../../../shared/types/api";
 import { getToken } from "../authState";
 import { buildApiUrl, DomainApiError } from "./httpClient";
@@ -25,6 +25,8 @@ export interface IntegrationSmokeRunPayload {
   ok: boolean;
   mode: "controlled_write_rollback";
   cleaned_up: boolean;
+  remaining_count?: number;
+  remaining_by_table?: Record<string, number>;
   db_delta: Record<string, number>;
   steps: IntegrationSmokeStep[];
   checked_at: string;
@@ -37,10 +39,13 @@ export interface IntegrationSmokeEnvelope<T> {
   totalDurationMs: number;
 }
 
+const SMOKE_REQUEST_TIMEOUT_MS = 20000;
+
 async function callSmokeEndpoint<T>(
   path: string,
   method: "GET" | "POST",
   fallbackMessage: string,
+  options: { signal?: AbortSignal } = {},
 ): Promise<IntegrationSmokeEnvelope<T>> {
   const started = typeof performance !== "undefined" ? performance.now() : Date.now();
   const token = getToken();
@@ -50,6 +55,31 @@ async function callSmokeEndpoint<T>(
     ...(method === "POST" ? { "Content-Type": "application/json" } : {}),
   };
 
+  const externalSignal = options.signal;
+  if (externalSignal?.aborted) {
+    throw new DomainApiError("请求已取消。", "aborted", 0);
+  }
+
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  let timedOut = false;
+  let abortedByCaller = false;
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
+  let onExternalAbort: (() => void) | null = null;
+
+  if (controller) {
+    if (externalSignal) {
+      onExternalAbort = () => {
+        abortedByCaller = true;
+        controller.abort();
+      };
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+    timeoutId = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, SMOKE_REQUEST_TIMEOUT_MS);
+  }
+
   let response: Response;
   let rawText: string;
   try {
@@ -57,14 +87,32 @@ async function callSmokeEndpoint<T>(
       method,
       headers,
       body: method === "POST" ? "{}" : undefined,
+      ...(controller ? { signal: controller.signal } : externalSignal ? { signal: externalSignal } : {}),
     });
     rawText = await response.text();
-  } catch {
+  } catch (error) {
+    if (timedOut) {
+      throw new DomainApiError("联调请求超时，请检查后端服务响应后重试。", "timeout", 0);
+    }
+    if (abortedByCaller || externalSignal?.aborted) {
+      throw new DomainApiError("请求已取消。", "aborted", 0);
+    }
+    if (error instanceof DomainApiError) {
+      throw error;
+    }
     throw new DomainApiError(
       "无法连接接口服务，请确认后端已启动且网络通畅后重试。",
       "network_error",
       0,
     );
+  } finally {
+    if (timeoutId !== null) {
+      clearTimeout(timeoutId);
+      timeoutId = null;
+    }
+    if (externalSignal && onExternalAbort) {
+      externalSignal.removeEventListener("abort", onExternalAbort);
+    }
   }
 
   const finished = typeof performance !== "undefined" ? performance.now() : Date.now();
@@ -93,9 +141,9 @@ async function callSmokeEndpoint<T>(
     const message =
       errObj?.message ||
       (response.status === 401
-        ? "需要先登录具备研究者、督导或管理员权限的账号。"
+        ? "当前登录会话已失效，请重新登录后执行联调检查。"
         : response.status === 403
-          ? "当前账号无权执行该联调操作（受控写入联调仅限管理员）。"
+          ? "当前账号无权执行该联调操作（受控写入联调仅限具名管理员）。"
           : fallbackMessage);
     throw new DomainApiError(
       message,
@@ -114,18 +162,24 @@ async function callSmokeEndpoint<T>(
   };
 }
 
-export function probeIntegrationSmoke(): Promise<IntegrationSmokeEnvelope<IntegrationSmokeProbePayload>> {
+export function probeIntegrationSmoke(
+  options: { signal?: AbortSignal } = {},
+): Promise<IntegrationSmokeEnvelope<IntegrationSmokeProbePayload>> {
   return callSmokeEndpoint<IntegrationSmokeProbePayload>(
     "/api/admin/integration-smoke/probe",
     "GET",
     "只读接口探活失败，请检查后端服务状态。",
+    options,
   );
 }
 
-export function runControlledIntegrationSmoke(): Promise<IntegrationSmokeEnvelope<IntegrationSmokeRunPayload>> {
+export function runControlledIntegrationSmoke(
+  options: { signal?: AbortSignal } = {},
+): Promise<IntegrationSmokeEnvelope<IntegrationSmokeRunPayload>> {
   return callSmokeEndpoint<IntegrationSmokeRunPayload>(
     "/api/admin/integration-smoke/run",
     "POST",
-    "受控三步写入联调执行失败，未提交任何测试记录。",
+    "受控写入联调执行失败，未提交任何测试记录。",
+    options,
   );
 }

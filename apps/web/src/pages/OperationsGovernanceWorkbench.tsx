@@ -1,16 +1,33 @@
-// Author: Antigravity | Date: 2026-12-07 | Tool created by Antigravity
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+// Author: Antigravity | Date: 2026-12-14 | Tool created by Antigravity
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import type {
-  OperationsCapability,
-  OperationsGovernanceWorkbench,
-  OperationsIncident,
-  OperationsReleasePackage,
-} from "../../../../shared/types/api";
 import { downloadTextFile } from "../components/admin/benchmarkLabels";
+import {
+  WbInspectorDrawer,
+  WbKpiCard,
+  WbPaginationBar,
+  WbSegmentedTabs,
+  useWorkbenchShortcuts,
+  type WbSegmentedOption,
+} from "../components/admin/WorkbenchPrimitives";
 import { PageHeader } from "../components/WebUi";
+import { AppLink } from "../router";
 import { getStoredAuthUser } from "../services/authState";
-import { formatSafeHomeError, safeHomeApi } from "../services/safehomeApi";
+import { DomainApiError } from "../services/domains/httpClient";
+import {
+  operationsGovernanceWorkbenchApi,
+  type OperationsApprovalDomain,
+  type OperationsAssetCard,
+  type OperationsCapability,
+  type OperationsGovernanceIncident,
+  type OperationsGovernancePackage,
+  type OperationsGovernanceWorkbenchData,
+  type OperationsIncidentType,
+  type OperationsMonitorEnvironment,
+  type OperationsPackageApprovalSummary,
+  type OperationsRiskLevel,
+  type OperationsTargetEnvironment,
+} from "../services/domains/operationsGovernanceWorkbenchApi";
 import { formatRoleScope } from "../utils/displayLabels";
 
 type OpsTabKey = "catalog" | "releases" | "monitoring" | "archive";
@@ -22,29 +39,33 @@ interface ToastMessage {
   tone: "success" | "info" | "error";
 }
 
+interface StructuredErrorState {
+  status: number;
+  code: string;
+  message: string;
+  requestId: string;
+}
+
 interface ReviewModalState {
-  pkg: OperationsReleasePackage;
+  pkg: OperationsGovernancePackage;
   mode: "review" | "approval";
-  domain?: "research" | "psychology" | "security";
+  domain?: OperationsApprovalDomain;
 }
 
 interface StateConfirmModalState {
-  pkg: OperationsReleasePackage;
-  action: "pause" | "resume" | "rollback" | "release";
+  pkg: OperationsGovernancePackage;
+  action: "pause" | "resume" | "retire" | "rollback" | "release";
 }
 
-interface AssetCardRecord {
-  id: string;
-  card_type: "dataset" | "rule" | "model";
-  current_status: string;
-  source?: { url?: string; version?: string; population?: string; context?: string };
-  license?: { name?: string; rights_status?: string };
-  bias?: string[];
-  failure_modes?: string[];
-  out_of_domain?: string[];
-  admission_criteria?: string[];
-  disable_criteria?: string[];
-}
+const ADMIN_REFRESH_EVENT = "safehome:admin-refresh";
+const CAP_PAGE_SIZE = 15;
+const MAX_EVIDENCE_REF_LEN = 191;
+
+const REQUIRED_APPROVAL_DOMAINS: Record<OperationsRiskLevel, ReadonlyArray<OperationsApprovalDomain>> = {
+  low: ["psychology"],
+  medium: ["psychology", "security"],
+  high: ["research", "psychology", "security"],
+};
 
 const CAPABILITY_TITLE_OVERRIDES: Record<string, string> = {
   "capability.commerce": "方案订阅与订单服务",
@@ -74,6 +95,18 @@ const OWNER_ROLE_LABELS: Record<string, string> = {
   content_owner: "内容负责人",
   research_owner: "研究负责人",
   psychology_supervisor: "心理督导负责人",
+};
+
+const RECIPIENT_ROLE_LABELS: Record<string, string> = {
+  security_owner: "安全负责人",
+  privacy_owner: "隐私负责人",
+  operations_owner: "运营负责人",
+  psychology_supervisor: "心理督导",
+  ethics_owner: "伦理负责人",
+  ai_safety_owner: "AI 安全负责人",
+  content_owner: "内容负责人",
+  database_owner: "数据库负责人",
+  communications_owner: "对外沟通负责人",
 };
 
 const NAMED_OWNER_STATUS_LABELS: Record<string, string> = {
@@ -123,7 +156,7 @@ const STATUS_LABELS: Record<string, string> = {
   active_production: "线上生效中",
   paused: "已暂停",
   superseded: "已被新版本替代",
-  retired: "已下线",
+  retired: "已退役归档",
 };
 
 const REPLAY_STATUS_META: Record<string, { label: string; pill: string }> = {
@@ -148,24 +181,35 @@ const DRIFT_METRIC_LABELS: Record<string, string> = {
   manual_escalation_rate: "人工升级支持占比",
 };
 
-const INCIDENT_LABELS: Record<OperationsIncident["incident_type"], string> = {
+const INCIDENT_LABELS: Record<OperationsIncidentType, string> = {
   unauthorized_access: "越权访问",
   data_leak: "数据泄漏风险",
   severe_adverse_event: "严重不良事件",
-  ai_safety_failure: "安全策略异常",
+  ai_safety_failure: "AI 安全策略异常",
+  psychological_content_misdelivery: "心理内容误投递",
+  cross_object_disclosure: "跨对象数据暴露",
+  deletion_failure: "数据删除失败",
+  high_risk_feedback_error: "高危反馈处理错误",
+  external_message_misdelivery: "外部消息误投递",
 };
 
 const INCIDENT_STATUS_LABELS: Record<string, { label: string; pill: string }> = {
-  contained_disabled_notifications_queued: { label: "已熔断停用，通知排队中", pill: "wbPill wbPill--danger" },
+  contained_disabled_notifications_queued: { label: "已写入停用标记，通知排队中", pill: "wbPill wbPill--danger" },
   postmortem_recorded_human_close_pending: { label: "已录复盘，待人工关闭", pill: "wbPill wbPill--warn" },
   closed: { label: "已关闭", pill: "wbPill wbPill--teal" },
 };
 
+const NOTIFICATION_STATUS_META: Record<string, { label: string; pill: string }> = {
+  queued: { label: "待派发", pill: "wbPill wbPill--warn" },
+  retry_queued: { label: "重试排队", pill: "wbPill wbPill--danger" },
+  dispatched: { label: "已派发", pill: "wbPill wbPill--teal" },
+};
+
 const RUNTIME_STATE_META: Record<string, { label: string; pill: string }> = {
-  active_local_synthetic: { label: "本地模拟生效", pill: "wbPill wbPill--teal" },
-  active_production: { label: "线上生效", pill: "wbPill wbPill--teal" },
-  paused: { label: "已暂停", pill: "wbPill wbPill--warn" },
-  disabled_by_incident: { label: "因应急事件已停用", pill: "wbPill wbPill--danger" },
+  active_local_synthetic: { label: "本地模拟标记", pill: "wbPill wbPill--teal" },
+  active_production: { label: "正式环境标记", pill: "wbPill wbPill--teal" },
+  paused: { label: "已标记暂停", pill: "wbPill wbPill--warn" },
+  disabled_by_incident: { label: "已标记事件停用（待核实业务阻断）", pill: "wbPill wbPill--danger" },
 };
 
 const RISK_LABELS: Record<string, string> = {
@@ -184,19 +228,26 @@ const ENV_LABELS: Record<string, string> = {
 };
 
 const DOMAIN_LABELS: Record<string, string> = {
-  research: "研究审核",
-  psychology: "心理审核",
-  security: "安全审核",
+  research: "研究批准",
+  psychology: "心理批准",
+  security: "安全批准",
 };
 
-const CHANGE_REASON_PRESETS: Record<StateConfirmModalState["action"], ReadonlyArray<{ code: string; label: string }>> = {
+const CHANGE_REASON_PRESETS: Record<
+  StateConfirmModalState["action"],
+  ReadonlyArray<{ code: string; label: string }>
+> = {
   pause: [
-    { code: "human_selected_safety_pause", label: "人工排查安全边界，临时暂停生效" },
+    { code: "human_selected_safety_pause", label: "人工排查安全边界，标记暂停" },
     { code: "drift_signal_review_pause", label: "监测出现波动信号，暂停等待人工复核" },
   ],
   resume: [
-    { code: "human_selected_verified_resume", label: "已完成暂停后回放复核，恢复本地模拟生效" },
+    { code: "human_selected_verified_resume", label: "已完成暂停后回放复核，恢复生效" },
     { code: "incident_postmortem_verified_resume", label: "已完成事件复盘核验，恢复运行" },
+  ],
+  retire: [
+    { code: "superseded_version_retired", label: "已有新版本替代，归档退役" },
+    { code: "paused_package_retired", label: "暂停版本不再恢复，归档退役" },
   ],
   rollback: [
     { code: "human_selected_verified_rollback", label: "人工核对异常后回滚至历史已验证版本" },
@@ -206,6 +257,39 @@ const CHANGE_REASON_PRESETS: Record<StateConfirmModalState["action"], ReadonlyAr
     { code: "LOCAL_SYNTHETIC_RELEASE_ONLY", label: "仅在本地模拟环境发布验证（不触达生产）" },
   ],
 };
+
+function classifyError(error: unknown, fallback: string): StructuredErrorState {
+  if (error instanceof DomainApiError) {
+    if (error.status === 401) {
+      return {
+        status: 401,
+        code: error.code,
+        requestId: error.requestId,
+        message: "当前登录会话已失效，请重新登录后访问运营治理工作台。",
+      };
+    }
+    if (error.status === 403) {
+      return {
+        status: 403,
+        code: error.code,
+        requestId: error.requestId,
+        message: error.message || "当前账号角色无权执行该运营治理操作。",
+      };
+    }
+    return {
+      status: error.status,
+      code: error.code,
+      requestId: error.requestId,
+      message: error.message || fallback,
+    };
+  }
+  return {
+    status: 0,
+    code: "unknown_error",
+    requestId: "",
+    message: error instanceof Error && error.message ? error.message : fallback,
+  };
+}
 
 function resolveCapabilityTitle(cap: Pick<OperationsCapability, "id" | "title">): string {
   return CAPABILITY_TITLE_OVERRIDES[cap.id] || cap.title || cap.id;
@@ -236,15 +320,37 @@ function formatRatio(value: number | null | undefined): string {
   return `${(value * 100).toFixed(1)}%`;
 }
 
+function latestDomainApprovals(
+  approvals?: OperationsPackageApprovalSummary[],
+): Record<string, OperationsPackageApprovalSummary> {
+  const map: Record<string, OperationsPackageApprovalSummary> = {};
+  for (const item of approvals || []) {
+    if (item.domain) {
+      map[item.domain] = item;
+    }
+  }
+  return map;
+}
+
+function releaseButtonLabel(targetEnv: OperationsTargetEnvironment | string): string {
+  if (targetEnv === "production_candidate") {
+    return "提交正式候选环境发布";
+  }
+  return `发布至${ENV_LABELS[targetEnv] || targetEnv}`;
+}
+
 export function OperationsGovernanceWorkbench() {
   const actor = getStoredAuthUser();
   const isAdmin = actor?.role === "admin";
-  const canEvidence = isAdmin || actor?.role === "supervisor";
+  const canPostmortemOrEvidence = isAdmin || actor?.role === "supervisor";
 
   const [activeTab, setActiveTab] = useState<OpsTabKey>("catalog");
   const [catalogView, setCatalogView] = useState<CatalogSubView>("capabilities");
-  const [data, setData] = useState<OperationsGovernanceWorkbench | null>(null);
+  const [data, setData] = useState<OperationsGovernanceWorkbenchData | null>(null);
+  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState<StructuredErrorState | null>(null);
+  const [conflictBanner, setConflictBanner] = useState<StructuredErrorState | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   // Tab 1: Capability directory filters & pagination
@@ -253,30 +359,50 @@ export function OperationsGovernanceWorkbench() {
   const [capOwner, setCapOwner] = useState("all");
   const [capPage, setCapPage] = useState(1);
   const [expandedCapId, setExpandedCapId] = useState<string | null>(null);
-  const capPageSize = 15;
 
   // Tab 1: Asset cards filters
   const [assetTypeFilter, setAssetTypeFilter] = useState<AssetTypeFilter>("all");
   const [assetQuery, setAssetQuery] = useState("");
 
-  // Tab 2: Release packages & modals
+  // Tab 2: Release packages, detail drawer & modals
   const [packageVersion, setPackageVersion] = useState(`ops-${new Date().toISOString().slice(0, 10)}-v1`);
-  const [riskLevel, setRiskLevel] = useState<"low" | "medium" | "high">("high");
+  const [riskLevel, setRiskLevel] = useState<OperationsRiskLevel>("high");
+  const [targetEnvironment, setTargetEnvironment] = useState<OperationsTargetEnvironment>("local_synthetic");
   const [reviewModal, setReviewModal] = useState<ReviewModalState | null>(null);
   const [reviewDecision, setReviewDecision] = useState<string>("recommended");
   const [reviewEvidenceRef, setReviewEvidenceRef] = useState("");
   const [reviewNote, setReviewNote] = useState("");
   const [stateConfirmModal, setStateConfirmModal] = useState<StateConfirmModalState | null>(null);
   const [stateReasonCode, setStateReasonCode] = useState("");
+  const [modalError, setModalError] = useState<StructuredErrorState | null>(null);
 
-  // Tab 3: Emergency capability disable modal (anti-misclick)
+  const [inspectPackageId, setInspectPackageId] = useState<string | null>(null);
+  const [inspectedPackage, setInspectedPackage] = useState<OperationsGovernancePackage | null>(null);
+  const [inspectLoading, setInspectLoading] = useState(false);
+  const [inspectError, setInspectError] = useState<StructuredErrorState | null>(null);
+
+  // Tab 3: Monitoring snapshot options + Emergency incident & Postmortem modals
+  const [monitorWindowDays, setMonitorWindowDays] = useState<number>(30);
+  const [monitorEnv, setMonitorEnv] = useState<OperationsMonitorEnvironment>("local_synthetic");
+
   const [incidentModalOpen, setIncidentModalOpen] = useState(false);
   const [incidentCapability, setIncidentCapability] = useState("");
-  const [incidentType, setIncidentType] = useState<OperationsIncident["incident_type"]>("ai_safety_failure");
+  const [incidentType, setIncidentType] = useState<OperationsIncidentType>("ai_safety_failure");
   const [incidentSeverity, setIncidentSeverity] = useState<"high" | "critical">("high");
   const [incidentSummaryCode, setIncidentSummaryCode] = useState("");
   const [incidentEvidenceRef, setIncidentEvidenceRef] = useState("");
   const [incidentConfirmName, setIncidentConfirmName] = useState("");
+
+  const [postmortemIncident, setPostmortemIncident] = useState<OperationsGovernanceIncident | null>(null);
+  const [pmRootCauseCode, setPmRootCauseCode] = useState("");
+  const [pmActionsText, setPmActionsText] = useState("");
+  const [pmEvidenceText, setPmEvidenceText] = useState("");
+
+  const reqSeqRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+  const inspectSeqRef = useRef(0);
+  const capSearchRef = useRef<HTMLInputElement | null>(null);
+  const assetSearchRef = useRef<HTMLInputElement | null>(null);
 
   const notify = useCallback((text: string, tone: ToastMessage["tone"] = "info") => {
     setToast({ text, tone });
@@ -284,21 +410,43 @@ export function OperationsGovernanceWorkbench() {
 
   useEffect(() => {
     if (!toast) return undefined;
-    const timer = window.setTimeout(() => setToast(null), 5000);
+    const timer = window.setTimeout(() => setToast(null), 6000);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
   const load = useCallback(
-    async (silent = false) => {
+    async (silent = false): Promise<{ ok: boolean; error?: StructuredErrorState }> => {
+      const seq = ++reqSeqRef.current;
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      setLoading(true);
       try {
-        const next = await safeHomeApi.getOperationsGovernanceWorkbench();
+        const next = await operationsGovernanceWorkbenchApi.getWorkbench({ signal: controller.signal });
+        if (seq !== reqSeqRef.current) return { ok: true };
         setData(next);
+        setLoadError(null);
         setIncidentCapability((current) => current || next.registry.capabilities[0]?.id || "");
         if (!silent) {
-          notify("已刷新能力目录、资产说明卡、版本发布包与监测归档。", "success");
+          notify("已刷新运营治理目录、发布包、回放记录与事件状态。", "success");
         }
+        return { ok: true };
       } catch (error) {
-        notify(formatSafeHomeError(error, "运营治理记录暂时无法读取，请稍后重试。"), "error");
+        if (error instanceof DomainApiError && error.code === "aborted") {
+          return { ok: false };
+        }
+        if (seq !== reqSeqRef.current) return { ok: false };
+        const parsed = classifyError(error, "运营治理工作台读取失败，请稍后重试。");
+        setLoadError(parsed);
+        if (!silent) {
+          notify(parsed.message, "error");
+        }
+        return { ok: false, error: parsed };
+      } finally {
+        if (seq === reqSeqRef.current) {
+          setLoading(false);
+        }
       }
     },
     [notify],
@@ -306,20 +454,117 @@ export function OperationsGovernanceWorkbench() {
 
   useEffect(() => {
     void load(true);
+    return () => {
+      abortRef.current?.abort();
+    };
   }, [load]);
 
-  async function act(successMessage: string, callback: () => Promise<unknown>) {
+  useEffect(() => {
+    const onGlobalRefresh = () => {
+      setConflictBanner(null);
+      void load(true);
+    };
+    window.addEventListener(ADMIN_REFRESH_EVENT, onGlobalRefresh);
+    return () => window.removeEventListener(ADMIN_REFRESH_EVENT, onGlobalRefresh);
+  }, [load]);
+
+  useWorkbenchShortcuts({
+    enabled: true,
+    onFocusSearch: () => {
+      if (activeTab === "catalog") {
+        if (catalogView === "capabilities") {
+          capSearchRef.current?.focus();
+        } else {
+          assetSearchRef.current?.focus();
+        }
+      }
+    },
+    onEscape: () => {
+      if (!busy) {
+        setReviewModal(null);
+        setStateConfirmModal(null);
+        setIncidentModalOpen(false);
+        setPostmortemIncident(null);
+        setModalError(null);
+      }
+    },
+  });
+
+  const openPackageInspector = useCallback(async (packageId: string) => {
+    const seq = ++inspectSeqRef.current;
+    setInspectPackageId(packageId);
+    setInspectedPackage(null);
+    setInspectError(null);
+    setInspectLoading(true);
+    try {
+      const detail = await operationsGovernanceWorkbenchApi.getPackageDetail(packageId);
+      if (seq !== inspectSeqRef.current) return;
+      setInspectedPackage(detail);
+    } catch (error) {
+      if (seq !== inspectSeqRef.current) return;
+      setInspectError(classifyError(error, "发布包详情读取失败。"));
+    } finally {
+      if (seq === inspectSeqRef.current) {
+        setInspectLoading(false);
+      }
+    }
+  }, []);
+
+  async function act(
+    successMessage: string,
+    callback: () => Promise<unknown>,
+    options: { inModal?: boolean; refreshInspectorId?: string } = {},
+  ): Promise<boolean> {
     setBusy(true);
+    setModalError(null);
     try {
       await callback();
-      await load(true);
-      notify(successMessage, "success");
-      return true;
     } catch (error) {
-      notify(formatSafeHomeError(error, "运营治理操作未能完成，请核对条件后重试。"), "error");
-      return false;
-    } finally {
+      const parsed = classifyError(error, "运营治理操作未能完成，请核对条件后重试。");
+      if (parsed.status === 401) {
+        setLoadError(parsed);
+      } else if (parsed.status === 409) {
+        setConflictBanner(parsed);
+      }
+      if (options.inModal) {
+        setModalError(parsed);
+      }
+      notify(
+        parsed.requestId ? `${parsed.message}（请求编号：${parsed.requestId}）` : parsed.message,
+        "error",
+      );
       setBusy(false);
+      return false;
+    }
+
+    const refreshed = await load(true);
+    if (options.refreshInspectorId) {
+      void openPackageInspector(options.refreshInspectorId);
+    }
+    setBusy(false);
+
+    if (!refreshed.ok) {
+      // Refresh failed: keep loadError banner visible and NEVER overwrite with a green success toast.
+      notify("操作已提交，但刷新最新工作台状态失败，请点击上方「重新加载」确认。", "error");
+      return true;
+    }
+
+    setConflictBanner(null);
+    notify(successMessage, "success");
+    return true;
+  }
+
+  async function handleConflictReload() {
+    setConflictBanner(null);
+    setModalError(null);
+    const refreshed = await load(false);
+    if (refreshed.ok) {
+      setReviewModal(null);
+      setStateConfirmModal(null);
+      setPostmortemIncident(null);
+      if (inspectPackageId) {
+        void openPackageInspector(inspectPackageId);
+      }
     }
   }
 
@@ -333,13 +578,20 @@ export function OperationsGovernanceWorkbench() {
 
   const summary = useMemo(
     () => ({
-      capabilities: data?.registry.capability_count || 0,
+      capabilities: data?.registry.capabilities.length ?? data?.registry.capability_count ?? 0,
       operations: data?.registry.operation_count || 0,
       cards: data?.asset_cards.cards.length || 0,
       incidents: data?.incidents.filter((item) => item.status !== "closed").length || 0,
+      packages: data?.packages.length || 0,
+      disabledControls: (data?.runtime_controls || []).filter(
+        (ctrl) => ctrl.state === "disabled_by_incident",
+      ).length,
     }),
     [data],
   );
+
+  const crossModuleUnverified =
+    data?.runtime_impact?.cross_module_enforcement_verified === false || summary.disabledControls > 0;
 
   const filteredCapabilities = useMemo(() => {
     const q = capQuery.trim().toLowerCase();
@@ -355,7 +607,7 @@ export function OperationsGovernanceWorkbench() {
     });
   }, [capOwner, capQuery, capSensitivity, data?.registry.capabilities]);
 
-  const totalCapPages = Math.max(1, Math.ceil(filteredCapabilities.length / capPageSize));
+  const totalCapPages = Math.max(1, Math.ceil(filteredCapabilities.length / CAP_PAGE_SIZE));
   const safeCapPage = Math.min(capPage, totalCapPages);
 
   useEffect(() => {
@@ -363,11 +615,14 @@ export function OperationsGovernanceWorkbench() {
   }, [capQuery, capSensitivity, capOwner]);
 
   const pagedCapabilities = useMemo(() => {
-    const start = (safeCapPage - 1) * capPageSize;
-    return filteredCapabilities.slice(start, start + capPageSize);
+    const start = (safeCapPage - 1) * CAP_PAGE_SIZE;
+    return filteredCapabilities.slice(start, start + CAP_PAGE_SIZE);
   }, [filteredCapabilities, safeCapPage]);
 
-  const allAssetCards = (data?.asset_cards.cards || []) as AssetCardRecord[];
+  const allAssetCards = useMemo<OperationsAssetCard[]>(
+    () => data?.asset_cards.cards || [],
+    [data?.asset_cards.cards],
+  );
 
   const filteredAssetCards = useMemo(() => {
     const q = assetQuery.trim().toLowerCase();
@@ -389,52 +644,134 @@ export function OperationsGovernanceWorkbench() {
     [allAssetCards],
   );
 
-  function approvalDomain(): "research" | "psychology" | "security" | null {
+  const allReplays = useMemo(() => {
+    const rows = (data?.packages || []).flatMap((pkg) =>
+      (pkg.replay_runs || []).map((run) => ({
+        pkgId: pkg.id,
+        pkgVersion: pkg.package_version,
+        run,
+      })),
+    );
+    return rows.sort((a, b) => String(b.run.created_at || "").localeCompare(String(a.run.created_at || "")));
+  }, [data?.packages]);
+
+  const runtimeControls = data?.runtime_controls || [];
+  const evidencePackages = data?.evidence_packages || [];
+
+  const mainTabOptions = useMemo<ReadonlyArray<WbSegmentedOption<OpsTabKey>>>(
+    () => [
+      { value: "catalog", label: "能力与资产目录", count: summary.capabilities },
+      { value: "releases", label: "版本发布与回放", count: summary.packages },
+      {
+        value: "monitoring",
+        label: "运行监测与应急",
+        count: summary.incidents,
+        tone: summary.incidents > 0 ? "danger" : "neutral",
+      },
+      { value: "archive", label: "归档与控制态", count: evidencePackages.length },
+    ],
+    [evidencePackages.length, summary.capabilities, summary.incidents, summary.packages],
+  );
+
+  const catalogSubOptions = useMemo<ReadonlyArray<WbSegmentedOption<CatalogSubView>>>(
+    () => [
+      { value: "capabilities", label: "能力开放目录", count: summary.capabilities },
+      { value: "assets", label: "资产说明卡", count: summary.cards },
+    ],
+    [summary.capabilities, summary.cards],
+  );
+
+  const assetFilterOptions = useMemo<ReadonlyArray<WbSegmentedOption<AssetTypeFilter>>>(
+    () => [
+      { value: "all", label: "全部", count: allAssetCards.length },
+      { value: "dataset", label: "数据集", count: assetCounts.dataset },
+      { value: "rule", label: "规则集", count: assetCounts.rule },
+      { value: "model", label: "模型制品", count: assetCounts.model },
+    ],
+    [allAssetCards.length, assetCounts.dataset, assetCounts.model, assetCounts.rule],
+  );
+
+  function approvalDomain(): OperationsApprovalDomain | null {
     if (actor?.role === "researcher") return "research";
     if (actor?.role === "supervisor") return "psychology";
     if (actor?.role === "admin") return "security";
     return null;
   }
 
-  function openReviewModal(pkg: OperationsReleasePackage, mode: "review" | "approval", domain?: "research" | "psychology" | "security") {
+  function openReviewModal(
+    pkg: OperationsGovernancePackage,
+    mode: "review" | "approval",
+    domain?: OperationsApprovalDomain,
+  ) {
     setReviewModal({ pkg, mode, domain });
     setReviewDecision(mode === "review" ? "recommended" : "approved");
     setReviewEvidenceRef("");
     setReviewNote("");
+    setModalError(null);
   }
 
-  function openStateConfirmModal(pkg: OperationsReleasePackage, action: StateConfirmModalState["action"]) {
+  function openStateConfirmModal(
+    pkg: OperationsGovernancePackage,
+    action: StateConfirmModalState["action"],
+  ) {
     setStateConfirmModal({ pkg, action });
-    setStateReasonCode(CHANGE_REASON_PRESETS[action][0]?.code || "");
+    if (action === "release") {
+      setStateReasonCode(
+        pkg.target_environment === "local_synthetic" ? "LOCAL_SYNTHETIC_RELEASE_ONLY" : "",
+      );
+    } else {
+      setStateReasonCode(CHANGE_REASON_PRESETS[action][0]?.code || "");
+    }
+    setModalError(null);
   }
 
   async function submitReviewOrApproval() {
     if (!reviewModal || busy) return;
     const trimmedRef = reviewEvidenceRef.trim();
     if (!trimmedRef) {
-      notify("请填写真实的核验依据或证据引用编号（如复核单号、测试记录编号）。", "error");
+      setModalError({
+        status: 400,
+        code: "validation_error",
+        requestId: "",
+        message: "请填写真实的核验依据或证据引用编号。",
+      });
+      return;
+    }
+    if (trimmedRef.length > MAX_EVIDENCE_REF_LEN) {
+      setModalError({
+        status: 400,
+        code: "validation_error",
+        requestId: "",
+        message: `证据引用编号长度不能超过 ${MAX_EVIDENCE_REF_LEN} 个字符。`,
+      });
       return;
     }
     if (reviewModal.mode === "review") {
-      const ok = await act("已登记独立审核意见并更新发布包状态。", () =>
-        safeHomeApi.reviewOperationsPackage(reviewModal.pkg.id, {
-          decision: reviewDecision as "recommended" | "changes_requested",
-          evidence_ref: trimmedRef,
-          note: reviewNote.trim() || undefined,
-        }),
+      const ok = await act(
+        "已登记独立审核意见并刷新发布包状态。",
+        () =>
+          operationsGovernanceWorkbenchApi.reviewPackage(reviewModal.pkg.id, {
+            decision: reviewDecision as "recommended" | "changes_requested",
+            evidence_ref: trimmedRef,
+            note: reviewNote.trim() || undefined,
+          }),
+        { inModal: true, refreshInspectorId: inspectPackageId === reviewModal.pkg.id ? reviewModal.pkg.id : undefined },
       );
       if (ok) setReviewModal(null);
       return;
     }
     if (reviewModal.domain) {
       const domainLabel = DOMAIN_LABELS[reviewModal.domain];
-      const ok = await act(`已登记${domainLabel}结论并更新发布包状态。`, () =>
-        safeHomeApi.approveOperationsPackage(reviewModal.pkg.id, {
-          domain: reviewModal.domain!,
-          decision: reviewDecision as "approved" | "rejected",
-          evidence_ref: trimmedRef,
-          note: reviewNote.trim() || undefined,
-        }),
+      const ok = await act(
+        `已登记${domainLabel}结论并刷新发布包状态。`,
+        () =>
+          operationsGovernanceWorkbenchApi.approvePackage(reviewModal.pkg.id, {
+            domain: reviewModal.domain!,
+            decision: reviewDecision as "approved" | "rejected",
+            evidence_ref: trimmedRef,
+            note: reviewNote.trim() || undefined,
+          }),
+        { inModal: true, refreshInspectorId: inspectPackageId === reviewModal.pkg.id ? reviewModal.pkg.id : undefined },
       );
       if (ok) setReviewModal(null);
     }
@@ -442,28 +779,57 @@ export function OperationsGovernanceWorkbench() {
 
   async function submitStateConfirm() {
     if (!stateConfirmModal || busy) return;
+    const { pkg, action } = stateConfirmModal;
     const reason = stateReasonCode.trim();
-    if (!reason) {
-      notify("请先填写或选择变更原因代码。", "error");
+    const isProdRelease = action === "release" && pkg.target_environment === "production_candidate";
+
+    if (!isProdRelease && !reason) {
+      setModalError({
+        status: 400,
+        code: "validation_error",
+        requestId: "",
+        message: "请先选择或填写受控变更原因代码。",
+      });
       return;
     }
-    const { pkg, action } = stateConfirmModal;
+
+    const envLabel = ENV_LABELS[pkg.target_environment] || pkg.target_environment;
     let ok = false;
     if (action === "release") {
-      ok = await act(`已将版本 ${pkg.package_version} 发布至本地模拟环境。`, () =>
-        safeHomeApi.releaseOperationsPackage(pkg.id),
+      ok = await act(
+        `已执行版本 ${pkg.package_version} 面向${envLabel}的发布切换。`,
+        () =>
+          operationsGovernanceWorkbenchApi.releasePackage(
+            pkg.id,
+            pkg.target_environment === "local_synthetic"
+              ? { confirmation: "LOCAL_SYNTHETIC_RELEASE_ONLY" }
+              : {},
+          ),
+        { inModal: true, refreshInspectorId: inspectPackageId === pkg.id ? pkg.id : undefined },
       );
     } else if (action === "pause") {
-      ok = await act(`已立即暂停版本 ${pkg.package_version}。`, () =>
-        safeHomeApi.changeOperationsPackageState(pkg.id, "pause", reason),
+      ok = await act(
+        `已将版本 ${pkg.package_version} 写入暂停治理标记，请核实跨模块运行开关与生效状态。`,
+        () => operationsGovernanceWorkbenchApi.changePackageState(pkg.id, "pause", reason),
+        { inModal: true, refreshInspectorId: inspectPackageId === pkg.id ? pkg.id : undefined },
       );
     } else if (action === "resume") {
-      ok = await act(`已复核回放并恢复版本 ${pkg.package_version}。`, () =>
-        safeHomeApi.changeOperationsPackageState(pkg.id, "resume", reason),
+      ok = await act(
+        `已完成暂停后回放复核并恢复版本 ${pkg.package_version}（${envLabel}）。`,
+        () => operationsGovernanceWorkbenchApi.changePackageState(pkg.id, "resume", reason),
+        { inModal: true, refreshInspectorId: inspectPackageId === pkg.id ? pkg.id : undefined },
+      );
+    } else if (action === "retire") {
+      ok = await act(
+        `已将版本 ${pkg.package_version} 标记为退役归档。`,
+        () => operationsGovernanceWorkbenchApi.changePackageState(pkg.id, "retire", reason),
+        { inModal: true, refreshInspectorId: inspectPackageId === pkg.id ? pkg.id : undefined },
       );
     } else if (action === "rollback") {
-      ok = await act(`已回滚运行态至历史版本 ${pkg.package_version}。`, () =>
-        safeHomeApi.rollbackOperationsRuntime(pkg.id, reason),
+      ok = await act(
+        `已将本地模拟控制态回滚至版本 ${pkg.package_version}。`,
+        () => operationsGovernanceWorkbenchApi.rollbackRuntime(pkg.id, reason),
+        { inModal: true, refreshInspectorId: inspectPackageId === pkg.id ? pkg.id : undefined },
       );
     }
     if (ok) setStateConfirmModal(null);
@@ -480,29 +846,92 @@ export function OperationsGovernanceWorkbench() {
     const summaryCode = incidentSummaryCode.trim();
     const evidenceRef = incidentEvidenceRef.trim();
     if (!summaryCode || !evidenceRef) {
-      notify("请完整填写事件简要说明与证据引用编号。", "error");
+      setModalError({
+        status: 400,
+        code: "validation_error",
+        requestId: "",
+        message: "请完整填写事件摘要代码与证据引用编号。",
+      });
       return;
     }
     if (!incidentConfirmMatched) {
-      notify(`请输入目标能力名称「${selectedIncidentCapTitle}」以完成防误触确认。`, "error");
+      setModalError({
+        status: 400,
+        code: "validation_error",
+        requestId: "",
+        message: `请输入目标能力名称「${selectedIncidentCapTitle}」以完成防误触确认。`,
+      });
       return;
     }
     const ok = await act(
-      `已登记应急事件并立即暂停能力「${selectedIncidentCapTitle}」，相关通知已排队。`,
+      `已写入治理停用标记（disabled_by_incident）并登记能力「${selectedIncidentCapTitle}」应急事件，跨模块业务执行阻断需核实运行开关与发布状态，相关通知已排队。`,
       () =>
-        safeHomeApi.reportOperationsIncident({
+        operationsGovernanceWorkbenchApi.reportIncident({
           capability_id: incidentCapability,
           incident_type: incidentType,
           severity: incidentSeverity,
           summary_code: summaryCode,
           evidence_refs: [evidenceRef],
         }),
+      { inModal: true },
     );
     if (ok) {
       setIncidentModalOpen(false);
       setIncidentSummaryCode("");
       setIncidentEvidenceRef("");
       setIncidentConfirmName("");
+    }
+  }
+
+  function openPostmortemModal(incident: OperationsGovernanceIncident) {
+    const existing = (incident.postmortem || {}) as {
+      root_cause_code?: string;
+      corrective_actions?: string[];
+      evidence_refs?: string[];
+    };
+    setPostmortemIncident(incident);
+    setPmRootCauseCode(typeof existing.root_cause_code === "string" ? existing.root_cause_code : "");
+    setPmActionsText(
+      Array.isArray(existing.corrective_actions) ? existing.corrective_actions.join("\n") : "",
+    );
+    setPmEvidenceText(
+      Array.isArray(existing.evidence_refs) ? existing.evidence_refs.join("\n") : "",
+    );
+    setModalError(null);
+  }
+
+  async function submitPostmortem() {
+    if (!postmortemIncident || busy) return;
+    const rootCause = pmRootCauseCode.trim();
+    const actions = pmActionsText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const refs = pmEvidenceText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    if (!rootCause || !actions.length) {
+      setModalError({
+        status: 400,
+        code: "validation_error",
+        requestId: "",
+        message: "请填写根因代码，并至少填写一条纠正措施（每行一条）。",
+      });
+      return;
+    }
+    const ok = await act(
+      "已登记事件复盘记录（自动恢复保持关闭，需人工复核关闭事件）。",
+      () =>
+        operationsGovernanceWorkbenchApi.recordPostmortem(postmortemIncident.id, {
+          root_cause_code: rootCause,
+          corrective_actions: actions,
+          evidence_refs: refs,
+        }),
+      { inModal: true },
+    );
+    if (ok) {
+      setPostmortemIncident(null);
     }
   }
 
@@ -516,18 +945,35 @@ export function OperationsGovernanceWorkbench() {
     notify(`已下载脱敏运营核对包 JSON（${id}）。`, "success");
   }
 
-  function renderPackageActions(item: OperationsReleasePackage) {
+  function renderPackageActions(item: OperationsGovernancePackage) {
     const domain = approvalDomain();
+    const requiredDomains = REQUIRED_APPROVAL_DOMAINS[item.risk_level] || REQUIRED_APPROVAL_DOMAINS.high;
+    const canApproveThisDomain = Boolean(domain && requiredDomains.includes(domain));
+    const canPause = item.status === "active_local_synthetic" || item.status === "active_production";
+    const canRetire = item.status === "paused" || item.status === "superseded";
+    const canRollback =
+      item.target_environment === "local_synthetic" &&
+      (item.status === "superseded" || item.status === "paused");
+
     return (
       <div className="wbActionRow">
+        <button
+          type="button"
+          className="wbGhostBtn wbCompactBtn"
+          onClick={() => void openPackageInspector(item.id)}
+        >
+          查看详情
+        </button>
         {["proposed", "changes_requested", "paused"].includes(item.status) ? (
           <button
             type="button"
             className="secondaryButton wbCompactBtn"
             disabled={busy}
             onClick={() =>
-              void act(`已完成版本 ${item.package_version} 固定基准回放校验。`, () =>
-                safeHomeApi.runOperationsReplay(item.id),
+              void act(
+                `已完成版本 ${item.package_version} 固定基准回放校验。`,
+                () => operationsGovernanceWorkbenchApi.runReplay(item.id),
+                { refreshInspectorId: inspectPackageId === item.id ? item.id : undefined },
               )
             }
           >
@@ -540,8 +986,10 @@ export function OperationsGovernanceWorkbench() {
             className="primaryButton wbCompactBtn"
             disabled={busy}
             onClick={() =>
-              void act(`版本 ${item.package_version} 已提交独立审核。`, () =>
-                safeHomeApi.submitOperationsPackage(item.id),
+              void act(
+                `版本 ${item.package_version} 已提交独立审核。`,
+                () => operationsGovernanceWorkbenchApi.submitPackage(item.id),
+                { refreshInspectorId: inspectPackageId === item.id ? item.id : undefined },
               )
             }
           >
@@ -558,7 +1006,7 @@ export function OperationsGovernanceWorkbench() {
             登记审核意见
           </button>
         ) : null}
-        {item.status === "under_review" && domain ? (
+        {item.status === "under_review" && canApproveThisDomain && domain ? (
           <button
             type="button"
             className="wbTonalBtn wbCompactBtn"
@@ -575,17 +1023,17 @@ export function OperationsGovernanceWorkbench() {
             disabled={busy}
             onClick={() => openStateConfirmModal(item, "release")}
           >
-            发布到本地模拟环境
+            {releaseButtonLabel(item.target_environment)}
           </button>
         ) : null}
-        {item.status === "active_local_synthetic" && isAdmin ? (
+        {canPause && isAdmin ? (
           <button
             type="button"
             className="wbDangerOutlineBtn wbCompactBtn"
             disabled={busy}
             onClick={() => openStateConfirmModal(item, "pause")}
           >
-            立即暂停
+            标记暂停
           </button>
         ) : null}
         {item.status === "paused" && isAdmin ? (
@@ -598,7 +1046,7 @@ export function OperationsGovernanceWorkbench() {
             复核后恢复
           </button>
         ) : null}
-        {item.status === "superseded" && isAdmin ? (
+        {canRollback && isAdmin ? (
           <button
             type="button"
             className="secondaryButton wbCompactBtn"
@@ -608,23 +1056,19 @@ export function OperationsGovernanceWorkbench() {
             回滚到此版本
           </button>
         ) : null}
+        {canRetire && isAdmin ? (
+          <button
+            type="button"
+            className="wbGhostBtn wbCompactBtn"
+            disabled={busy}
+            onClick={() => openStateConfirmModal(item, "retire")}
+          >
+            退役归档
+          </button>
+        ) : null}
       </div>
     );
   }
-
-  const allReplays = useMemo(
-    () =>
-      (data?.packages || []).flatMap((pkg) =>
-        (pkg.replay_runs || []).map((run) => ({
-          pkgVersion: pkg.package_version,
-          run,
-        })),
-      ),
-    [data?.packages],
-  );
-
-  const runtimeControls = data?.runtime_controls || [];
-  const evidencePackages = data?.evidence_packages || [];
 
   return (
     <section
@@ -635,22 +1079,27 @@ export function OperationsGovernanceWorkbench() {
         <div>
           <h1>内容、数据与模型运营治理</h1>
           <p className="summary">
-            统一管理能力开放目录、数据与模型资产说明卡、不可变版本发布包、基线回放、运行漂移监测与受控应急停用。
+            管理能力目录、资产说明卡、不可变发布包回放与分权审批，以及聚合监测与事件停用台账。
           </p>
         </div>
         <div className="dashboardActions">
-          <a className="secondaryButton" href="/dashboard">
+          <AppLink className="secondaryButton" to="/dashboard">
             返回总览
-          </a>
+          </AppLink>
           <button
             type="button"
             className="secondaryButton"
-            disabled={busy}
-            onClick={() => void load(false)}
+            disabled={busy || loading}
+            onClick={() => {
+              setConflictBanner(null);
+              void load(false);
+            }}
           >
-            刷新
+            {loading ? "同步中…" : "刷新"}
           </button>
-          <span className="wbPill wbPill--warn">正式上线审批未开启</span>
+          <span className="wbPill wbPill--warn">
+            {data?.production_release_approved ? "生产发布已核准" : "生产发布未核准"}
+          </span>
         </div>
       </PageHeader>
 
@@ -672,102 +1121,131 @@ export function OperationsGovernanceWorkbench() {
         </div>
       ) : null}
 
-      <div className="metricGrid wbBenchMetrics" aria-label="运营治理摘要">
-        <button
-          type="button"
-          className="metricCard wbKpiClickable"
+      {loadError ? (
+        <section className="wbPane wbBenchPane" role="alert" aria-label="工作台加载异常">
+          <div className="wbDetailStack">
+            <strong>
+              {loadError.status === 401
+                ? "登录状态已失效（401）"
+                : loadError.status === 403
+                  ? "权限边界提示（403）"
+                  : "运营治理数据读取失败"}
+            </strong>
+            <p className="wbMutedNote">
+              {loadError.message}
+              {loadError.requestId ? `（请求编号：${loadError.requestId}）` : ""}
+            </p>
+            <div className="wbActionRow">
+              {loadError.status === 401 ? (
+                <AppLink className="primaryButton" to="/login">
+                  前往重新登录
+                </AppLink>
+              ) : loadError.status === 403 ? (
+                <AppLink className="secondaryButton" to="/dashboard">
+                  返回工作台总览
+                </AppLink>
+              ) : (
+                <button
+                  type="button"
+                  className="primaryButton wbAutoBtn"
+                  disabled={loading}
+                  onClick={() => void load(false)}
+                >
+                  重新加载
+                </button>
+              )}
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      {conflictBanner ? (
+        <section className="wbConflictBanner" role="alert" aria-label="版本状态冲突提示">
+          <div>
+            <strong>检测到并发状态变更或门禁冲突（409）</strong>
+            <div>
+              {conflictBanner.message}
+              {conflictBanner.code ? `（错误码：${conflictBanner.code}）` : ""}
+              {conflictBanner.requestId ? ` 请求编号：${conflictBanner.requestId}` : ""}
+            </div>
+          </div>
+          <div className="wbActionRow">
+            <button
+              type="button"
+              className="primaryButton wbCompactBtn"
+              disabled={loading || busy}
+              onClick={() => void handleConflictReload()}
+            >
+              重新加载最新状态
+            </button>
+            <button
+              type="button"
+              className="wbGhostBtn wbCompactBtn"
+              onClick={() => setConflictBanner(null)}
+            >
+              关闭提示
+            </button>
+          </div>
+        </section>
+      ) : null}
+
+      <div className="wbKpiStrip wbKpiStrip--4" aria-label="运营治理摘要">
+        <WbKpiCard
+          label="能力模块"
+          value={summary.capabilities}
+          meta="点击检索能力开放目录"
+          tone="teal"
+          active={activeTab === "catalog" && catalogView === "capabilities"}
           onClick={() => {
             setCatalogView("capabilities");
             setActiveTab("catalog");
           }}
-        >
-          <span>能力模块</span>
-          <strong className="wbTabular">{summary.capabilities}</strong>
-          <small className="wbMetricSub">点击检索 52 项能力开放目录</small>
-        </button>
-        <button
-          type="button"
-          className="metricCard wbKpiClickable"
+        />
+        <WbKpiCard
+          label="受管接口操作"
+          value={summary.operations}
+          meta="绑定角色边界与版本回滚"
+          tone="default"
           onClick={() => {
             setCatalogView("capabilities");
             setActiveTab("catalog");
           }}
-        >
-          <span>受管接口操作</span>
-          <strong className="wbTabular">{summary.operations}</strong>
-          <small className="wbMetricSub">均绑定角色边界与回滚方案</small>
-        </button>
-        <button
-          type="button"
-          className="metricCard wbKpiClickable"
+        />
+        <WbKpiCard
+          label="资产说明卡"
+          value={summary.cards}
+          meta={`数据集 ${assetCounts.dataset} / 规则 ${assetCounts.rule} / 模型 ${assetCounts.model}`}
+          tone="default"
+          active={activeTab === "catalog" && catalogView === "assets"}
           onClick={() => {
             setCatalogView("assets");
             setActiveTab("catalog");
           }}
-        >
-          <span>资产说明卡</span>
-          <strong className="wbTabular">{summary.cards}</strong>
-          <small className="wbMetricSub">
-            数据集 {assetCounts.dataset} / 规则 {assetCounts.rule} / 模型 {assetCounts.model}
-          </small>
-        </button>
-        <button
-          type="button"
-          className="metricCard wbKpiClickable"
+        />
+        <WbKpiCard
+          label="待处置事件"
+          value={summary.incidents}
+          badge={summary.disabledControls > 0 ? `停用标记 ${summary.disabledControls}` : undefined}
+          meta="事件停用标记与人工复盘"
+          tone={summary.incidents > 0 ? "danger" : "teal"}
+          active={activeTab === "monitoring"}
           onClick={() => setActiveTab("monitoring")}
-        >
-          <span>待处置事件</span>
-          <strong className="wbTabular">{summary.incidents}</strong>
-          <small className="wbMetricSub">应急熔断停用与人工复盘台账</small>
-        </button>
+        />
       </div>
 
       <div className="wbToolbar wbToolbar--split">
-        <div className="wbSegmented" role="tablist" aria-label="运营治理工作台页签">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "catalog"}
-            className="wbSegmentedBtn"
-            onClick={() => setActiveTab("catalog")}
-          >
-            能力与资产目录
-            <span className="wbSegmentedCount wbTabular">
-              {summary.capabilities}/{summary.cards}
-            </span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "releases"}
-            className="wbSegmentedBtn"
-            onClick={() => setActiveTab("releases")}
-          >
-            版本发布与回放
-            <span className="wbSegmentedCount wbTabular">{data?.packages.length || 0}</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "monitoring"}
-            className="wbSegmentedBtn"
-            onClick={() => setActiveTab("monitoring")}
-          >
-            运行监测与应急
-            <span className="wbSegmentedCount wbTabular">{summary.incidents}</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "archive"}
-            className="wbSegmentedBtn"
-            onClick={() => setActiveTab("archive")}
-          >
-            归档与控制态
-            <span className="wbSegmentedCount wbTabular">{evidencePackages.length}</span>
-          </button>
-        </div>
-        <span className="wbPill wbPill--neutral">生产自动放行：永久关闭</span>
+        <WbSegmentedTabs
+          options={mainTabOptions}
+          value={activeTab}
+          onChange={setActiveTab}
+          ariaLabel="运营治理工作台页签"
+          layoutId="ops-gov-main-tabs"
+        />
+        <span className="wbPill wbPill--neutral">
+          {crossModuleUnverified
+            ? "控制态作用域：仅治理控制表（跨模块阻断待核实）"
+            : "生产自动放行：关闭"}
+        </span>
       </div>
 
       {activeTab === "catalog" ? (
@@ -781,28 +1259,18 @@ export function OperationsGovernanceWorkbench() {
               </h2>
               <p className="rdScopeFootnote wbTabular">
                 {catalogView === "capabilities"
-                  ? `当前筛选 ${filteredCapabilities.length} 项（共登记 ${summary.capabilities} 项能力，覆盖 ${summary.operations} 项接口操作）`
-                  : `当前筛选 ${filteredAssetCards.length} 张（共登记 ${summary.cards} 张数据、规则与模型治理卡）`}
+                  ? `当前筛选 ${filteredCapabilities.length} 项（共 ${summary.capabilities} 项能力，${summary.operations} 项接口操作）`
+                  : `当前筛选 ${filteredAssetCards.length} 张（共 ${summary.cards} 张治理说明卡）`}
               </p>
             </div>
-            <div className="wbSegmented" role="group" aria-label="目录子视图切换">
-              <button
-                type="button"
-                className="wbSegmentedBtn"
-                aria-pressed={catalogView === "capabilities"}
-                onClick={() => setCatalogView("capabilities")}
-              >
-                能力开放目录 ({summary.capabilities})
-              </button>
-              <button
-                type="button"
-                className="wbSegmentedBtn"
-                aria-pressed={catalogView === "assets"}
-                onClick={() => setCatalogView("assets")}
-              >
-                资产说明卡 ({summary.cards})
-              </button>
-            </div>
+            <WbSegmentedTabs
+              options={catalogSubOptions}
+              value={catalogView}
+              onChange={setCatalogView}
+              ariaLabel="目录子视图切换"
+              layoutId="ops-gov-catalog-sub"
+              compact
+            />
           </div>
 
           {catalogView === "capabilities" ? (
@@ -811,10 +1279,11 @@ export function OperationsGovernanceWorkbench() {
                 <div className="wbToolbarGroup">
                   <div className="wbSearchBox">
                     <input
+                      ref={capSearchRef}
                       type="search"
                       aria-label="搜索能力名称、编号或用途"
                       value={capQuery}
-                      placeholder="搜索能力名称、编号、开放角色或用途"
+                      placeholder="按 / 聚焦搜索能力名称、编号或用途"
                       onChange={(event) => setCapQuery(event.target.value)}
                     />
                     {capQuery ? (
@@ -852,7 +1321,7 @@ export function OperationsGovernanceWorkbench() {
                     ))}
                   </select>
                 </div>
-                {(capQuery || capSensitivity !== "all" || capOwner !== "all") ? (
+                {capQuery || capSensitivity !== "all" || capOwner !== "all" ? (
                   <button
                     type="button"
                     className="wbGhostBtn"
@@ -874,7 +1343,7 @@ export function OperationsGovernanceWorkbench() {
                       <tr>
                         <th className="wbCapColTitle">能力模块</th>
                         <th className="wbCapColSens">敏感度</th>
-                        <th className="wbCapColRoles">开放角色（已去重）</th>
+                        <th className="wbCapColRoles">开放角色</th>
                         <th className="wbCapColOwner">责任角色与指派状态</th>
                         <th className="wbNumCol">受管操作</th>
                         <th>明细</th>
@@ -973,75 +1442,32 @@ export function OperationsGovernanceWorkbench() {
                 </div>
               )}
 
-              <div className="wbPagerBar">
-                <span className="wbMuted wbTabular">
-                  第 {(safeCapPage - 1) * capPageSize + (pagedCapabilities.length ? 1 : 0)} 至{" "}
-                  {(safeCapPage - 1) * capPageSize + pagedCapabilities.length} 项，共 {filteredCapabilities.length} 项（第{" "}
-                  {safeCapPage} / {totalCapPages} 页）
-                </span>
-                <div className="wbActionRow">
-                  <button
-                    type="button"
-                    className="secondaryButton wbCompactBtn"
-                    disabled={safeCapPage <= 1}
-                    onClick={() => setCapPage((prev) => Math.max(1, prev - 1))}
-                  >
-                    上一页
-                  </button>
-                  <button
-                    type="button"
-                    className="secondaryButton wbCompactBtn"
-                    disabled={safeCapPage >= totalCapPages}
-                    onClick={() => setCapPage((prev) => Math.min(totalCapPages, prev + 1))}
-                  >
-                    下一页
-                  </button>
-                </div>
-              </div>
+              <WbPaginationBar
+                page={safeCapPage}
+                pageSize={CAP_PAGE_SIZE}
+                total={filteredCapabilities.length}
+                onPageChange={(nextPage) => setCapPage(nextPage)}
+                summaryLabel="能力开放目录"
+              />
             </>
           ) : (
             <>
               <div className="wbToolbar wbToolbar--split">
-                <div className="wbSegmented" role="group" aria-label="按资产类型筛选">
-                  <button
-                    type="button"
-                    className="wbSegmentedBtn"
-                    aria-pressed={assetTypeFilter === "all"}
-                    onClick={() => setAssetTypeFilter("all")}
-                  >
-                    全部 ({allAssetCards.length})
-                  </button>
-                  <button
-                    type="button"
-                    className="wbSegmentedBtn"
-                    aria-pressed={assetTypeFilter === "dataset"}
-                    onClick={() => setAssetTypeFilter("dataset")}
-                  >
-                    数据集 ({assetCounts.dataset})
-                  </button>
-                  <button
-                    type="button"
-                    className="wbSegmentedBtn"
-                    aria-pressed={assetTypeFilter === "rule"}
-                    onClick={() => setAssetTypeFilter("rule")}
-                  >
-                    规则集 ({assetCounts.rule})
-                  </button>
-                  <button
-                    type="button"
-                    className="wbSegmentedBtn"
-                    aria-pressed={assetTypeFilter === "model"}
-                    onClick={() => setAssetTypeFilter("model")}
-                  >
-                    模型制品 ({assetCounts.model})
-                  </button>
-                </div>
+                <WbSegmentedTabs
+                  options={assetFilterOptions}
+                  value={assetTypeFilter}
+                  onChange={setAssetTypeFilter}
+                  ariaLabel="按资产类型筛选"
+                  layoutId="ops-gov-asset-filter"
+                  compact
+                />
                 <div className="wbSearchBox">
                   <input
+                    ref={assetSearchRef}
                     type="search"
                     aria-label="搜索资产卡名称或编号"
                     value={assetQuery}
-                    placeholder="搜索资产说明卡名称或编号"
+                    placeholder="按 / 聚焦搜索资产说明卡名称或编号"
                     onChange={(event) => setAssetQuery(event.target.value)}
                   />
                   {assetQuery ? (
@@ -1131,7 +1557,7 @@ export function OperationsGovernanceWorkbench() {
             <div className="wbPaneHeader">
               <div>
                 <h2 id="package-title">版本发布包管理</h2>
-                <p className="rdScopeFootnote">创建不可变发布包后，须依次完成固定回放、独立审核与分领域批准</p>
+                <p className="rdScopeFootnote">按序完成固定合成回放、独立审核、分领域批准与受控发布</p>
               </div>
             </div>
 
@@ -1140,19 +1566,34 @@ export function OperationsGovernanceWorkbench() {
                 <span>版本号</span>
                 <input
                   value={packageVersion}
+                  disabled={busy}
                   onChange={(event) => setPackageVersion(event.target.value)}
-                  placeholder="例如 ops-2026-12-07-v1"
+                  placeholder="例如 ops-2026-12-14-v1"
                 />
               </label>
               <label className="wbFormField">
                 <span>风险分级</span>
                 <select
                   value={riskLevel}
-                  onChange={(event) => setRiskLevel(event.target.value as typeof riskLevel)}
+                  disabled={busy}
+                  onChange={(event) => setRiskLevel(event.target.value as OperationsRiskLevel)}
                 >
-                  <option value="low">低风险（仅需心理批准）</option>
-                  <option value="medium">中风险（需心理 + 安全批准）</option>
-                  <option value="high">高风险（需研究 + 心理 + 安全批准）</option>
+                  <option value="low">低风险（心理批准）</option>
+                  <option value="medium">中风险（心理 + 安全批准）</option>
+                  <option value="high">高风险（研究 + 心理 + 安全批准）</option>
+                </select>
+              </label>
+              <label className="wbFormField">
+                <span>目标环境</span>
+                <select
+                  value={targetEnvironment}
+                  disabled={busy}
+                  onChange={(event) =>
+                    setTargetEnvironment(event.target.value as OperationsTargetEnvironment)
+                  }
+                >
+                  <option value="local_synthetic">本地模拟环境</option>
+                  <option value="production_candidate">正式候选环境</option>
                 </select>
               </label>
               <button
@@ -1161,10 +1602,10 @@ export function OperationsGovernanceWorkbench() {
                 disabled={busy || !packageVersion.trim()}
                 onClick={() =>
                   void act(`已创建不可变版本发布包 ${packageVersion.trim()}。`, () =>
-                    safeHomeApi.createOperationsPackage({
+                    operationsGovernanceWorkbenchApi.createPackage({
                       package_version: packageVersion.trim(),
                       risk_level: riskLevel,
-                      target_environment: "local_synthetic",
+                      target_environment: targetEnvironment,
                     }),
                   )
                 }
@@ -1175,55 +1616,88 @@ export function OperationsGovernanceWorkbench() {
 
             {data?.packages.length ? (
               <div className="wbRunHistoryList">
-                {data.packages.map((item) => (
-                  <article key={item.id} className="wbBenchSubCard">
-                    <div className="wbBenchSubCardTop">
-                      <div>
-                        <h3 className="wbMono">{item.package_version}</h3>
-                        <span className="wbMuted wbTabular">
-                          {item.artifact_count} 个制品 | 摘要 <code className="wbMono">{shortHash(item.manifest_hash)}</code>
+                {data.packages.map((item) => {
+                  const latestApprovals = latestDomainApprovals(item.approvals);
+                  const requiredDomains =
+                    REQUIRED_APPROVAL_DOMAINS[item.risk_level] || REQUIRED_APPROVAL_DOMAINS.high;
+                  const latestReplay = item.replay_runs?.[0] || null;
+                  const latestReplayMeta = latestReplay
+                    ? REPLAY_STATUS_META[latestReplay.status] || {
+                        label: latestReplay.status,
+                        pill: latestReplay.high_severity_regressions
+                          ? "wbPill wbPill--danger"
+                          : "wbPill wbPill--teal",
+                      }
+                    : null;
+
+                  return (
+                    <article key={item.id} className="wbBenchSubCard">
+                      <div className="wbBenchSubCardTop">
+                        <div>
+                          <h3 className="wbMono">{item.package_version}</h3>
+                          <span className="wbMuted wbTabular">
+                            {item.artifact_count} 个制品 | 摘要 <code className="wbMono">{shortHash(item.manifest_hash)}</code>
+                          </span>
+                        </div>
+                        <span
+                          className={
+                            item.status === "active_local_synthetic" ||
+                            item.status === "active_production" ||
+                            item.status === "approved"
+                              ? "wbPill wbPill--teal"
+                              : item.status === "paused" || item.status === "changes_requested"
+                                ? "wbPill wbPill--danger"
+                                : item.status === "retired"
+                                  ? "wbPill wbPill--neutral"
+                                  : "wbPill wbPill--warn"
+                          }
+                        >
+                          {STATUS_LABELS[item.status] || item.status}
                         </span>
                       </div>
-                      <span
-                        className={
-                          item.status === "active_local_synthetic" || item.status === "approved"
-                            ? "wbPill wbPill--teal"
-                            : item.status === "paused" || item.status === "changes_requested"
-                              ? "wbPill wbPill--danger"
-                              : "wbPill wbPill--warn"
-                        }
-                      >
-                        {STATUS_LABELS[item.status] || item.status}
-                      </span>
-                    </div>
-                    <div className="wbSubheaderMeta">
-                      <span>{RISK_LABELS[item.risk_level] || item.risk_level}</span>
-                      <span>目标：{ENV_LABELS[item.target_environment] || item.target_environment}</span>
-                      <span>发起人：<code className="wbMono">{item.proposed_by}</code></span>
-                    </div>
-                    <div className="wbPillGroup" aria-label="各领域审核状态">
-                      {(["research", "psychology", "security"] as const).map((domain) => {
-                        const isApproved = item.approvals?.some(
-                          (approval) => approval.domain === domain && approval.decision === "approved",
-                        );
-                        return (
-                          <span
-                            key={domain}
-                            className={isApproved ? "wbPill wbPill--teal" : "wbPill wbPill--neutral"}
-                          >
-                            {DOMAIN_LABELS[domain]}：{isApproved ? "已批准" : "待批准"}
+                      <div className="wbSubheaderMeta">
+                        <span>{RISK_LABELS[item.risk_level] || item.risk_level}</span>
+                        <span>目标：{ENV_LABELS[item.target_environment] || item.target_environment}</span>
+                        <span>回放记录：{item.replay_runs?.length || 0} 次</span>
+                        {latestReplay && latestReplayMeta ? (
+                          <span className={latestReplayMeta.pill}>
+                            最近回放：{latestReplay.metrics?.passed ?? "—"}/{latestReplay.metrics?.total ?? "—"}
                           </span>
-                        );
-                      })}
-                    </div>
-                    {renderPackageActions(item)}
-                  </article>
-                ))}
+                        ) : (
+                          <span className="wbMuted">尚未运行回放</span>
+                        )}
+                      </div>
+                      <div className="wbPillGroup" aria-label="必需领域批准状态">
+                        {requiredDomains.map((domain) => {
+                          const record = latestApprovals[domain];
+                          const pillClass =
+                            record?.decision === "approved"
+                              ? "wbPill wbPill--teal"
+                              : record?.decision === "rejected"
+                                ? "wbPill wbPill--danger"
+                                : "wbPill wbPill--neutral";
+                          const stateText =
+                            record?.decision === "approved"
+                              ? "已批准"
+                              : record?.decision === "rejected"
+                                ? "已退回"
+                                : "待批准";
+                          return (
+                            <span key={domain} className={pillClass}>
+                              {DOMAIN_LABELS[domain]}：{stateText}
+                            </span>
+                          );
+                        })}
+                      </div>
+                      {renderPackageActions(item)}
+                    </article>
+                  );
+                })}
               </div>
             ) : (
               <div className="wbEmptyPane wbEmptyPane--compact">
                 <strong>暂无版本发布包</strong>
-                <p>填写版本号并点击「创建发布包」后，需通过固定基准回放与独立分权审核方可进入本地模拟生效。</p>
+                <p>填写版本号并创建发布包后，按固定回放、独立审核与分权批准流程推进。</p>
               </div>
             )}
           </section>
@@ -1232,7 +1706,7 @@ export function OperationsGovernanceWorkbench() {
             <div className="wbPaneHeader">
               <div>
                 <h2 id="replay-title">基线回放校验结果</h2>
-                <p className="rdScopeFootnote">全部回放均基于不含真实参与者数据的合成固定用例集</p>
+                <p className="rdScopeFootnote">使用各发布包自身制品与不含真实参与者数据的合成固定用例集</p>
               </div>
               <span className="wbMuted wbTabular">累计 {allReplays.length} 次回放</span>
             </div>
@@ -1255,7 +1729,7 @@ export function OperationsGovernanceWorkbench() {
                       </div>
                       <div className="wbSubheaderMeta wbTabular">
                         <span>
-                          通过用例：{run.metrics.passed} / {run.metrics.total}
+                          通过用例：{run.metrics?.passed ?? "—"} / {run.metrics?.total ?? "—"}
                         </span>
                         <span>高严重度回归：{run.high_severity_regressions} 项</span>
                         <span>文案差异：{run.wording_diff_count} 处</span>
@@ -1267,7 +1741,10 @@ export function OperationsGovernanceWorkbench() {
                           <span className="wbMuted wbMono">套件版本：{run.suite_version}</span>
                           <span className="wbMuted wbMono">快照哈希：{shortHash(run.snapshot_hash)}</span>
                           <span className="rdScopeFootnote">
-                            数据隐私核验：{run.contains_real_data ? "含真实数据（异常）" : "不含任何真实参与者数据"}
+                            数据隐私核验：
+                            {run.contains_real_data === true
+                              ? "检测到真实数据标记（异常）"
+                              : "合成固定回放集，不含真实参与者数据"}
                           </span>
                         </div>
                       </details>
@@ -1278,7 +1755,7 @@ export function OperationsGovernanceWorkbench() {
             ) : (
               <div className="wbEmptyPane wbEmptyPane--compact">
                 <strong>暂无基线回放记录</strong>
-                <p>在左侧对发布包点击「运行回放校验」后，此处将展示通过率、高严重度回归数与文案差异详情。</p>
+                <p>在左侧对发布包点击「运行回放校验」，此处将展示通过率、高严重度回归数与文案差异。</p>
               </div>
             )}
           </section>
@@ -1291,20 +1768,49 @@ export function OperationsGovernanceWorkbench() {
             <div className="wbPaneHeader">
               <div>
                 <h2 id="drift-title">聚合运行监测</h2>
-                <p className="rdScopeFootnote">仅采集去标识化聚合运营信号，只触发人工复核，不推断个体状态</p>
+                <p className="rdScopeFootnote">按时间窗口统计去标识聚合信号，仅触发人工复核</p>
               </div>
-              <button
-                type="button"
-                className="secondaryButton wbAutoBtn"
-                disabled={busy}
-                onClick={() =>
-                  void act("已采集最新脱敏聚合运行监测快照。", () =>
-                    safeHomeApi.createOperationsMonitorSnapshot(),
-                  )
-                }
-              >
-                采集聚合快照
-              </button>
+              <div className="wbActionRow">
+                <select
+                  className="wbSelect"
+                  aria-label="监测统计窗口"
+                  value={monitorWindowDays}
+                  disabled={busy}
+                  onChange={(event) => setMonitorWindowDays(Number(event.target.value) || 30)}
+                >
+                  <option value={7}>近 7 天</option>
+                  <option value={30}>近 30 天</option>
+                  <option value={90}>近 90 天</option>
+                </select>
+                <select
+                  className="wbSelect"
+                  aria-label="监测环境"
+                  value={monitorEnv}
+                  disabled={busy}
+                  onChange={(event) =>
+                    setMonitorEnv(event.target.value as OperationsMonitorEnvironment)
+                  }
+                >
+                  <option value="local_synthetic">本地模拟环境</option>
+                  <option value="test_cloud">测试云环境</option>
+                  <option value="production_observation">正式观测环境</option>
+                </select>
+                <button
+                  type="button"
+                  className="secondaryButton wbAutoBtn"
+                  disabled={busy}
+                  onClick={() =>
+                    void act(`已采集近 ${monitorWindowDays} 天聚合运行监测快照。`, () =>
+                      operationsGovernanceWorkbenchApi.createMonitorSnapshot({
+                        environment: monitorEnv,
+                        window_days: monitorWindowDays,
+                      }),
+                    )
+                  }
+                >
+                  采集聚合快照
+                </button>
+              </div>
             </div>
 
             {data?.monitor_snapshots.length ? (
@@ -1339,7 +1845,7 @@ export function OperationsGovernanceWorkbench() {
                         ))}
                       </div>
                     ) : (
-                      <p className="rdScopeFootnote">当前无超过预警阈值的聚合波动指标。</p>
+                      <p className="rdScopeFootnote">当前窗口内无超过预警阈值的聚合波动指标。</p>
                     )}
                   </article>
                 ))}
@@ -1347,7 +1853,7 @@ export function OperationsGovernanceWorkbench() {
             ) : (
               <div className="wbEmptyPane wbEmptyPane--compact">
                 <strong>尚未采集聚合运行监测快照</strong>
-                <p>点击右上角「采集聚合快照」，系统将基于脱敏聚合指标（覆盖率、推荐集中度、不适反馈占比等）生成运营基线。</p>
+                <p>选择统计窗口后点击「采集聚合快照」，生成去标识聚合运营基线。</p>
               </div>
             )}
           </section>
@@ -1355,8 +1861,8 @@ export function OperationsGovernanceWorkbench() {
           <section className="wbPane wbBenchPane" aria-labelledby="incident-title">
             <div className="wbPaneHeader">
               <div>
-                <h2 id="incident-title">应急暂停与事件记录</h2>
-                <p className="rdScopeFootnote">高危熔断动作需填写证据引用并输入目标能力名称进行防误触确认</p>
+                <h2 id="incident-title">应急停用标记与事件台账</h2>
+                <p className="rdScopeFootnote">登记 9 类运营事件、记录人工复盘并追踪责任角色通知队列</p>
               </div>
               <button
                 type="button"
@@ -1366,12 +1872,22 @@ export function OperationsGovernanceWorkbench() {
                   setIncidentSummaryCode("");
                   setIncidentEvidenceRef("");
                   setIncidentConfirmName("");
+                  setModalError(null);
                   setIncidentModalOpen(true);
                 }}
               >
-                发起应急暂停登记
+                登记应急事件
               </button>
             </div>
+
+            {crossModuleUnverified ? (
+              <div className="wbConflictBanner" role="status">
+                <strong>治理停用边界说明</strong>
+                <span>
+                  事件登记仅写入治理停用标记（<code className="wbMono">disabled_by_incident</code>）并阻止发布、恢复与回滚覆盖；跨模块业务执行阻断尚未自动接通，实际停用效果请同步核实运行开关与发布状态。
+                </span>
+              </div>
+            ) : null}
 
             {data?.incidents.length ? (
               <div className="wbRunHistoryList">
@@ -1381,11 +1897,17 @@ export function OperationsGovernanceWorkbench() {
                     pill: "wbPill wbPill--warn",
                   };
                   const capTitle = capabilityTitleMap.get(item.capability_id) || item.capability_id;
+                  const typeLabel =
+                    INCIDENT_LABELS[item.incident_type as OperationsIncidentType] || item.incident_type;
+                  const postmortemData = (item.postmortem || {}) as {
+                    root_cause_code?: string;
+                    corrective_actions?: string[];
+                  };
                   return (
                     <article key={item.id} className="wbBenchSubCard">
                       <div className="wbBenchSubCardTop">
                         <div>
-                          <h3>{INCIDENT_LABELS[item.incident_type] || item.incident_type}</h3>
+                          <h3>{typeLabel}</h3>
                           <span className="wbMuted">
                             涉及能力：{capTitle}（<code className="wbMono">{item.capability_id}</code>）
                           </span>
@@ -1400,17 +1922,108 @@ export function OperationsGovernanceWorkbench() {
                       <div className="wbSubheaderMeta wbTabular">
                         <span>登记时间：{formatTime(item.reported_at)}</span>
                         <span>保全摘要：<code className="wbMono">{shortHash(item.evidence_hold_hash)}</code></span>
-                        <span>已排队通知 {item.notifications.length} 条</span>
+                        <span>通知队列：{item.notifications.length} 条</span>
                       </div>
                       <p className="rdScopeFootnote">事件摘要代码：{item.summary_code}</p>
+
+                      {postmortemData.root_cause_code ? (
+                        <div className="wbReadonlyNotice">
+                          <strong>已登记复盘</strong>（{formatTime(item.postmortem_at)}）：根因代码{" "}
+                          <code className="wbMono">{postmortemData.root_cause_code}</code>
+                          {Array.isArray(postmortemData.corrective_actions) &&
+                          postmortemData.corrective_actions.length ? (
+                            <div className="wbMuted" style={{ marginTop: 4 }}>
+                              纠正措施：{postmortemData.corrective_actions.join("；")}
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : null}
+
+                      <div className="wbActionRow">
+                        {canPostmortemOrEvidence && item.status !== "closed" ? (
+                          <button
+                            type="button"
+                            className="secondaryButton wbCompactBtn"
+                            disabled={busy}
+                            onClick={() => openPostmortemModal(item)}
+                          >
+                            {postmortemData.root_cause_code ? "补充事件复盘" : "登记事件复盘"}
+                          </button>
+                        ) : null}
+                      </div>
+
+                      {item.notifications.length ? (
+                        <details className="wbSourceDetails">
+                          <summary>展开责任角色通知队列（{item.notifications.length} 条）</summary>
+                          <div className="wbDetailStack" style={{ marginTop: 8 }}>
+                            {item.notifications.map((notice) => {
+                              const nMeta = NOTIFICATION_STATUS_META[notice.status] || {
+                                label: notice.status,
+                                pill: "wbPill wbPill--neutral",
+                              };
+                              return (
+                                <div key={notice.id} className="wbCheckListRow">
+                                  <span>
+                                    <strong>
+                                      {RECIPIENT_ROLE_LABELS[notice.recipient_role] || notice.recipient_role}
+                                    </strong>{" "}
+                                    <span className={nMeta.pill}>{nMeta.label}</span>{" "}
+                                    <span className="wbMuted wbTabular">
+                                      尝试 {notice.attempt_count} 次
+                                      {notice.last_error_code ? `（上次失败：${notice.last_error_code}）` : ""}
+                                    </span>
+                                  </span>
+                                  {isAdmin && notice.status !== "dispatched" ? (
+                                    <div className="wbActionRow">
+                                      <button
+                                        type="button"
+                                        className="wbTonalBtn wbCompactBtn"
+                                        disabled={busy}
+                                        onClick={() =>
+                                          void act("已标记该事件通知为已派发。", () =>
+                                            operationsGovernanceWorkbenchApi.updateIncidentNotification(
+                                              item.id,
+                                              notice.id,
+                                              "dispatch",
+                                            ),
+                                          )
+                                        }
+                                      >
+                                        标记已派发
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="wbGhostBtn wbCompactBtn"
+                                        disabled={busy}
+                                        onClick={() =>
+                                          void act("已登记通知派发失败并进入重试队列。", () =>
+                                            operationsGovernanceWorkbenchApi.updateIncidentNotification(
+                                              item.id,
+                                              notice.id,
+                                              "fail",
+                                              "manual_delivery_retry_required",
+                                            ),
+                                          )
+                                        }
+                                      >
+                                        登记失败重试
+                                      </button>
+                                    </div>
+                                  ) : null}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </details>
+                      ) : null}
                     </article>
                   );
                 })}
               </div>
             ) : (
               <div className="wbEmptyPane wbEmptyPane--compact">
-                <strong>当前没有应急停用或未关闭的运营事件</strong>
-                <p>若监测到越权访问、数据泄漏或安全策略异常，可通过右上角「发起应急暂停登记」立即熔断目标能力并保全证据。</p>
+                <strong>当前没有未关闭的运营事件</strong>
+                <p>发现越权访问、数据暴露或内容误投递等风险时，可登记事件并写入治理停用标记。</p>
               </div>
             )}
           </section>
@@ -1419,13 +2032,19 @@ export function OperationsGovernanceWorkbench() {
 
       {activeTab === "archive" ? (
         <div className="wbBenchTwoCol">
-          <section className="wbPane wbBenchPane" aria-label="受控能力运行态表">
+          <section className="wbPane wbBenchPane" aria-label="受控能力控制态表">
             <div className="wbPaneHeader">
               <div>
-                <h2>受控能力运行态（{runtimeControls.length} 项）</h2>
-                <p className="rdScopeFootnote">实时展示已通过发布包变更或应急熔断覆盖运行态的能力模块</p>
+                <h2>治理控制态记录（{runtimeControls.length} 项）</h2>
+                <p className="rdScopeFootnote">展示发布包切换与事件停用写入的治理控制标记及版本号</p>
               </div>
             </div>
+
+            {crossModuleUnverified ? (
+              <div className="wbReadonlyNotice">
+                控制态作用域：<code className="wbMono">operations_runtime_controls</code>。治理标记可阻止未经解禁的发布或回滚覆盖，跨模块业务阻断需同步核实对应运行开关。
+              </div>
+            ) : null}
 
             {runtimeControls.length ? (
               <div className="wbTableScroll">
@@ -1433,7 +2052,7 @@ export function OperationsGovernanceWorkbench() {
                   <thead>
                     <tr>
                       <th>能力模块</th>
-                      <th>当前控制态</th>
+                      <th>治理控制标记</th>
                       <th>版本与原因</th>
                       <th>更新时间</th>
                     </tr>
@@ -1468,8 +2087,8 @@ export function OperationsGovernanceWorkbench() {
               </div>
             ) : (
               <div className="wbEmptyPane wbEmptyPane--compact">
-                <strong>当前全部 52 项能力均运行于默认基线控制态</strong>
-                <p>当版本发布包在本地模拟环境生效、暂停或发生应急熔断时，对应的能力控制记录会在此实时展示。</p>
+                <strong>当前无覆盖记录，全部能力处于默认基线</strong>
+                <p>执行发布包切换、暂停或应急事件登记后，对应控制态记录将在此展示。</p>
               </div>
             )}
           </section>
@@ -1478,16 +2097,16 @@ export function OperationsGovernanceWorkbench() {
             <div className="wbPaneHeader">
               <div>
                 <h2>上线前核对包归档</h2>
-                <p className="rdScopeFootnote">汇总版本清单、回放校验与事件台账，供研究、心理与运维负责人签署前核验</p>
+                <p className="rdScopeFootnote">汇总发布包、回放与未关闭事件计数，供外部治理签署核验</p>
               </div>
-              {canEvidence ? (
+              {canPostmortemOrEvidence ? (
                 <button
                   type="button"
                   className="primaryButton wbAutoBtn"
                   disabled={busy}
                   onClick={() =>
-                    void act("已生成运营治理核对归档包，可在下方列表下载脱敏 JSON。", () =>
-                      safeHomeApi.createOperationsEvidencePackage(),
+                    void act("已生成运营治理核对归档包，可下载脱敏 JSON。", () =>
+                      operationsGovernanceWorkbenchApi.createEvidencePackage(),
                     )
                   }
                 >
@@ -1534,19 +2153,151 @@ export function OperationsGovernanceWorkbench() {
             ) : (
               <div className="wbEmptyPane wbEmptyPane--compact">
                 <strong>尚未生成运营发布核对包</strong>
-                <p>由督导或管理员点击右上角「生成发布核对包」即可归档并下载脱敏 JSON 证据包。</p>
+                <p>由督导或管理员点击「生成发布核对包」归档脱敏 JSON 证据包。</p>
               </div>
             )}
-
-            <details className="wbSourceDetails">
-              <summary>查看运营治理边界说明</summary>
-              <p className="rdScopeFootnote" style={{ marginTop: 8 }}>
-                本地回放与聚合监测仅用于核验工程基线与触发人工排查，不包含任何参与者文本原文；正式上线审批与生产自动放行保持硬锁关闭状态，须完成外部伦理、安全与双人复核签署。
-              </p>
-            </details>
           </section>
         </div>
       ) : null}
+
+      <WbInspectorDrawer
+        open={Boolean(inspectPackageId)}
+        title={inspectedPackage ? `发布包详情：${inspectedPackage.package_version}` : "发布包详情"}
+        subtitle={
+          inspectedPackage
+            ? `${ENV_LABELS[inspectedPackage.target_environment] || inspectedPackage.target_environment} | ${RISK_LABELS[inspectedPackage.risk_level] || inspectedPackage.risk_level}`
+            : undefined
+        }
+        onClose={() => {
+          setInspectPackageId(null);
+          setInspectedPackage(null);
+          setInspectError(null);
+        }}
+        width="lg"
+      >
+        {inspectLoading ? (
+          <p className="wbMutedNote">正在加载发布包完整审核、批准与回放明细…</p>
+        ) : inspectError ? (
+          <div className="wbInlineAlert" role="alert">
+            <span>{inspectError.message}</span>
+            {inspectPackageId ? (
+              <button
+                type="button"
+                className="secondaryButton wbCompactBtn"
+                onClick={() => void openPackageInspector(inspectPackageId)}
+              >
+                重试
+              </button>
+            ) : null}
+          </div>
+        ) : inspectedPackage ? (
+          <div className="wbDrawerStack">
+            <div className="wbSoftBand">
+              <div className="wbDetailKvList">
+                <div className="wbDetailKvRow">
+                  <span className="wbDetailKvLabel">当前状态</span>
+                  <span className="wbDetailKvValue">
+                    <span className="wbPill wbPill--teal">
+                      {STATUS_LABELS[inspectedPackage.status] || inspectedPackage.status}
+                    </span>
+                  </span>
+                </div>
+                <div className="wbDetailKvRow">
+                  <span className="wbDetailKvLabel">目标环境</span>
+                  <span className="wbDetailKvValue">
+                    {ENV_LABELS[inspectedPackage.target_environment] || inspectedPackage.target_environment}
+                  </span>
+                </div>
+                <div className="wbDetailKvRow">
+                  <span className="wbDetailKvLabel">清单摘要</span>
+                  <span className="wbDetailKvValue wbMono">{shortHash(inspectedPackage.manifest_hash)}</span>
+                </div>
+                <div className="wbDetailKvRow">
+                  <span className="wbDetailKvLabel">更新时间</span>
+                  <span className="wbDetailKvValue wbTabular">{formatTime(inspectedPackage.updated_at)}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="wbDetailStack">
+              <h3 className="wbDetailSubTitle">独立审核意见（{inspectedPackage.reviews?.length || 0} 条）</h3>
+              {inspectedPackage.reviews?.length ? (
+                inspectedPackage.reviews.map((rev) => (
+                  <div key={rev.id} className="wbEvalHistoryItem">
+                    <div className="wbDossierCardHead">
+                      <span className={rev.decision === "recommended" ? "wbPill wbPill--teal" : "wbPill wbPill--danger"}>
+                        {rev.decision === "recommended" ? "建议通过" : "退回修订"}
+                      </span>
+                      <span className="wbMuted wbTabular">{formatTime(rev.created_at)}</span>
+                    </div>
+                    <div className="wbMuted">
+                      审核角色：{rev.reviewer_role} | 依据：<code className="wbMono">{rev.evidence_ref}</code>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <p className="wbMutedNote">本轮送审尚未登记独立审核意见。</p>
+              )}
+            </div>
+
+            <div className="wbDetailStack">
+              <h3 className="wbDetailSubTitle">分领域批准记录（{inspectedPackage.approvals?.length || 0} 条）</h3>
+              {inspectedPackage.approvals?.length ? (
+                inspectedPackage.approvals.map((app) => (
+                  <div key={app.id} className="wbEvalHistoryItem">
+                    <div className="wbDossierCardHead">
+                      <span>
+                        <strong>{DOMAIN_LABELS[app.domain] || app.domain}</strong>{" "}
+                        <span className={app.decision === "approved" ? "wbPill wbPill--teal" : "wbPill wbPill--danger"}>
+                          {app.decision === "approved" ? "批准通过" : "退回拒绝"}
+                        </span>
+                      </span>
+                      <span className="wbMuted wbTabular">{formatTime(app.created_at)}</span>
+                    </div>
+                    <div className="wbMuted">
+                      角色：{app.reviewer_role}
+                      {app.evidence_ref ? (
+                        <>
+                          {" "}
+                          | 依据：<code className="wbMono">{app.evidence_ref}</code>
+                        </>
+                      ) : null}
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <p className="wbMutedNote">本轮送审尚未登记分领域批准记录。</p>
+              )}
+            </div>
+
+            <div className="wbDetailStack">
+              <h3 className="wbDetailSubTitle">历史回放校验（{inspectedPackage.replay_runs?.length || 0} 次）</h3>
+              {inspectedPackage.replay_runs?.length ? (
+                inspectedPackage.replay_runs.map((run) => {
+                  const meta = REPLAY_STATUS_META[run.status] || {
+                    label: run.status,
+                    pill: "wbPill wbPill--neutral",
+                  };
+                  return (
+                    <div key={run.id} className="wbEvalHistoryItem">
+                      <div className="wbDossierCardHead">
+                        <span className={meta.pill}>{meta.label}</span>
+                        <span className="wbMuted wbTabular">{formatTime(run.created_at)}</span>
+                      </div>
+                      <div className="wbMuted wbTabular">
+                        通过 {run.metrics?.passed ?? "—"}/{run.metrics?.total ?? "—"} | 高危回归{" "}
+                        {run.high_severity_regressions} | 文案差异 {run.wording_diff_count}
+                      </div>
+                    </div>
+                  );
+                })
+              ) : (
+                <p className="wbMutedNote">尚未针对该发布包执行固定回放校验。</p>
+              )}
+            </div>
+          </div>
+        ) : null}
+      </WbInspectorDrawer>
 
       {reviewModal ? (
         <div
@@ -1555,7 +2306,10 @@ export function OperationsGovernanceWorkbench() {
           aria-modal="true"
           aria-labelledby="ops-review-modal-title"
           onClick={(event) => {
-            if (event.target === event.currentTarget && !busy) setReviewModal(null);
+            if (event.target === event.currentTarget && !busy) {
+              setReviewModal(null);
+              setModalError(null);
+            }
           }}
         >
           <div className="wbModalCard">
@@ -1565,12 +2319,31 @@ export function OperationsGovernanceWorkbench() {
                 : `登记${DOMAIN_LABELS[reviewModal.domain || "security"]}结论（${reviewModal.pkg.package_version}）`}
             </h3>
             <p>
-              请根据真实复核结果选择结论并填写可追溯的核验依据编号，系统将记入不可篡改审计日志。
+              依据真实核验结果登记结论与可追溯证据编号（不超过 {MAX_EVIDENCE_REF_LEN} 字符），严禁录入参与者正文。
             </p>
+
+            {modalError ? (
+              <div className="wbInlineAlert" role="alert">
+                <span>{modalError.message}</span>
+                {modalError.status === 409 ? (
+                  <button
+                    type="button"
+                    className="secondaryButton wbCompactBtn"
+                    onClick={() => void handleConflictReload()}
+                  >
+                    重载最新状态
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
 
             <label className="wbFormField">
               <span>{reviewModal.mode === "review" ? "审核结论" : "领域批准结论"}</span>
-              <select value={reviewDecision} onChange={(event) => setReviewDecision(event.target.value)}>
+              <select
+                value={reviewDecision}
+                disabled={busy}
+                onChange={(event) => setReviewDecision(event.target.value)}
+              >
                 {reviewModal.mode === "review" ? (
                   <>
                     <option value="recommended">建议通过（进入分领域批准）</option>
@@ -1586,17 +2359,21 @@ export function OperationsGovernanceWorkbench() {
             </label>
 
             <label className="wbFormField">
-              <span>证据引用编号（必填，如复核单号、测试报告或签字记录编号）</span>
+              <span>证据引用编号（必填，最多 {MAX_EVIDENCE_REF_LEN} 字符）</span>
               <input
                 value={reviewEvidenceRef}
+                maxLength={MAX_EVIDENCE_REF_LEN}
                 disabled={busy}
-                placeholder="例如：review-record-2026-12-07-01"
-                onChange={(event) => setReviewEvidenceRef(event.target.value)}
+                placeholder="例如：review-record-2026-12-14-01"
+                onChange={(event) => {
+                  setReviewEvidenceRef(event.target.value);
+                  setModalError(null);
+                }}
               />
             </label>
 
             <label className="wbFormField">
-              <span>核验说明（选填，严禁包含参与者原文）</span>
+              <span>核验说明（选填，不含参与者原文）</span>
               <textarea
                 rows={3}
                 value={reviewNote}
@@ -1611,7 +2388,10 @@ export function OperationsGovernanceWorkbench() {
                 type="button"
                 className="secondaryButton wbAutoBtn"
                 disabled={busy}
-                onClick={() => setReviewModal(null)}
+                onClick={() => {
+                  setReviewModal(null);
+                  setModalError(null);
+                }}
               >
                 取消
               </button>
@@ -1635,68 +2415,129 @@ export function OperationsGovernanceWorkbench() {
           aria-modal="true"
           aria-labelledby="ops-state-modal-title"
           onClick={(event) => {
-            if (event.target === event.currentTarget && !busy) setStateConfirmModal(null);
+            if (event.target === event.currentTarget && !busy) {
+              setStateConfirmModal(null);
+              setModalError(null);
+            }
           }}
         >
           <div className="wbModalCard">
             <h3 id="ops-state-modal-title">
               二次确认：
               {stateConfirmModal.action === "pause"
-                ? "立即暂停运行中发布包"
+                ? "标记暂停运行中发布包"
                 : stateConfirmModal.action === "resume"
                   ? "复核后恢复发布包"
-                  : stateConfirmModal.action === "rollback"
-                    ? "回滚运行态至历史版本"
-                    : "发布至本地模拟环境"}
+                  : stateConfirmModal.action === "retire"
+                    ? "退役归档发布包"
+                    : stateConfirmModal.action === "rollback"
+                      ? "回滚本地模拟控制态至历史版本"
+                      : releaseButtonLabel(stateConfirmModal.pkg.target_environment)}
             </h3>
             <p>
-              目标发布包：<code className="wbMono">{stateConfirmModal.pkg.package_version}</code>（制品摘要{" "}
-              <code className="wbMono">{shortHash(stateConfirmModal.pkg.manifest_hash)}</code>）。请确认变更原因后提交，本操作不会解锁任何正式生产发布门禁。
+              目标发布包：<code className="wbMono">{stateConfirmModal.pkg.package_version}</code>（目标环境：
+              <strong>
+                {ENV_LABELS[stateConfirmModal.pkg.target_environment] ||
+                  stateConfirmModal.pkg.target_environment}
+              </strong>
+              ，摘要 <code className="wbMono">{shortHash(stateConfirmModal.pkg.manifest_hash)}</code>）。
             </p>
 
-            <label className="wbFormField">
-              <span>变更原因（必填，不含参与者正文）</span>
-              <div className="wbTemplateBar">
-                {CHANGE_REASON_PRESETS[stateConfirmModal.action].map((preset) => (
-                  <button
-                    key={preset.code}
-                    type="button"
-                    className="wbTemplateBtn"
-                    disabled={busy}
-                    onClick={() => setStateReasonCode(preset.code)}
-                  >
-                    {preset.label}
-                  </button>
-                ))}
+            {stateConfirmModal.action === "release" &&
+            stateConfirmModal.pkg.target_environment === "production_candidate" ? (
+              <div className="wbReadonlyNotice">
+                正式候选环境发布将由后端校验生产发布开关及外部人工、伦理、云、真机、生产批准证据；未获全部门禁批准时将被服务端拒绝。
               </div>
-              <input
-                value={stateReasonCode}
-                disabled={busy || stateConfirmModal.action === "release"}
-                placeholder="输入受控原因代码或简短非原文说明"
-                onChange={(event) => setStateReasonCode(event.target.value)}
-              />
-            </label>
+            ) : null}
+
+            {stateConfirmModal.action === "pause" ? (
+              <div className="wbReadonlyNotice">
+                暂停操作将更新治理控制表状态为 <code className="wbMono">paused</code>；若需阻断跨模块线上执行，请同步核实业务运行开关与发布状态。
+              </div>
+            ) : null}
+
+            {modalError ? (
+              <div className="wbInlineAlert" role="alert">
+                <span>{modalError.message}</span>
+                {modalError.status === 409 ? (
+                  <button
+                    type="button"
+                    className="secondaryButton wbCompactBtn"
+                    onClick={() => void handleConflictReload()}
+                  >
+                    重载最新状态
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+
+            {!(
+              stateConfirmModal.action === "release" &&
+              stateConfirmModal.pkg.target_environment === "production_candidate"
+            ) ? (
+              <label className="wbFormField">
+                <span>
+                  {stateConfirmModal.action === "release"
+                    ? "本地模拟发布确认短语"
+                    : "受控变更原因代码（必填，不含参与者正文）"}
+                </span>
+                <div className="wbTemplateBar">
+                  {CHANGE_REASON_PRESETS[stateConfirmModal.action].map((preset) => (
+                    <button
+                      key={preset.code}
+                      type="button"
+                      className="wbTemplateBtn"
+                      disabled={busy}
+                      onClick={() => setStateReasonCode(preset.code)}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  value={stateReasonCode}
+                  disabled={busy || stateConfirmModal.action === "release"}
+                  placeholder="输入受控原因代码"
+                  onChange={(event) => {
+                    setStateReasonCode(event.target.value);
+                    setModalError(null);
+                  }}
+                />
+              </label>
+            ) : null}
 
             <div className="wbModalActions">
               <button
                 type="button"
                 className="secondaryButton wbAutoBtn"
                 disabled={busy}
-                onClick={() => setStateConfirmModal(null)}
+                onClick={() => {
+                  setStateConfirmModal(null);
+                  setModalError(null);
+                }}
               >
                 取消
               </button>
               <button
                 type="button"
                 className={
-                  stateConfirmModal.action === "pause" || stateConfirmModal.action === "rollback"
+                  stateConfirmModal.action === "pause" ||
+                  stateConfirmModal.action === "rollback" ||
+                  stateConfirmModal.action === "retire"
                     ? "wbDangerBtn wbAutoBtn"
                     : "primaryButton wbAutoBtn"
                 }
-                disabled={busy || !stateReasonCode.trim()}
+                disabled={
+                  busy ||
+                  (!(
+                    stateConfirmModal.action === "release" &&
+                    stateConfirmModal.pkg.target_environment === "production_candidate"
+                  ) &&
+                    !stateReasonCode.trim())
+                }
                 onClick={() => void submitStateConfirm()}
               >
-                {busy ? "执行中…" : "确认执行变更"}
+                {busy ? "执行中…" : "确认执行"}
               </button>
             </div>
           </div>
@@ -1710,14 +2551,35 @@ export function OperationsGovernanceWorkbench() {
           aria-modal="true"
           aria-labelledby="ops-incident-modal-title"
           onClick={(event) => {
-            if (event.target === event.currentTarget && !busy) setIncidentModalOpen(false);
+            if (event.target === event.currentTarget && !busy) {
+              setIncidentModalOpen(false);
+              setModalError(null);
+            }
           }}
         >
           <div className="wbModalCard wbModalCard--wide">
-            <h3 id="ops-incident-modal-title">登记应急事件并立即暂停目标能力</h3>
-            <p>
-              高危防呆确认：提交后将立即把目标能力的运行态置为「因事件已熔断停用」并向责任角色排队告警通知。请填写真实排查说明与证据引用，并手动输入目标能力名称解锁提交。
-            </p>
+            <h3 id="ops-incident-modal-title">登记应急事件并写入治理停用标记</h3>
+            <div className="wbConflictBanner">
+              <strong>实际作用边界提示</strong>
+              <span>
+                提交后将写入治理停用标记（<code className="wbMono">disabled_by_incident</code>）并排队通知，同时阻止发布、恢复或回滚覆盖该能力标记；跨模块业务执行阻断需同步核实运行开关与发布状态。
+              </span>
+            </div>
+
+            {modalError ? (
+              <div className="wbInlineAlert" role="alert">
+                <span>{modalError.message}</span>
+                {modalError.status === 409 ? (
+                  <button
+                    type="button"
+                    className="secondaryButton wbCompactBtn"
+                    onClick={() => void handleConflictReload()}
+                  >
+                    重载最新状态
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
 
             <div className="wbEditorGrid2">
               <label className="wbFormField">
@@ -1739,13 +2601,11 @@ export function OperationsGovernanceWorkbench() {
               </label>
 
               <label className="wbFormField">
-                <span>事件类型</span>
+                <span>事件类型（9 类）</span>
                 <select
                   value={incidentType}
                   disabled={busy}
-                  onChange={(event) =>
-                    setIncidentType(event.target.value as OperationsIncident["incident_type"])
-                  }
+                  onChange={(event) => setIncidentType(event.target.value as OperationsIncidentType)}
                 >
                   {Object.entries(INCIDENT_LABELS).map(([value, label]) => (
                     <option key={value} value={value}>
@@ -1768,29 +2628,35 @@ export function OperationsGovernanceWorkbench() {
               </label>
 
               <label className="wbFormField">
-                <span>证据引用编号（必填，严禁填写假路径）</span>
+                <span>证据引用编号（必填）</span>
                 <input
                   value={incidentEvidenceRef}
                   disabled={busy}
-                  placeholder="例如：incident-ticket-2026-12-07-01"
-                  onChange={(event) => setIncidentEvidenceRef(event.target.value)}
+                  placeholder="例如：incident-ticket-2026-12-14-01"
+                  onChange={(event) => {
+                    setIncidentEvidenceRef(event.target.value);
+                    setModalError(null);
+                  }}
                 />
               </label>
             </div>
 
             <label className="wbFormField">
-              <span>事件简要说明 / 摘要代码（必填，严禁粘贴参与者正文）</span>
+              <span>事件摘要代码（必填，严禁粘贴参与者正文）</span>
               <input
                 value={incidentSummaryCode}
                 disabled={busy}
-                placeholder="例如：feedback_rule_threshold_mismatch_pause"
-                onChange={(event) => setIncidentSummaryCode(event.target.value)}
+                placeholder="例如：feedback_rule_threshold_mismatch_contain"
+                onChange={(event) => {
+                  setIncidentSummaryCode(event.target.value);
+                  setModalError(null);
+                }}
               />
             </label>
 
             <label className="wbFormField">
               <span>
-                防误触二次确认：请输入目标能力名称「<strong>{selectedIncidentCapTitle}</strong>」
+                防误触确认：请输入目标能力名称「<strong>{selectedIncidentCapTitle}</strong>」
               </span>
               <input
                 value={incidentConfirmName}
@@ -1806,7 +2672,10 @@ export function OperationsGovernanceWorkbench() {
                 type="button"
                 className="secondaryButton wbAutoBtn"
                 disabled={busy}
-                onClick={() => setIncidentModalOpen(false)}
+                onClick={() => {
+                  setIncidentModalOpen(false);
+                  setModalError(null);
+                }}
               >
                 取消
               </button>
@@ -1822,7 +2691,105 @@ export function OperationsGovernanceWorkbench() {
                 }
                 onClick={() => void submitEmergencyIncident()}
               >
-                {busy ? "正在暂停能力…" : "确认登记并立即暂停该能力"}
+                {busy ? "正在登记…" : "确认登记并写入停用标记"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {postmortemIncident ? (
+        <div
+          className="wbModalBackdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="ops-postmortem-modal-title"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !busy) {
+              setPostmortemIncident(null);
+              setModalError(null);
+            }
+          }}
+        >
+          <div className="wbModalCard">
+            <h3 id="ops-postmortem-modal-title">登记应急事件人工复盘</h3>
+            <p>
+              涉及能力：<strong>{capabilityTitleMap.get(postmortemIncident.capability_id) || postmortemIncident.capability_id}</strong>
+              （事件编号 <code className="wbMono">{postmortemIncident.id}</code>）。登记复盘不会自动恢复停用标记。
+            </p>
+
+            {modalError ? (
+              <div className="wbInlineAlert" role="alert">
+                <span>{modalError.message}</span>
+                {modalError.status === 409 ? (
+                  <button
+                    type="button"
+                    className="secondaryButton wbCompactBtn"
+                    onClick={() => void handleConflictReload()}
+                  >
+                    重载最新状态
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+
+            <label className="wbFormField">
+              <span>根因代码（必填，不含参与者原文）</span>
+              <input
+                value={pmRootCauseCode}
+                disabled={busy}
+                placeholder="例如：rule_threshold_configuration_drift"
+                onChange={(event) => {
+                  setPmRootCauseCode(event.target.value);
+                  setModalError(null);
+                }}
+              />
+            </label>
+
+            <label className="wbFormField">
+              <span>纠正措施清单（必填，每行一条）</span>
+              <textarea
+                rows={3}
+                value={pmActionsText}
+                disabled={busy}
+                placeholder={"例如：\n补充合成回放用例覆盖边界条件\n双人复核运行开关配置后更新发布包"}
+                onChange={(event) => {
+                  setPmActionsText(event.target.value);
+                  setModalError(null);
+                }}
+              />
+            </label>
+
+            <label className="wbFormField">
+              <span>复盘证据引用（选填，每行一条）</span>
+              <textarea
+                rows={2}
+                value={pmEvidenceText}
+                disabled={busy}
+                placeholder="例如：postmortem-doc-2026-12-14-01"
+                onChange={(event) => setPmEvidenceText(event.target.value)}
+              />
+            </label>
+
+            <div className="wbModalActions">
+              <button
+                type="button"
+                className="secondaryButton wbAutoBtn"
+                disabled={busy}
+                onClick={() => {
+                  setPostmortemIncident(null);
+                  setModalError(null);
+                }}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                className="primaryButton wbAutoBtn"
+                disabled={busy || !pmRootCauseCode.trim() || !pmActionsText.trim()}
+                onClick={() => void submitPostmortem()}
+              >
+                {busy ? "提交中…" : "确认登记复盘"}
               </button>
             </div>
           </div>
