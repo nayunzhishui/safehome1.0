@@ -5340,3 +5340,96 @@ a.rdStatusCardTitle:hover {
   accent-color: #245f4c;
   flex-shrink: 0;
 }
+
+/* Wave B1b: Content Asset Workbenches (Admin-13 / Admin-14 / Admin-15) */
+.wbConflictBanner {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #fdf4e4;
+  border: 1px solid #e2bc7d;
+  color: #6b4212;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.wbConflictBanner strong {
+  color: #5a340b;
+}
+
+.wbHotlineGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.wbHotlineItem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid #e7c2bc;
+  color: #4f2522;
+  font-size: 13px;
+}
+
+.wbHotlineNumber {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 15px;
+  font-weight: 700;
+  color: #932a22;
+  font-variant-numeric: tabular-nums;
+}
+
+.wbReplayCompareGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.wbReplayCompareCol {
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: #f8faf8;
+  border: 1px solid #dce6e0;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+
+.wbCardRoleBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  background: #ffffff;
+  color: #1f5544;
+  border: 1px solid #bdd7ca;
+}
+
+.wbCardRoleBadge--backup {
+  color: #4c5e57;
+  border-color: #cfd9d4;
+}
+
+.wbCardRoleBadge--longterm {
+  color: #6f5221;
+  background: #fdf8ee;
+  border-color: #e6d2aa;
+}
+
+@media (max-width: 720px) {
+  .wbHotlineGrid,
+  .wbReplayCompareGrid {
+    grid-template-columns: 1fr;
+  }
+}
