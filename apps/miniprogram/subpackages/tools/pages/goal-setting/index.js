@@ -322,6 +322,9 @@ Page({
       if (res && res.synced) {
         vibrateLight();
         this.setData({ savingAnchor: false, anchorSaved: true, anchorSaveError: "" });
+        if (typeof api.trackProductEvent === "function") {
+          api.trackProductEvent("retention_hook_set", { hook_type: "if_then_anchor", source: "goal_setting" }).catch(() => {});
+        }
         if (typeof wx !== "undefined" && typeof wx.showToast === "function") {
           wx.showToast({ title: "已存入情境锚点库", icon: "success" });
         }
@@ -343,7 +346,8 @@ Page({
 
   async submitGoal() {
     const scene = (this.data.customScene.trim() || this.data.selectedScene).trim();
-    const smartGoal = this.data.smartGoal.trim();
+    const rawSmartGoal = this.data.smartGoal.trim();
+    const smartGoal = rawSmartGoal || String(this.data.ifThenDraft || "").trim();
 
     if (!scene) {
       this.setData({ errorMessage: "请先选择或填写一个常见场景。" });
@@ -353,6 +357,9 @@ Page({
     if (!smartGoal) {
       this.setData({ errorMessage: "请写下一个本周可以练习的小目标，或点击上方一键填入。" });
       return;
+    }
+    if (!rawSmartGoal && smartGoal) {
+      this.setData({ smartGoal });
     }
 
     if (this.data.submitting || this._consentDisposed) return;
@@ -416,6 +423,9 @@ Page({
       }
 
       if (goal && goal.id) {
+        if (typeof api.trackProductEvent === "function") {
+          api.trackProductEvent("retention_hook_set", { hook_type: "goal_set", source: "goal_setting" }).catch(() => {});
+        }
         const anchorPreview = parseGoalToAnchor(scene, this.data.oldReaction, this.data.newReaction, smartGoal);
         this.setData({
           showSavedHandoff: true,

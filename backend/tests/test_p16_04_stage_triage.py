@@ -189,6 +189,7 @@ const toasts = [];
 const trackedEvents = [];
 const thermometerPayloads = [];
 const diaryPayloads = [];
+const checkinPayloads = [];
 const resonanceCalls = [];
 const savedPerfStates = [];
 let consentRecords = [{ consent_type: "service_data", agreed: true, event_version: 1 }];
@@ -235,6 +236,7 @@ const api = {
   trackProductEvent: async (name, props) => { trackedEvents.push({ name, props }); return {}; },
   createEmotionThermometer: async (p) => { thermometerPayloads.push(p); return {}; },
   createDiary: async (p) => { diaryPayloads.push(p); return {}; },
+  createCheckin: async (p) => { checkinPayloads.push(p); return {}; },
   postPeerResonance: async (cid) => { resonanceCalls.push(cid); return {}; },
   listConsentRecords: async () => ({ items: consentRecords }),
   getPerfectionismState: async () => JSON.parse(JSON.stringify(remotePerfState)),
@@ -408,13 +410,14 @@ const flushTimers = () => { for (const [id, fn] of [...timers]) { timers.delete(
   const guestQueue = storage.get("safehome_home_micro_records") || [];
   assert.equal(guestQueue.length, 1);
   assert.equal(guestQueue[0].owner_id, null);
-  assert.equal(guestQueue[0].diary.parent_emotion_intensity, 0, "0-score new diary must preserve 0");
+  assert.equal(guestQueue[0].sync_stage, "checkin");
+  assert.equal(guestQueue[0].after, 0, "0-score micro-action must preserve 0");
   assert.notEqual(guestQueue[0].scene_label, "游客专属私密画面", "Guest raw custom text must not enter shared queue");
-  assert.notEqual(guestQueue[0].diary.scene, "游客专属私密画面");
-  assert.equal(guestQueue[0].diary.scene, "作业考分催不动");
+  assert.equal(guestQueue[0].scene_label, "作业考分催不动");
 
   // 7. P0-2 & P1-4: Custom scene cloud sync respects consent & never overwrites workshop data
   storage.delete("safehome_home_micro_records");
+  storage.delete("safehome_privacy_notice_seen");
   login("alice");
   page.onShow();
   await settle();
@@ -450,10 +453,11 @@ const flushTimers = () => { for (const [id, fn] of [...timers]) { timers.delete(
   assert.equal(pushed.value_weights["养育与陪伴"], 60, "Must preserve existing cloud value_weights");
   assert.ok(pushed.custom_scenes.some((s) => s.label === "周末作业拖到周日晚"));
 
-  // Never pass raw custom text into analytics or peer resonance
+  // Never pass raw custom text into analytics or peer resonance; scheduleRecord does NOT ambush thermometer
   trackedEvents.length = 0;
   resonanceCalls.length = 0;
   thermometerPayloads.length = 0;
+  checkinPayloads.length = 0;
   page.onTempCommit({ detail: { value: 5 } });
   flushTimers();
   await settle();
@@ -461,16 +465,20 @@ const flushTimers = () => { for (const [id, fn] of [...timers]) { timers.delete(
   await settle();
   assert.equal(JSON.stringify(trackedEvents).includes("周末作业拖到周日晚"), false);
   assert.equal(JSON.stringify(resonanceCalls).includes("周末作业拖到周日晚"), false);
-  assert.equal(thermometerPayloads.at(-1).scene_label, "周末作业拖到周日晚");
+  assert.equal(thermometerPayloads.length, 0, "scheduleRecord must not write background thermometer");
+  assert.ok(trackedEvents.some((e) => e.name === "triage_complete" && e.props.temp_band === "mid"));
 
-  // Sub-scene toggle resets submission ID cleanly
-  const firstSubId = thermometerPayloads.at(-1).client_submission_id;
-  page.selectSubScene({ currentTarget: { dataset: { text: page.data.subScenes[0] } } });
-  page.scheduleRecord(5);
-  flushTimers();
+  // onRecordAfter writes 1 unified checkin carrying the active scene label, and sub-scene toggle updates label cleanly
+  page.onRecordAfter({ detail: { value: 3 } });
   await settle();
-  assert.notEqual(thermometerPayloads.at(-1).client_submission_id, firstSubId, "Sub-scene change must generate new submission ID");
-  assert.equal(thermometerPayloads.at(-1).scene_label, page.data.subScenes[0]);
+  assert.equal(checkinPayloads.length, 1);
+  assert.ok(checkinPayloads[0].reflection.includes("周末作业拖到周日晚"));
+  const firstSubId = checkinPayloads[0].client_submission_id;
+  page.selectSubScene({ currentTarget: { dataset: { text: page.data.subScenes[0] } } });
+  page.onRecordAfter({ detail: { value: 2 } });
+  await settle();
+  assert.notEqual(checkinPayloads.at(-1).client_submission_id, firstSubId, "Sub-scene change must generate new submission ID");
+  assert.ok(checkinPayloads.at(-1).reflection.includes(page.data.subScenes[0]));
 
   // 8. P1-1: Legacy queued diary (intensity 1) & legacy thermometer (no scene_label) replayed UNCHANGED
   thermometerPayloads.length = 0;

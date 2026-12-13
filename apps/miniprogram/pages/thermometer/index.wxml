@@ -87,6 +87,7 @@
 <view class="thermo-receipt__actions">
 <button class="p3-btn p3-btn--primary thermo-receipt__action" bindtap="openDiaryWithTemperature">带着此刻温度去记一件事</button>
 <button wx:if="{{receipt.practice_available}}" class="p3-btn p3-btn--secondary thermo-receipt__action" bindtap="openPractice">去练一张卡</button>
+<button wx:if="{{receipt.practice_available}}" class="p3-btn p3-btn--quiet thermo-receipt__action" bindtap="openWeeklyReport">查看本周复盘与图谱 ›</button>
 </view>
 </view>
 <view class="thermo-section" aria-busy="{{loading}}">

@@ -45,6 +45,7 @@
 </view>
 <view class="journal-slip__divider" aria-hidden="true"></view>
 <text class="feedback-quote-card__text">“{{nextSayText}}”</text>
+<button class="p3-btn p3-btn--quiet" disabled="{{anchorSaved}}" bindtap="saveNextSayAsAnchor">{{anchorSaved ? '已存为情境锚点' : '存为情境锚点'}}</button>
 </view>
 </view>
 <feedback-rating value="{{feedbackEvaluation}}" disabled="{{feedbackEvaluationSaving}}" bind:select="submitFeedbackEvaluation" />
@@ -85,6 +86,9 @@
 </button>
 <button wx:if="{{!isHighRisk && workshopBridge}}" class="feedback-row" aria-label="带入{{workshopBridge.title}}深练" bindtap="openWorkshopBridge">
 <p3-group-row title="带入「{{workshopBridge.title}}」深练" subtitle="约 {{workshopBridge.minutes}} 分钟，接续这次记录往前走一小步" />
+</button>
+<button class="feedback-row" aria-label="查看本周复盘与图谱" bindtap="openWeeklyReport">
+<p3-group-row title="查看本周复盘与图谱 ›" subtitle="回看近期情绪变化与 3/7 次模式图谱" />
 </button>
 <button class="feedback-row" aria-label="想请老师再看看？去人工支持留言" bindtap="openSupervision">
 <p3-group-row title="想请老师再看看？去人工支持留言" subtitle="留一条督导回访说明（非实时值班）" />

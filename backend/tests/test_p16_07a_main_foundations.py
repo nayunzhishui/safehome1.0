@@ -263,7 +263,7 @@ page.setData = (p, cb) => { Object.assign(page.data, p); if (cb) cb(); };
   navigations.length = 0;
   page.openDiaryWithTemperature();
   page.openPractice();
-  assert.equal(navigations[0], "/pages/diary-form/index?intensity=0");
+  assert.equal(navigations[0], "/pages/diary-form/index?intensity=0&scene=%E4%BD%9C%E4%B8%9A%E5%82%AC%E4%BF%83");
   assert.equal(navigations[1], "/pages/task-detail/index?intensity=0&source=thermometer");
 
   // Two-step undo modal -> DELETE /api/emotion-thermometer/<id> -> removes record + reloads trend

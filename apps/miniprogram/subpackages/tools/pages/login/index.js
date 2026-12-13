@@ -2,7 +2,17 @@ const { createSafeHomeApi } = require("../../../../services/api");
 const { getMinorSafeguardStatus } = require("../../../../services/minorSafeguardsApi");
 const { getCloudConfig } = require("../../../../services/cloudConfig");
 const { shouldOfferLocalProfile } = require("../../../../utils/wechatProfile");
+const { acceptLocalNotice } = require("../../../../utils/serviceConsent");
+const { hasGuestPerfectionismData, migrateGuestPerfectionismState } = require("../../../../utils/perfectionismFlow");
 const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
+
+function hasAnyGuestPractice() {
+  try {
+    const recs = wx.getStorageSync("safehome_home_micro_records");
+    if (Array.isArray(recs) && recs.some((r) => r && r.owner_id === null)) return true;
+  } catch (e) {}
+  return hasGuestPerfectionismData();
+}
 
 const api = createSafeHomeApi();
 const PROTECTION_URL = "/subpackages/tools/pages/settings-detail/index?type=protection";
@@ -271,7 +281,7 @@ Page({
     api.login({ username, password })
       .then((result) => {
         if (this._disposed) return;
-        this.completeLogin(result, "已登录");
+        this.completeLogin(result, "已登录", false, "password");
       })
       .catch((error) => {
         if (this._disposed) return;
@@ -283,11 +293,21 @@ Page({
       });
   },
 
-  completeLogin(result, toastTitle, offerWechatProfile = false) {
+  completeLogin(result, toastTitle, offerWechatProfile = false, authMethod = "password") {
     if (this._disposed) return;
+    const hadGuestPractice = hasAnyGuestPractice();
+    acceptLocalNotice();
     const app = getApp();
     if (app && app.setAuthSession) {
       app.setAuthSession(result.token, result.user);
+    }
+    const user = result.user || {};
+    const userId = user.id ? String(user.id) : "";
+    if (userId) {
+      migrateGuestPerfectionismState(userId, api);
+    }
+    if (typeof api.trackProductEvent === "function") {
+      api.trackProductEvent("auth_converted", { auth_method: authMethod, had_guest_practice: hadGuestPractice }).catch(() => {});
     }
     if (result.user && result.user.must_change_password) {
       this.setData({
@@ -303,9 +323,7 @@ Page({
       return;
     }
     wx.showToast({ title: toastTitle, icon: "success" });
-    const user = result.user || {};
-    const userId = user.id ? String(user.id) : "";
-    if (offerWechatProfile && user.role !== "student" && shouldOfferLocalProfile(userId)) {
+    if (offerWechatProfile && !this.data.redirectUrl && user.role !== "student" && shouldOfferLocalProfile(userId)) {
       this._pendingAuthUser = result.user;
       this.setData({ profileSheetVisible: true, profileSheetUserId: userId });
       return;
@@ -390,7 +408,7 @@ Page({
       api.wechatLogin({})
         .then((result) => {
           if (this._disposed) return;
-          this.completeLogin(result, "微信登录成功", true);
+          this.completeLogin(result, "微信登录成功", true, "wechat");
         })
         .catch((error) => {
           if (this._disposed) return;
@@ -428,7 +446,7 @@ Page({
         api.wechatLogin({ code: loginResult.code })
           .then((result) => {
             if (this._disposed) return;
-            this.completeLogin(result, "微信登录成功", true);
+            this.completeLogin(result, "微信登录成功", true, "wechat");
           })
           .catch((error) => {
             if (this._disposed) return;
@@ -480,7 +498,7 @@ Page({
     api.phoneLogin({ code })
       .then((result) => {
         if (this._disposed) return;
-        this.completeLogin(result, "手机号登录成功", true);
+        this.completeLogin(result, "手机号登录成功", true, "phone");
       })
       .catch((error) => {
         if (this._disposed) return;

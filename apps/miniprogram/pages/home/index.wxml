@@ -76,7 +76,7 @@
         </view>
       </view>
     </view>
-    <view wx:if="{{flow !== 'pick' && !(flow === 'card' && triageCollapsed)}}" class="home-step" role="region" aria-label="第二步，滑一下紧绷分">
+    <view id="home-step-2" wx:if="{{flow !== 'pick' && !(flow === 'card' && triageCollapsed)}}" class="home-step" role="region" aria-label="第二步，滑一下紧绷分">
       <text class="home-step__kicker">第 2 步</text>
       <text class="home-step__title" role="heading" aria-level="2">{{step2Title}}</text>
       <view wx:if="{{subScenes.length}}" class="home-chip-wrap" aria-label="可选更贴近的具体情形">
@@ -92,8 +92,10 @@
         <view class="home-temp__scale" aria-hidden="true"><text>0 很平稳</text><text>10 快顶不住</text></view>
       </view>
     </view>
-    <micro-action-card wx:if="{{flow === 'card' && card}}" card="{{card}}" grounding="{{grounding}}" peer="{{peer}}" progress="{{progress}}" logged-in="{{loggedIn}}" after-value="{{afterValue}}" after-set="{{afterSet}}" saving="{{saving}}" after-message="{{afterMessage}}" reminder-on="{{reminderOn}}" workshop-link="{{workshopLink}}" bind:swap="onCardSwap" bind:detail="onCardDetail" bind:workshop="onOpenWorkshop" bind:emergency="openEmergencyGuide" bind:resonate="onResonate" bind:afterchange="onAfterChange" bind:record="onRecordAfter" bind:weekly="openWeeklyReport" bind:reminder="onReminderToggle" />
+    <micro-action-card wx:if="{{flow === 'card' && card}}" card="{{card}}" grounding="{{grounding}}" peer="{{peer}}" progress="{{progress}}" logged-in="{{loggedIn}}" after-value="{{afterValue}}" after-set="{{afterSet}}" saving="{{saving}}" after-message="{{afterMessage}}" reminder-on="{{reminderOn}}" workshop-link="{{workshopLink}}" bind:swap="onCardSwap" bind:detail="onCardDetail" bind:workshop="onOpenWorkshop" bind:emergency="openEmergencyGuide" bind:resonate="onResonate" bind:afterchange="onAfterChange" bind:record="onRecordAfter" bind:loginclaim="onLoginClaim" bind:weekly="openWeeklyReport" bind:reminder="onReminderToggle" />
     <page-state wx:if="{{homeOverviewError}}" kind="error" title="同行数据暂时没取到" description="{{homeOverviewError}}" action-label="重新加载" bind:action="retryHomeData" />
+    <button wx:if="{{homeProgressLink}}" class="home-specialty__all" bindtap="openWeeklyReport">{{homeProgressLink}}</button>
+    <button wx:if="{{homeAnchorEcho}}" class="home-anchor-line" bindtap="openAnchorPlan">{{homeAnchorEcho}}</button>
     <view class="home-tools" role="navigation" aria-label="一般性日常工具">
       <p3-section-header title="一般性日常工具" />
       <view class="home-tools__grid">

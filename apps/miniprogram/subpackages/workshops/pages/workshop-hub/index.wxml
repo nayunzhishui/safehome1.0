@@ -1130,6 +1130,15 @@
     <!-- 扩展工坊 6 到 10（规则松动 / 合上今天 / 断比较 / 放手分工 / 温和修复） -->
     <include src="./extension.wxml" />
 
+    <!-- 沉淀层空态引导与回流出口 -->
+    <view wx:if="{{activeTier === 'l3' && instantFeedbackMode !== 'crisis'}}" class="wh-stack" role="region" aria-label="沉淀区下一步出口">
+      <button wx:if="{{currentL3Empty}}" class="p3-btn p3-btn--secondary" bindtap="goCurrentWorkshopL1">先做一次入门（约 3 分钟）</button>
+      <view class="wh-btn-row">
+        <button class="wh-pill-btn wh-btn-row__grow" bindtap="goPatternMap">查看模式图谱 ›</button>
+        <button class="wh-pill-btn wh-btn-row__grow" bindtap="goPersonalPlan">个人计划与锚点 ›</button>
+      </view>
+    </view>
+
     <!-- 唯一实心主按钮（高危熔断时、守卫锁定时及纯沉淀回看态隐藏） -->
     <view wx:if="{{instantFeedbackMode !== 'crisis' && showPrimarySubmit}}" class="wh-footer">
       <text wx:if="{{(activeWorkshop === 'up' && activeTier === 'l1' && groundingActive) || (activeWorkshop === 'compare' && activeTier === 'l1' && compareGroundingActive)}}" class="p3-meta wh-footer__hint">此刻先照顾身体稳下来，也可以直接记下这次着陆降温</text>
@@ -1138,6 +1147,7 @@
 
     <!-- 统一写后温柔质检 / 危机引导 / 三段式即时回应组件 -->
     <instant-feedback-card
+      id="workshop-feedback-card"
       wx:if="{{instantFeedbackMode}}"
       mode="{{instantFeedbackMode}}"
       crisis-intercept="{{instantFeedbackMode === 'crisis'}}"
@@ -1156,11 +1166,14 @@
       micro-step="{{instantFeedback.microStep}}"
       primary-action-label="查看近期尝试记录"
       primary-button-style="secondary"
+      secondary-action-label="{{feedbackSecondaryLabel}}"
       boundary-note="{{feedbackBoundaryNote}}"
       bind:refine="dismissQualityPrompt"
       bind:submitanyway="submitForceWorkshop"
       bind:primaryaction="goReviewPage"
+      bind:secondaryaction="onFeedbackSecondaryAction"
     />
+    <button wx:if="{{instantFeedbackMode === 'feedback' && isGuest}}" class="p3-btn p3-btn--quiet" bindtap="goLoginToSync">登录后同步到云端</button>
 
     <!-- 配套 4 步微卡 -->
     <view wx:if="{{workshopRelatedCards.length}}" class="wh-stack" role="region" aria-label="配套 4 步微卡">

@@ -292,6 +292,9 @@ Page({
     ...extHandlers.createExtensionInitialData(initStage),
 
     // 提交与即时回应
+    isGuest: !isLoggedIn(),
+    currentL3Empty: true,
+    feedbackSecondaryLabel: "",
     submittingFeedback: false,
     instantFeedbackMode: "",
     crisisGuidance: { title: "", message: "", steps: [], hotlines: [] },
@@ -384,13 +387,21 @@ Page({
     this._session = captureAuthSession();
     this._cloudHydrated = false;
     this._pendingOverrideKeys = [];
+    this._phraseLibraryLoaded = false;
+    this._diarySnippetsLoaded = false;
+    if (isLoggedIn() && typeof pf.migrateGuestPerfectionismState === "function") {
+      pf.migrateGuestPerfectionismState("", api);
+    }
+    basePatch.isGuest = !isLoggedIn();
     this.setData(basePatch, () => {
       if (this._disposed) return;
       this.refreshAllDerivedCollections();
       if (editLogId) this.loadExperimentLogById(editLogId, { scroll: true });
       if (workshop === "pie" && tier === "l1") this.refreshPieView();
-      this.loadPhraseLibraryData();
-      this.loadRecentDiarySnippets();
+      if (workshop === "phrases") {
+        this.loadPhraseLibraryData();
+        this.loadRecentDiarySnippets();
+      }
       this.syncFromCloud();
     });
   },
@@ -403,13 +414,18 @@ Page({
       this._cloudHydrated = false;
       this._cloudSyncPending = false;
       this._pendingOverrideKeys = [];
+      this._diarySnippetsLoaded = false;
       if (this.cloudSyncTimer) { clearTimeout(this.cloudSyncTimer); this.cloudSyncTimer = null; }
       this._feedbackReqId = (this._feedbackReqId || 0) + 1;
-      this.setData({ instantFeedbackMode: "", submittingFeedback: false, cloudSyncNote: "" });
+      this.setData({ instantFeedbackMode: "", feedbackSecondaryLabel: "", submittingFeedback: false, cloudSyncNote: "" });
     }
-    this.setData({ uiThemeClass: getUiThemeClass() });
+    if (isLoggedIn() && typeof pf.migrateGuestPerfectionismState === "function") {
+      pf.migrateGuestPerfectionismState("", api);
+    }
+    this.setData({ uiThemeClass: getUiThemeClass(), isGuest: !isLoggedIn() });
     this.refreshAllDerivedCollections();
     if (this.pieCanvasRect) this.refreshPieCanvasRect();
+    if (switched && this.data.activeWorkshop === "phrases") this.loadRecentDiarySnippets();
     if (isLoggedIn()) this.syncFromCloud();
   },
 
@@ -538,10 +554,27 @@ Page({
     const effective = pf.loadEffectivePhrases();
     const pieComp = engine.buildPieSnapshotComparison(snapshots, this.data.pieCompareBaseIndex, 0);
     const expSummary = engine.summarizeExperimentExpectancyGap(logs);
+    const phraseFollowupItems = engine.buildPhraseFollowupItems(tonight, customSwaps, effective);
+    const extDerived = extHandlers.buildExtensionDerivedPatch(this.data);
+    const w = this.data.activeWorkshop;
+    const prevNotes = pf.loadPreventionNotes();
+    const l3Counts = {
+      referee: rewrites.length,
+      pie: snapshots.length,
+      experiment: expSummary.completedCount,
+      up: coolDowns.length,
+      phrases: effective.length + phraseFollowupItems.length,
+      rule: pf.loadRuleRewrites().length,
+      bedtime: pf.loadBedtimeClosures().length,
+      compare: prevNotes.filter((i) => i && i.kind === "comparison").length,
+      handoff: prevNotes.filter((i) => i && i.kind === "handoff").length,
+      repair: pf.loadRepairRecords().length,
+    };
 
     this.setData({
       workshopMastery: mastery,
-      currentMasterySummary: engine.formatMasterySummary(mastery, this.data.activeWorkshop),
+      currentMasterySummary: engine.formatMasterySummary(mastery, w),
+      currentL3Empty: !(l3Counts[w] > 0),
       recentRefereeRewrites: ws.formatRecentRefereeRewrites(rewrites, 8),
       refereeThemesSummary: engine.summarizeRecurringCriticThemes(rewrites),
       pieSnapshots: snapshots,
@@ -562,8 +595,8 @@ Page({
       tonightPhrases: tonight,
       customSwapCards: customSwaps,
       effectivePhrases: effective,
-      phraseFollowupItems: engine.buildPhraseFollowupItems(tonight, customSwaps, effective),
-      ...extHandlers.buildExtensionDerivedPatch(this.data),
+      phraseFollowupItems,
+      ...extDerived,
     }, () => {
       if (!this._disposed) this.refreshPhraseDeckState(false);
     });
@@ -702,6 +735,26 @@ Page({
   noop() {},
   goDiary() { navigateSafe("/pages/diary-form/index"); },
   goReviewPage() { navigateSafe("/subpackages/tools/pages/personalized-plan/index?tab=review"); },
+  goPatternMap() { navigateSafe("/pages/weekly-report/index?tab=pattern"); },
+  goPersonalPlan() { navigateSafe("/subpackages/tools/pages/personalized-plan/index?tab=rhythm"); },
+  goLoginToSync() {
+    const redirect = `/subpackages/workshops/pages/workshop-hub/index?workshop=${encodeURIComponent(this.data.activeWorkshop)}&tier=${encodeURIComponent(this.data.activeTier)}`;
+    navigateSafe(`/subpackages/tools/pages/login/index?redirect=${encodeURIComponent(redirect)}`);
+  },
+  goCurrentWorkshopL1() {
+    this.switchTier({ currentTarget: { dataset: { tier: "l1" } } });
+    if (typeof wx !== "undefined" && typeof wx.pageScrollTo === "function") {
+      wx.pageScrollTo({ scrollTop: 0, duration: 220, fail: () => {} });
+    }
+  },
+  onFeedbackSecondaryAction() {
+    const nextTier = this.data.activeTier === "l1" ? "l2" : (this.data.activeTier === "l2" ? "l3" : "");
+    if (!nextTier) return;
+    this.switchTier({ currentTarget: { dataset: { tier: nextTier } } });
+    if (typeof wx !== "undefined" && typeof wx.pageScrollTo === "function") {
+      wx.pageScrollTo({ scrollTop: 0, duration: 220, fail: () => {} });
+    }
+  },
   openStageDrawer() { this.setData({ stageDrawerOpen: true }); },
   closeStageDrawer() { this.setData({ stageDrawerOpen: false }); },
   toggleGuideStrip() { this.setData({ guideStripExpanded: !this.data.guideStripExpanded }); },
@@ -765,7 +818,11 @@ Page({
       this.refreshAllDerivedCollections();
       if (nextW === "pie" && this.data.activeTier === "l1") this.refreshPieView();
       if (nextW === "pie" && this.data.activeTier === "l2") this.syncPieBudgetCandidates();
-      if (nextW === "phrases") { this.refreshPhraseDeckState(false); this.loadRecentDiarySnippets(); }
+      if (nextW === "phrases") {
+        this.refreshPhraseDeckState(false);
+        if (!this._phraseLibraryLoaded) this.loadPhraseLibraryData();
+        if (!this._diarySnippetsLoaded) this.loadRecentDiarySnippets();
+      }
     });
   },
 
@@ -784,6 +841,7 @@ Page({
       swapFlipping: false,
       flipTransitioning: false,
       instantFeedbackMode: "",
+      feedbackSecondaryLabel: "",
       qualityCheck: {},
       instantFeedback: {},
     };
@@ -793,7 +851,7 @@ Page({
       if (this.data.activeWorkshop === "pie" && nextTier === "l1") this.refreshPieView();
       if (this.data.activeWorkshop === "pie" && nextTier === "l2") this.syncPieBudgetCandidates();
       if (nextTier === "l2" || nextTier === "l3") this.refreshAllDerivedCollections();
-      if (this.data.activeWorkshop === "phrases" && nextTier === "l2") this.loadRecentDiarySnippets();
+      if (this.data.activeWorkshop === "phrases" && nextTier === "l2" && !this._diarySnippetsLoaded) this.loadRecentDiarySnippets();
     });
   },
 
@@ -1364,6 +1422,7 @@ Page({
   /* ---------- 工坊 5：气话换法翻卡 ---------- */
   async loadPhraseLibraryData() {
     if (this._disposed || typeof api.getPhraseLibrary !== "function") return;
+    this._phraseLibraryLoaded = true;
     const reqId = this._phraseLoadId = (this._phraseLoadId || 0) + 1;
     try {
       const payload = await api.getPhraseLibrary();
@@ -1388,6 +1447,7 @@ Page({
 
   async loadRecentDiarySnippets() {
     if (this._disposed) return;
+    this._diarySnippetsLoaded = true;
     if (!isLoggedIn() || typeof api.listDiaries !== "function") {
       this.setData({
         recentDiarySnippets: [],
@@ -1571,6 +1631,9 @@ Page({
     vibrateLight();
     pf.saveEffectivePhrase({ scene: ds.scene || "亲子沟通", text, raw_phrase: ds.raw || "", source: "phrases_l3_followup" });
     this.recordMastery("phrases", "l3");
+    if (typeof api.trackProductEvent === "function") {
+      api.trackProductEvent("workshop_step_completed", { workshop_key: "phrases", tier: "l3" }).catch(() => {});
+    }
     this.refreshAllDerivedCollections();
     this.scheduleCloudSync();
     toastNone("已记入我家实测管用库");
@@ -1784,12 +1847,22 @@ Page({
       }
       if (spec.saveLocal() === false) return;
       this.recordMastery(workshop, tier);
+      if (typeof api.trackProductEvent === "function") {
+        api.trackProductEvent("workshop_step_completed", { workshop_key: workshop, tier }).catch(() => {});
+      }
       this.refreshAllDerivedCollections();
       this.scheduleCloudSync();
+      const secondaryLabel = tier === "l1" ? "顺着这次去「深化」一步" : (tier === "l2" ? "去「沉淀」看我的积累" : "");
       this.setData({
+        isGuest: !isLoggedIn(),
         instantFeedbackMode: "feedback",
         instantFeedback: review.feedback,
+        feedbackSecondaryLabel: secondaryLabel,
         feedbackBoundaryNote: "这份即时回应仅用于日常陪伴与自我观察，不替代专业心理评估或医疗服务。",
+      }, () => {
+        if (typeof wx !== "undefined" && typeof wx.pageScrollTo === "function") {
+          wx.pageScrollTo({ selector: "#workshop-feedback-card", duration: 260, fail: () => {} });
+        }
       });
       toastNone("已记下这次练习");
     } catch (err) {

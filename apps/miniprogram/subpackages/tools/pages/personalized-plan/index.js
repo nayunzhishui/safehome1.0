@@ -1100,6 +1100,9 @@ Page({
       anchorFormOpen: false,
     });
     this.persistIfThenAnchors(nextList);
+    if (typeof api.trackProductEvent === "function") {
+      api.trackProductEvent("retention_hook_set", { hook_type: "if_then_anchor", source: "personalized_plan" }).catch(() => {});
+    }
   },
 
   setAnchorReviewStatus(event) {
@@ -1137,14 +1140,18 @@ Page({
       experiment: "experiment",
       pie: "pie",
       referee: "referee",
-      repair: "up",
+      repair: "repair",
       cooldown: "up",
+      up: "up",
       rule: "rule",
       bedtime: "bedtime",
+      phrases: "phrases",
+      compare: "compare",
+      handoff: "handoff",
     };
     const workshop = workshopMap[kind] || "referee";
     const extra = kind === "experiment" && itemId ? `&editLogId=${encodeURIComponent(itemId)}` : "";
-    navigateSafe(`/pages/training-card/index?mode=perfectionism&workshop=${encodeURIComponent(workshop)}${extra}`);
+    navigateSafe(`/subpackages/workshops/pages/workshop-hub/index?workshop=${encodeURIComponent(workshop)}${extra}`);
   },
 
   openBedtimeClosure() {

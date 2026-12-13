@@ -34,11 +34,52 @@ from scripts.channel_summary import returned_within_7_days  # noqa: E402
 
 BEIJING = ZoneInfo("Asia/Shanghai")
 ENTRY_ACTION = "product_event_app_entry"
+LANDING_ACTION = "product_event_landing_view"
+TRIAGE_ACTION = "product_event_triage_complete"
+MICRO_DONE_ACTION = "product_event_micro_practice_done"
+AUTH_CONVERTED_ACTION = "product_event_auth_converted"
+RETENTION_HOOK_ACTION = "product_event_retention_hook_set"
+PATTERN_VIEWED_ACTION = "product_event_pattern_map_viewed"
+WORKSHOP_STEP_ACTION = "product_event_workshop_step_completed"
 QUICK_STARTED_ACTION = "product_event_quick_card_started"
 QUICK_COMPLETED_ACTION = "product_event_quick_card_completed"
 WEEKLY_VIEWED_ACTION = "product_event_weekly_report_viewed"
 PAYWALL_SHOWN_ACTION = "product_event_paywall_shown"
 PAID_ORDER_STATUSES = ("paid", "delivered")
+MIN_PRIVACY_CELL_N = 5
+FUNNEL_EVENT_NAMES = (
+    "app_entry",
+    "landing_view",
+    "triage_complete",
+    "micro_practice_done",
+    "auth_converted",
+    "retention_hook_set",
+    "pattern_map_viewed",
+    "workshop_step_completed",
+    "quick_card_started",
+    "quick_card_completed",
+    "weekly_report_viewed",
+    "paywall_shown",
+)
+
+
+def returned_on_day_1(first_seen: datetime, moments) -> bool:
+    """北京时间首次进入后次日（D1，天差 == 1）是否回访。"""
+    first_day = first_seen.astimezone(BEIJING).date()
+    return any((moment.astimezone(BEIJING).date() - first_day).days == 1 for moment in moments)
+
+
+def _suppress_small_cells(counts: dict[str, int], *, min_n: int = MIN_PRIVACY_CELL_N) -> dict[str, dict]:
+    """小样本单元隐私抑制：0 < count < min_n 时隐藏具体数值，防去匿名化反推。"""
+    out: dict[str, dict] = {}
+    for key, val in sorted(counts.items()):
+        if val <= 0:
+            continue
+        if val < min_n:
+            out[key] = {"status": "suppressed", "count": None, "min_n": min_n}
+        else:
+            out[key] = {"status": "available", "count": val}
+    return out
 
 
 def since_cutoff_utc(since: str) -> datetime:
@@ -140,12 +181,16 @@ def build_metrics_summary(
         if user_id in cohort:
             activity_moments.setdefault(str(user_id), []).append(created_at)
 
+    retained_d1_users = 0
     retained_users = 0
     for user_id, first_seen in cohort.items():
-        if returned_within_7_days(first_seen, activity_moments.get(user_id, ())):
+        moments = activity_moments.get(user_id, ())
+        if returned_on_day_1(first_seen, moments):
+            retained_d1_users += 1
+        if returned_within_7_days(first_seen, moments):
             retained_users += 1
 
-    # 2) 急救卡完成率 + 4) 本周复盘查看率 + 5a) 付费墙曝光
+    # 2) 急救卡完成率 + 4) 本周复盘查看率 + 5a) 付费墙曝光 + 6) 7 节点留存漏斗
     quick_started_events = 0
     quick_completed_events = 0
     quick_started_users: set[str] = set()
@@ -156,6 +201,35 @@ def build_metrics_summary(
     first_paywall: dict[str, datetime] = {}
     paywall_by_source: dict[str, int] = {"deep_report": 0, "four_week_plan": 0, "full_courses": 0, "other": 0}
 
+    funnel_events_count = {
+        "entry": len(cohort),
+        "triage_complete": 0,
+        "micro_practice_done": 0,
+        "auth_converted": 0,
+        "retention_hook_set": 0,
+        "pattern_map_viewed": 0,
+        "workshop_step_completed": 0,
+    }
+    funnel_actors: dict[str, set[str]] = {
+        "entry": set(cohort.keys()),
+        "triage_complete": set(),
+        "micro_practice_done": set(),
+        "auth_converted": set(),
+        "retention_hook_set": set(),
+        "pattern_map_viewed": set(),
+        "workshop_step_completed": set(),
+    }
+    channel_actors: dict[str, set[str]] = {}
+    for row in entries:
+        actor_id = row.get("actor_id")
+        if not actor_id or actor_id in excluded or actor_id not in cohort:
+            continue
+        meta = _parse_metadata(row.get("metadata_json"))
+        ch = str(row.get("channel") or meta.get("channel") or "other").strip() or "other"
+        channel_actors.setdefault(ch, set()).add(str(actor_id))
+    cluster_actors: dict[str, set[str]] = {}
+    workshop_actors: dict[str, set[str]] = {}
+
     for row in product_events:
         actor_id = row.get("actor_id")
         if not actor_id or actor_id in excluded:
@@ -163,22 +237,53 @@ def build_metrics_summary(
         created_at = _parse_time(row.get("created_at"))
         if created_at is None or created_at < cutoff:
             continue
-        active_users.add(str(actor_id))
+        actor_key = str(actor_id)
+        active_users.add(actor_key)
         action = str(row.get("action") or "")
-        if action == QUICK_STARTED_ACTION:
+        meta = _parse_metadata(row.get("metadata_json"))
+        if action in (ENTRY_ACTION, LANDING_ACTION):
+            funnel_actors["entry"].add(actor_key)
+            ch = str(row.get("channel") or meta.get("channel") or "other").strip() or "other"
+            channel_actors.setdefault(ch, set()).add(actor_key)
+        elif action == TRIAGE_ACTION:
+            funnel_events_count["triage_complete"] += 1
+            funnel_actors["triage_complete"].add(actor_key)
+            cid = str(meta.get("cluster_id") or "").strip()
+            if cid:
+                cluster_actors.setdefault(cid, set()).add(actor_key)
+        elif action == MICRO_DONE_ACTION:
+            funnel_events_count["micro_practice_done"] += 1
+            funnel_actors["micro_practice_done"].add(actor_key)
+        elif action == AUTH_CONVERTED_ACTION:
+            funnel_events_count["auth_converted"] += 1
+            funnel_actors["auth_converted"].add(actor_key)
+        elif action == RETENTION_HOOK_ACTION:
+            funnel_events_count["retention_hook_set"] += 1
+            funnel_actors["retention_hook_set"].add(actor_key)
+        elif action == PATTERN_VIEWED_ACTION:
+            funnel_events_count["pattern_map_viewed"] += 1
+            funnel_actors["pattern_map_viewed"].add(actor_key)
+        elif action == WORKSHOP_STEP_ACTION:
+            funnel_events_count["workshop_step_completed"] += 1
+            funnel_actors["workshop_step_completed"].add(actor_key)
+            wkey = str(meta.get("workshop_key") or "").strip()
+            if wkey:
+                workshop_actors.setdefault(wkey, set()).add(actor_key)
+        elif action == QUICK_STARTED_ACTION:
             quick_started_events += 1
-            quick_started_users.add(str(actor_id))
+            quick_started_users.add(actor_key)
         elif action == QUICK_COMPLETED_ACTION:
             quick_completed_events += 1
-            quick_completed_users.add(str(actor_id))
+            quick_completed_users.add(actor_key)
         elif action == WEEKLY_VIEWED_ACTION:
             weekly_viewed_events += 1
-            weekly_viewed_users.add(str(actor_id))
+            weekly_viewed_users.add(actor_key)
+            funnel_events_count["pattern_map_viewed"] += 1
+            funnel_actors["pattern_map_viewed"].add(actor_key)
         elif action == PAYWALL_SHOWN_ACTION:
             paywall_shown_events += 1
-            user_key = str(actor_id)
-            first_paywall[user_key] = min(first_paywall.get(user_key, created_at), created_at)
-            source = str(_parse_metadata(row.get("metadata_json")).get("paywall_source") or "other")
+            first_paywall[actor_key] = min(first_paywall.get(actor_key, created_at), created_at)
+            source = str(meta.get("paywall_source") or "other")
             bucket_key = source if source in paywall_by_source else "other"
             paywall_by_source[bucket_key] += 1
 
@@ -252,15 +357,55 @@ def build_metrics_summary(
     active_count = len(active_users)
     record_viewers = weekly_viewed_users & recording_users
     cohort_count = len(cohort)
+    entry_users = funnel_actors["entry"]
+    activated_users = entry_users & (funnel_actors["triage_complete"] | funnel_actors["micro_practice_done"])
+    triage_users = funnel_actors["triage_complete"]
+    micro_done_users = funnel_actors["micro_practice_done"]
+    d1_rate = _round_rate(retained_d1_users, cohort_count)
+    d7_rate = _round_rate(retained_users, cohort_count)
     return {
         "since": since,
         "timezone": "Asia/Shanghai",
+        "privacy_min_n": MIN_PRIVACY_CELL_N,
         "excluded_users": len(excluded),
         "active_users": active_count,
+        "activation_rate": _round_rate(len(activated_users), len(entry_users)),
+        "d1_retention": {
+            "cohort_users": cohort_count,
+            "retained_users": retained_d1_users,
+            "rate": d1_rate,
+        },
+        "d7_retention": {
+            "cohort_users": cohort_count,
+            "retained_users": retained_users,
+            "rate": d7_rate,
+        },
+        "micro_practice_completion_rate": _round_rate(len(micro_done_users & triage_users), len(triage_users)),
+        "avg_delta": mean_drop,
+        "funnel_7_nodes": {
+            node: {
+                "users": len(funnel_actors[node]),
+                "events": funnel_events_count[node],
+            }
+            for node in (
+                "entry",
+                "triage_complete",
+                "micro_practice_done",
+                "auth_converted",
+                "retention_hook_set",
+                "pattern_map_viewed",
+                "workshop_step_completed",
+            )
+        },
+        "breakdowns": {
+            "by_channel": _suppress_small_cells({k: len(v) for k, v in channel_actors.items()}),
+            "by_cluster": _suppress_small_cells({k: len(v) for k, v in cluster_actors.items()}),
+            "by_workshop": _suppress_small_cells({k: len(v) for k, v in workshop_actors.items()}),
+        },
         "retention_7d": {
             "cohort_users": cohort_count,
             "retained_users": retained_users,
-            "rate": _round_rate(retained_users, cohort_count),
+            "rate": d7_rate,
         },
         "quick_card_completion": {
             "started_events": quick_started_events,
@@ -315,6 +460,22 @@ def load_inputs(conn, cutoff: datetime) -> dict:
             (ENTRY_ACTION,),
         ).fetchall()
     ]
+    try:
+        pe_entries = conn.execute(
+            "SELECT user_id, anon_id, channel, payload_json AS metadata_json, created_at "
+            "FROM product_events WHERE event_name IN ('app_entry', 'landing_view') "
+            "AND (user_id IS NOT NULL OR anon_id IS NOT NULL) ORDER BY created_at ASC"
+        ).fetchall()
+        for row in pe_entries:
+            item = dict(row)
+            uid = item.pop("user_id", None)
+            aid = item.pop("anon_id", None)
+            actor = str(uid) if uid else (f"anon:{aid}" if aid else None)
+            if actor:
+                item["actor_id"] = actor
+                entries.append(item)
+    except Exception:
+        pass
     activity: list[dict] = []
     activity.extend(
         dict(row)
@@ -324,6 +485,18 @@ def load_inputs(conn, cutoff: datetime) -> dict:
             (cutoff_iso,),
         ).fetchall()
     )
+    try:
+        pe_activity = conn.execute(
+            "SELECT user_id, anon_id, created_at "
+            "FROM product_events WHERE (user_id IS NOT NULL OR anon_id IS NOT NULL) AND created_at >= ?",
+            (cutoff_iso,),
+        ).fetchall()
+        for row in pe_activity:
+            actor = str(row["user_id"]) if row["user_id"] else (f"anon:{row['anon_id']}" if row["anon_id"] else None)
+            if actor:
+                activity.append({"user_id": actor, "created_at": row["created_at"], "is_record": 0})
+    except Exception:
+        pass
     for table in ("emotion_diaries", "checkins", "emotion_thermometer", "assessment_results"):
         activity.extend(
             dict(row)
@@ -347,15 +520,22 @@ def load_inputs(conn, cutoff: datetime) -> dict:
         ).fetchall()
     ]
     try:
+        placeholders = ", ".join("?" for _ in FUNNEL_EVENT_NAMES)
         pe_rows = conn.execute(
-            "SELECT user_id AS actor_id, event_name, payload_json AS metadata_json, created_at "
-            "FROM product_events WHERE user_id IS NOT NULL "
-            "AND event_name IN ('quick_card_started', 'quick_card_completed', 'weekly_report_viewed', 'paywall_shown') "
-            "AND created_at >= ?",
-            (cutoff_iso,),
+            f"SELECT user_id, anon_id, event_name, channel, "
+            f"payload_json AS metadata_json, created_at "
+            f"FROM product_events WHERE (user_id IS NOT NULL OR anon_id IS NOT NULL) "
+            f"AND event_name IN ({placeholders}) AND created_at >= ?",
+            (*FUNNEL_EVENT_NAMES, cutoff_iso),
         ).fetchall()
         for row in pe_rows:
             item = dict(row)
+            uid = item.pop("user_id", None)
+            aid = item.pop("anon_id", None)
+            actor = str(uid) if uid else (f"anon:{aid}" if aid else None)
+            if not actor:
+                continue
+            item["actor_id"] = actor
             item["action"] = f"product_event_{item.pop('event_name')}"
             product_events.append(item)
     except Exception:

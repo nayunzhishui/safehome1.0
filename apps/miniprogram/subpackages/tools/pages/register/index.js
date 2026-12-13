@@ -1,6 +1,16 @@
 const { createSafeHomeApi } = require("../../../../services/api");
 const { getMinorSafeguardStatus } = require("../../../../services/minorSafeguardsApi");
+const { acceptLocalNotice } = require("../../../../utils/serviceConsent");
+const { hasGuestPerfectionismData, migrateGuestPerfectionismState } = require("../../../../utils/perfectionismFlow");
 const { getUiTheme, getUiThemeClass, THEME_MINIMAL } = require("../../../../utils/uiTheme");
+
+function hasAnyGuestPractice() {
+  try {
+    const recs = wx.getStorageSync("safehome_home_micro_records");
+    if (Array.isArray(recs) && recs.some((r) => r && r.owner_id === null)) return true;
+  } catch (e) {}
+  return hasGuestPerfectionismData();
+}
 
 const api = createSafeHomeApi();
 const PROTECTION_URL = "/subpackages/tools/pages/settings-detail/index?type=protection";
@@ -255,9 +265,16 @@ Page({
     api.register({ username, password, role, nickname: this.data.nickname.trim() || undefined })
       .then((result) => {
         if (this._disposed) return;
+        const hadGuestPractice = hasAnyGuestPractice();
+        acceptLocalNotice();
         const app = getApp();
         if (app && app.setAuthSession) {
           app.setAuthSession(result.token, result.user);
+        }
+        const userId = result.user && result.user.id ? String(result.user.id) : "";
+        if (userId) migrateGuestPerfectionismState(userId, api);
+        if (typeof api.trackProductEvent === "function") {
+          api.trackProductEvent("auth_converted", { auth_method: "password", had_guest_practice: hadGuestPractice }).catch(() => {});
         }
         wx.showToast({ title: "已注册", icon: "success" });
         navigateAfterParticipantGate(result.user, this.data.redirectUrl, this);

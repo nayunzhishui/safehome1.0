@@ -12,6 +12,7 @@ from database import get_connection, new_id, now_iso
 
 ANON_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 SAFE_TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9_.:/-]{1,120}$")
+CARD_ID_PATTERN = re.compile(r"^(?:[a-z][a-z0-9_-]{1,63}|K-(?:0[1-9]|[1-5]\d|6[0-4]))$")
 
 ALLOWED_CHANNELS = {
     # 公域/投放与跨端渠道
@@ -21,6 +22,7 @@ ALLOWED_CHANNELS = {
     "school",
     "oak",
     "miniprogram",
+    "direct",
     "web",
     # 兼容既有历史渠道
     "gzh",
@@ -31,15 +33,19 @@ ALLOWED_CHANNELS = {
 }
 
 ALLOWED_EVENTS = {
-    # 6 步获客转化漏斗
+    # 7 节点零 PII 留存与转化漏斗
+    "app_entry",
     "landing_view",
     "triage_complete",
     "micro_practice_done",
+    "auth_converted",
+    "retention_hook_set",
+    "pattern_map_viewed",
+    "workshop_step_completed",
     "sample_report_view",
     "order_created",
     "order_paid",
     # 兼容既有产品事件
-    "app_entry",
     "quick_card_started",
     "quick_card_completed",
     "relationship_entry_clicked",
@@ -57,6 +63,8 @@ ALLOWED_EVENTS = {
     "paywall_shown",
 }
 
+ALLOWED_BOOLEAN_METADATA_KEYS = {"retryable", "is_logged_in", "had_guest_practice"}
+
 ALLOWED_METADATA_VALUES = {
     "action": {
         "assessment", "report", "drawing", "sentences", "growth", "task_submitted", "task_submit", "long_image",
@@ -65,13 +73,28 @@ ALLOWED_METADATA_VALUES = {
         "continue_relationship_draft", "login_required",
         "withdraw_feedback", "correct_feedback", "request_human_support",
     },
-    "stage": {"assessment", "report", "exploration", "feedback", "growth", "journey", "training", "message", "human_support"},
+    "stage": {
+        "assessment", "report", "exploration", "feedback", "growth", "journey", "training", "message", "human_support",
+        "all", "preschool", "primary", "teen",
+    },
     "status": {"success", "failed", "shown", "clicked", "completed", "skipped", "recovered", "escalated"},
-    "source": {"primary_action", "secondary_action", "task_form", "report", "today_journey", "feedback_ledger", "human_support"},
+    "source": {
+        "primary_action", "secondary_action", "task_form", "report", "today_journey", "feedback_ledger", "human_support",
+        "home_micro", "task_detail", "checkin", "personalized_plan", "goal_setting", "feedback_result", "workshop_hub",
+    },
     "recovery_mode": {"manual_retry", "draft_restore", "idempotent_replay"},
     "channel": ALLOWED_CHANNELS,
     "quick_group": {"heat", "after"},
     "paywall_source": {"deep_report", "four_week_plan", "full_courses"},
+    "cluster_id": {"CL-01", "CL-02", "CL-03", "CL-04", "CL-05", "CL-06", "CL-07"},
+    "temp_band": {"low", "mid", "high"},
+    "delta_bucket": {"down_3plus", "down_1_2", "flat", "up"},
+    "auth_method": {"wechat", "phone", "password"},
+    "hook_type": {"if_then_anchor", "wechat_reminder", "goal_set"},
+    "view_type": {"weekly", "pattern_initial_3", "pattern_deepened_7", "quick_trend"},
+    "window_days": {"7", "30", "90"},
+    "workshop_key": {"referee", "pie", "experiment", "up", "phrases", "rule", "bedtime", "compare", "handoff", "repair"},
+    "tier": {"l1", "l2", "l3"},
 }
 
 
@@ -97,17 +120,25 @@ def validate_metadata(value) -> tuple[dict | None, str | None]:
         return {}, None
     if not isinstance(value, dict):
         return None, "metadata 必须是对象"
-    unknown = sorted(set(value) - set(ALLOWED_METADATA_VALUES) - {"retryable"})
+    allowed_keys = set(ALLOWED_METADATA_VALUES) | ALLOWED_BOOLEAN_METADATA_KEYS | {"card_id"}
+    unknown = sorted(set(value) - allowed_keys)
     if unknown:
         return None, f"metadata 包含未允许字段：{', '.join(unknown)}"
 
     clean = {}
     for key, item in value.items():
-        if key == "retryable":
+        if key in ALLOWED_BOOLEAN_METADATA_KEYS:
             if not isinstance(item, bool):
-                return None, "metadata.retryable 必须是布尔值"
+                return None, f"metadata.{key} 必须是布尔值"
             clean[key] = item
             continue
+        if key == "card_id":
+            if not isinstance(item, str) or not CARD_ID_PATTERN.fullmatch(item.strip()):
+                return None, "metadata.card_id 不是合法的练习卡编码"
+            clean[key] = item.strip()
+            continue
+        if key == "window_days" and isinstance(item, int) and not isinstance(item, bool):
+            item = str(item)
         if not isinstance(item, str) or item not in ALLOWED_METADATA_VALUES[key]:
             return None, f"metadata.{key} 不是允许的枚举值"
         clean[key] = item

@@ -822,7 +822,7 @@
           "mandatory_redline_screen": true,
           "primary_card_id": "parent_body_grounding",
           "post_cool_card_id": "scs_common_humanity",
-          "why_this_card": "强制优先弹出安全红线核查（SC-35/SC-36 直达紧急求助与 12356/110/12338）；确认安全后仅做 60 秒身体落地。"
+          "why_this_card": "此刻紧绷度很高，会先轻声和你确认眼前是否安全，并留出 12356 / 110 / 12338 紧急求助入口；确认安全后只做 60 秒身体落地，先让自己缓下来。"
         }
       },
       "evidence_card_ids": [

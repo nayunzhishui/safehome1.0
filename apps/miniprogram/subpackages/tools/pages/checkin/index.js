@@ -501,6 +501,15 @@ Page({
 
       if (this.draftController) this.draftController.clear();
       if (this._consentDisposed) return;
+      if (typeof api.trackProductEvent === "function") {
+        const meta = { source: "checkin" };
+        if (this.data.cardId) meta.card_id = this.data.cardId;
+        if (this.data.beforeSet && this.data.afterSet) {
+          const d = Number(this.data.emotionBefore) - Number(this.data.emotionAfter);
+          meta.delta_bucket = d >= 3 ? "down_3plus" : (d >= 1 ? "down_1_2" : (d === 0 ? "flat" : "up"));
+        }
+        api.trackProductEvent("micro_practice_done", meta).catch(() => {});
+      }
       vibrateLight();
       this.setData({
         successMessage: "已记录这次尝试。可以先观察这次练习对自己回应方式的帮助。",
@@ -558,21 +567,34 @@ Page({
     });
   },
 
-  goHome() {
-    wx.reLaunch({
-      url: "/pages/home/index",
+  openWeeklyReport() {
+    wx.navigateTo({
+      url: "/pages/weekly-report/index?tab=pattern",
       fail: () => {
-        if (typeof wx.switchTab === "function") {
-          wx.switchTab({
-            url: "/pages/home/index",
-            fail: () => {
-              if (typeof wx.showToast === "function") {
-                wx.showToast({ title: "页面暂时未能返回，请稍后再试", icon: "none" });
-              }
-            },
-          });
+        if (typeof wx.showToast === "function") {
+          wx.showToast({ title: "页面暂时未能打开，请稍后再试", icon: "none" });
         }
       },
     });
+  },
+
+  goHome() {
+    const fallback = () => {
+      if (typeof wx.reLaunch === "function") {
+        wx.reLaunch({
+          url: "/pages/home/index",
+          fail: () => {
+            if (typeof wx.showToast === "function") {
+              wx.showToast({ title: "页面暂时未能返回，请稍后再试", icon: "none" });
+            }
+          },
+        });
+      }
+    };
+    if (typeof wx.switchTab === "function") {
+      wx.switchTab({ url: "/pages/home/index", fail: fallback });
+    } else {
+      fallback();
+    }
   },
 });

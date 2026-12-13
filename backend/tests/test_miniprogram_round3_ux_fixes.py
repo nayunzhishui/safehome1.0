@@ -397,7 +397,13 @@ assert.equal(cloud.imperfection_list[0].isCustomExperiment, true);
 assert.equal(cloud.imperfection_list[0].worryText, record.worryText);
 assert.equal(cloud.judge_scales.worry_before, 6);
 assert.equal(cloud.judge_scales.worry_after, undefined);
-const legacyCloudRecord = cloud.imperfection_list.find(item => !item.kind);
+assert.equal(cloud.imperfection_list.length, 1);
+storage.set(perfectionismFlow.scopedStorageKey('safehome:perfectionismPracticeLogs'), [
+  ...perfectionismFlow.loadPracticeLogs(),
+  {id: 'real-legacy-1', dateLabel: '12 月 1 日', title: '旧记录', body: '已存旧格式'},
+]);
+const cloudWithLegacy = page.buildCurrentCloudPayload();
+const legacyCloudRecord = cloudWithLegacy.imperfection_list.find(item => !item.kind);
 assert.deepEqual(Object.keys(legacyCloudRecord).sort(), ['body', 'date', 'title']);
 """,
     "experiment_refill_and_recent": r"""
@@ -624,17 +630,18 @@ const pending = storage.get('safehome_home_micro_records');
 assert.ok(pending[0].client_id); assert.ok(pending[0].at);
 """,
     "partial_save": r"""
-login('alice'); let thermometerCalls = 0; let diaryCalls = 0; let failDiary = true;
+login('alice'); let thermometerCalls = 0; let diaryCalls = 0; let checkinCalls = 0; let failCheckin = true;
 const submissionIds = [];
 api.createEmotionThermometer = async () => { thermometerCalls += 1; return {}; };
-api.createDiary = async payload => { diaryCalls += 1; submissionIds.push(payload.client_submission_id); if (failDiary) throw Error('offline'); return {}; };
+api.createDiary = async () => { diaryCalls += 1; return {}; };
+api.createCheckin = async payload => { checkinCalls += 1; submissionIds.push(payload.client_submission_id); if (failCheckin) throw Error('offline'); return {}; };
 const page = home(); page.onRecordAfter({detail: {value: 9}}); await settle();
 assert.equal(page.data.afterValue, 9); assert.equal(page.data.grounding, true);
-assert.match(page.data.afterMessage, /降温分数已保存/); assert.match(page.data.afterMessage, /练习笔记.*暂未同步/);
+assert.match(page.data.afterMessage, /暂未同步/);
 const pending = storage.get('safehome_home_micro_records');
-assert.equal(pending.length, 1); assert.equal(pending[0].sync_stage, 'diary'); assert.equal(pending[0].owner_id, 'alice');
-failDiary = false; await page.loadBootstrap(); await settle();
-assert.equal(thermometerCalls, 1); assert.equal(diaryCalls, 2);
+assert.equal(pending.length, 1); assert.equal(pending[0].sync_stage, 'checkin'); assert.equal(pending[0].owner_id, 'alice');
+failCheckin = false; await page.loadBootstrap(); await settle();
+assert.equal(thermometerCalls, 0); assert.equal(diaryCalls, 0); assert.equal(checkinCalls, 2);
 assert.ok(submissionIds[0]); assert.equal(submissionIds[0], submissionIds[1]);
 assert.equal(storage.get('safehome_home_micro_records').length, 0);
 """,
@@ -650,14 +657,15 @@ assert.equal(storage.get('safehome_home_micro_records').length, 1);
     "guest_sync": r"""
 const page = home(); page.onRecordAfter({detail: {value: 4}}); await settle();
 const originalId = storage.get('safehome_home_micro_records')[0].client_id;
-let thermometerCalls = 0; let diaryCalls = 0; let bootstrapCalls = 0;
-api.createEmotionThermometer = async payload => { thermometerCalls += 1; assert.ok(payload.client_submission_id.includes(originalId)); return {}; };
-api.createDiary = async payload => { diaryCalls += 1; assert.ok(payload.client_submission_id.includes(originalId)); return {}; };
-api.getHomeBootstrap = async () => { bootstrapCalls += 1; return {pattern_progress: {record_count: diaryCalls}}; };
+let thermometerCalls = 0; let diaryCalls = 0; let checkinCalls = 0; let bootstrapCalls = 0;
+api.createEmotionThermometer = async () => { thermometerCalls += 1; return {}; };
+api.createDiary = async () => { diaryCalls += 1; return {}; };
+api.createCheckin = async payload => { checkinCalls += 1; assert.ok(payload.client_submission_id.includes(originalId)); assert.equal(payload.completed, true); assert.equal(payload.emotion_before, 5); assert.equal(payload.emotion_after, 4); return {}; };
+api.getHomeBootstrap = async () => { bootstrapCalls += 1; return {pattern_progress: {record_count: checkinCalls}}; };
 login('alice'); page.onShow(); await settle();
-assert.equal(thermometerCalls, 1); assert.equal(diaryCalls, 1);
+assert.equal(thermometerCalls, 0); assert.equal(diaryCalls, 0); assert.equal(checkinCalls, 1);
 assert.equal(storage.get('safehome_home_micro_records').length, 0); assert.match(page.data.progress.text, /已记录 1 次/);
-page.onShow(); await settle(); assert.equal(thermometerCalls, 1); assert.equal(diaryCalls, 1); assert.ok(bootstrapCalls >= 1);
+page.onShow(); await settle(); assert.equal(checkinCalls, 1); assert.ok(bootstrapCalls >= 1);
 """,
     "user_scopes_and_retry": r"""
 const page = home(); page.onReminderToggle({detail: {value: true}});
@@ -666,20 +674,25 @@ page.showCard('test-card', page.currentCluster(), {}, false); page.onResonate();
 assert.ok(storage.get('safehome_peer_resonance:guest')['CL-01']);
 login('alice'); page.onShow(); await settle(); assert.equal(page.data.reminderOn, false); assert.equal(page.data.peer?.resonated || false, false);
 page.onReminderToggle({detail: {value: true}}); assert.equal(storage.get('safehome_gentle_reminder_once:user:alice').enabled, true);
-let thermometerCalls = 0;
-api.createEmotionThermometer = async () => { thermometerCalls += 1; throw Error('offline'); };
+let thermometerCalls = 0; const tracked = [];
+api.createEmotionThermometer = async () => { thermometerCalls += 1; return {}; };
+api.trackProductEvent = async (name, props) => { tracked.push({name, props}); return {}; };
 page.scheduleRecord(5); for (const [id, callback] of [...timers]) { timers.delete(id); callback(); }
-await settle(); assert.equal(page._triageRecorded, false);
+await settle(); assert.equal(thermometerCalls, 0); assert.equal(page._triageRecorded, true);
+assert.equal(tracked.filter(e => e.name === 'triage_complete').length, 1);
+page._triageRecorded = false;
 page.scheduleRecord(5); for (const [id, callback] of [...timers]) { timers.delete(id); callback(); }
-await settle(); assert.equal(thermometerCalls, 2);
+await settle(); assert.equal(thermometerCalls, 0); assert.equal(tracked.filter(e => e.name === 'triage_complete').length, 2);
 """,
     "session_switch": r"""
-login('alice'); const page = home(); let resolveThermometer; let diaryCalls = 0;
-api.createEmotionThermometer = () => new Promise(resolve => {resolveThermometer = resolve;});
-api.createDiary = async () => {diaryCalls += 1;};
-page.onRecordAfter({detail: {value: 4}}); await settle(); login('bob'); page.onShow(); resolveThermometer({}); await settle();
-assert.equal(diaryCalls, 0); assert.equal(storage.get('safehome_home_micro_records')[0].owner_id, 'alice');
-assert.equal(storage.get('safehome_home_micro_records')[0].sync_stage, 'diary'); assert.equal(page.data.afterMessage, '');
+login('alice'); const page = home(); let resolveCheckin; let checkinCalls = 0;
+api.createCheckin = () => { checkinCalls += 1; return new Promise(resolve => {resolveCheckin = resolve;}); };
+page.onRecordAfter({detail: {value: 4}}); await settle(); login('bob'); page.onShow();
+assert.equal(storage.get('safehome_home_micro_records')[0].owner_id, 'alice');
+assert.equal(storage.get('safehome_home_micro_records')[0].sync_stage, 'checkin');
+resolveCheckin({}); await settle();
+assert.equal(checkinCalls, 1); assert.equal(storage.get('safehome_home_micro_records').length, 0);
+assert.equal(page.data.afterMessage, '');
 """,
     "canvas": r"""
 const page = loadPage('pages/training-card/index.js');
@@ -696,16 +709,16 @@ assert.equal(immediate.y, 40);
 """,
     "failed_guest_retry_and_owner": r"""
 const page = home(); page.onRecordAfter({detail: {value: 4}}); await settle();
-let thermometerCalls = 0; let diaryCalls = 0; let fail = true;
-api.createEmotionThermometer = async () => {thermometerCalls += 1; return {};};
-api.createDiary = async () => {diaryCalls += 1; if (fail) throw Error('offline'); return {};};
+let checkinCalls = 0; let fail = true;
+api.createCheckin = async () => {checkinCalls += 1; if (fail) throw Error('offline'); return {};};
 login('alice'); page.onShow(); await settle();
-assert.equal(thermometerCalls, 1); assert.equal(diaryCalls, 1);
-assert.equal(storage.get('safehome_home_micro_records')[0].sync_stage, 'diary');
+assert.equal(checkinCalls, 1);
+assert.equal(storage.get('safehome_home_micro_records')[0].sync_stage, 'checkin');
+assert.equal(storage.get('safehome_home_micro_records')[0].owner_id, 'alice');
 login('bob'); page.onShow(); await settle();
-assert.equal(thermometerCalls, 1); assert.equal(diaryCalls, 1);
+assert.equal(checkinCalls, 1);
 fail = false; login('alice'); page.onShow(); await settle();
-assert.equal(thermometerCalls, 1); assert.equal(diaryCalls, 2);
+assert.equal(checkinCalls, 2);
 assert.equal(storage.get('safehome_home_micro_records').length, 0);
 """,
     "late_snapshot_and_bootstrap": r"""

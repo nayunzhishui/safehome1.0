@@ -765,7 +765,7 @@ def test_p13_02_static_contracts_and_visual_guardrails():
     assert 'title: "我的记录与节奏"' in prof_js
     assert 'title: "支持与安全"' in prof_js
     assert 'title: "说明与隐私"' in prof_js
-    assert "/subpackages/staff/pages/support-assistant/index" in _read("subpackages/staff/pages/supervision/index.js")
+    assert "/subpackages/staff/pages/researcher-dashboard/index" in _read("subpackages/staff/pages/supervision/index.js")
 
     # 5. settings-detail 4-tab segment bar
     sd_wxml = _read("subpackages/tools/pages/settings-detail/index.wxml")

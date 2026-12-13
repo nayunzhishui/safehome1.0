@@ -79,6 +79,7 @@
     <view class="micro-scale" aria-hidden="true"><text>0 很平稳</text><text>10 快顶不住</text></view>
     <button class="p3-btn p3-btn--primary" disabled="{{!afterSet || saving}}" loading="{{saving}}" bindtap="onRecord">记下这次降温</button>
     <text wx:if="{{afterMessage}}" class="micro-after__msg" role="status">{{afterMessage}}</text>
+    <button wx:if="{{!loggedIn && afterMessage}}" class="p3-btn p3-btn--secondary" bindtap="onLoginClaim">登录后保存到我的图谱</button>
     <view wx:if="{{progress}}" class="micro-progress" aria-label="个人养育压力模式图谱进度">
       <view class="micro-progress__track" aria-hidden="true">
         <view class="micro-progress__fill" style="width: {{progress.percent}}%;"></view>

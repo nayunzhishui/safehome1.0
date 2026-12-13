@@ -416,8 +416,8 @@ async function settle() {{
   await settle();
   assert.equal(page.data.pendingReviewBlocked, false);
   assert.equal(page.data.showPendingPreviewBanner, false);
-  assert.equal(page.data.sceneReplyGuides.length, 15);
-  assert.equal(page.data.recentDiarySnippets.length, 1);
+  assert.equal(page.data.sceneReplyGuides.length, 7);
+  assert.equal(page.data.recentDiarySnippets.length, 0);
 
   // Referee l1 -> l2 -> l3
   page.toggleExternalizeThought();
@@ -486,8 +486,11 @@ async function settle() {{
   page.togglePinSoothingQuote({{ currentTarget: {{ dataset: {{ id: page.data.soothingLibrary[0].id }} }} }});
   assert.equal(page.data.soothingLibrary[0].isPinned, true);
 
-  // Phrases: l1 flip/save/filter -> l2 diary snippet & custom card -> l3 effective_phrases & tweak
+  // Phrases: lazy-loads phrase library & diary snippets on entry, then l1 -> l2 -> l3
   page.switchWorkshop({{ currentTarget: {{ dataset: {{ workshop: "phrases" }} }} }});
+  await settle();
+  assert.equal(page.data.sceneReplyGuides.length, 15);
+  assert.equal(page.data.recentDiarySnippets.length, 1);
   page.switchTier({{ currentTarget: {{ dataset: {{ tier: "l1" }} }} }});
   page.saveCurrentSwapTonight();
   page.togglePhrasesSavedOnly();

@@ -70,6 +70,7 @@ Component({
     onResonate() { const p = this.data.peer || {}; if (!p.resonated && !p.busy) this.triggerEvent("resonate"); },
     onAfterChange(e) { this.triggerEvent("afterchange", { value: Number(e.detail.value) }); },
     onRecord() { if (this.data.afterSet && !this.data.saving) this.triggerEvent("record", { value: this.data.afterValue }); },
+    onLoginClaim() { this.triggerEvent("loginclaim"); },
     onWeekly() { this.triggerEvent("weekly"); },
     onReminder() { this.triggerEvent("reminder", { value: !this.data.reminderOn }); },
   },

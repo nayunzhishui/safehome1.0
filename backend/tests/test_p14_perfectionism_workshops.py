@@ -555,7 +555,7 @@ function loadPage(relative) {
   ta.openGridRelatedCard({ currentTarget: { dataset: { id: ta.data.gridRelatedCards[0].id, title: ta.data.gridRelatedCards[0].title } } });
   assert.ok(navigations[0].startsWith("/pages/task-detail/index?card_id="));
   navigations.length = 0;
-  ta.saveSelfCheckAndPractice();
+  await ta.saveSelfCheckAndPractice();
   assert.ok(navigations[0].startsWith("/pages/training-card/index?mode=perfectionism&card_ids="));
 
   // 5. Release env: card_ids=pp_inner_referee stays in perfectionism guided mode via isPerfectionismCard (no redirect to task-detail),

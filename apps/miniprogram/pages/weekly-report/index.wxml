@@ -100,6 +100,7 @@
 <view wx:if="{{wk.hasNext}}" class="wk-next"><text class="wk-next-k">下周可以继续的一小步</text><text wx:if="{{wk.nextTxt}}" class="wk-next-t">{{wk.nextTxt}}</text><button wx:if="{{report.next_week_support}}" class="p3-btn p3-btn--primary wk-next-b" bindtap="openNextWeekSupport">{{report.next_week_support.label || '查看紧急安全指引'}}</button></view>
 <button wx:if="{{!isHighRisk}}" class="wk-deep" data-tab="deep" bindtap="switchTab"><text class="wk-deep-t">查看 7 / 30 / 90 天可视化模式图谱</text><p3-icon name="chevron-right" size="24" tone="ink" /></button>
 <view class="wk-acts">
+<button wx:if="{{!isHighRisk}}" class="p3-btn p3-btn--secondary" bindtap="openNextWeekAnchor">把高频场景设为下周锚点 ›</button>
 <button class="p3-btn p3-btn--secondary" bindtap="refreshReport">刷新复盘</button>
 <button wx:if="{{!isHighRisk}}" class="p3-btn p3-btn--quiet wk-link" bindtap="openGrowthDashboard">查看长期成长档案明细 ›</button>
 <button class="p3-btn p3-btn--quiet" bindtap="goHome">回到首页</button>
