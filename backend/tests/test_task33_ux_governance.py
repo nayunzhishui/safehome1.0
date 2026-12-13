@@ -225,3 +225,40 @@ def test_reused_submission_id_rejects_secondary_field_changes(tmp_path, monkeypa
         conflict = client.post(path, headers=request_headers, json=changed)
         assert conflict.status_code == 409
         assert conflict.get_json()["error"]["code"] == "idempotency_conflict"
+
+
+def test_ux_pending_checks_never_count_as_passed_and_workbench_total_is_unpaged(tmp_path, monkeypatch):
+    app = _fresh_app(tmp_path, monkeypatch)
+    headers = _actors(app)["admin-t33"]
+    client = app.test_client()
+    base = "/api/ux-governance"
+    for status in ("passed", "manual_required", "not_run"):
+        results = _passed_results()
+        results["contrast"]["status"] = status
+        response = client.post(base + "/audits", headers=headers, json={"results": results})
+        assert response.status_code == 201
+        if status != "passed":
+            assert response.get_json()["data"]["status"] == status
+    evidence = client.post(base + "/evidence-packages", headers=headers).get_json()["data"]
+    assert evidence["automated_audits"] == {"total": 3, "passed": 1}
+    for offset, expected in ((1, 1), (3, 0)):
+        data = client.get(f"{base}/workbench?limit=1&offset={offset}", headers=headers).get_json()["data"]
+        assert data["total"] == data["audit_runs_total"] == 3
+        assert data["window_count"] == len(data["audit_runs"]) == expected
+        assert data["evidence_packages_total"] == 1
+
+
+def test_ux_rejects_invalid_counts_without_recording_an_audit(tmp_path, monkeypatch):
+    app = _fresh_app(tmp_path, monkeypatch)
+    headers = _actors(app)["admin-t33"]
+    client = app.test_client()
+    base = "/api/ux-governance"
+    for name in ("checked", "issues"):
+        for invalid in (True, -1, 3.4, {}, [], None, "", "NaN", "9" * 5000):
+            results = _passed_results()
+            results["contrast"][name] = invalid
+            assert client.post(base + "/audits", headers=headers, json={"results": results}).status_code == 400
+    assert client.post(base + "/audits", headers=headers, json=[{}]).status_code == 400
+    for query in ("limit=x", "limit=0", "offset=-1"):
+        assert client.get(base + "/workbench?" + query, headers=headers).status_code == 400
+    assert client.get(base + "/workbench", headers=headers).get_json()["data"]["total"] == 0

@@ -320,6 +320,10 @@ def test_participant_complaint_has_impact_analysis_independent_resolution_and_me
                 "SELECT * FROM messages WHERE source_type = 'therapeutic_assessment_quality_incident' AND source_id = ?",
                 (incident["id"],),
             ).fetchone()
+    assert incident["has_feedback"] is True
+    assert "idempotency_key" not in incident and "reporter_user_id" not in incident
+    assert analyzed.get_json()["data"]["feedback_id"] == feedback["id"]
+    assert resolved.get_json()["data"]["has_feedback"] is True
     assert reported.status_code == 201
     assert analyzed.status_code == 200
     assert resolved.status_code == 200
@@ -392,7 +396,7 @@ def test_migration_plan_verify_and_rollback_are_safe(tmp_path, monkeypatch):
     script = BACKEND / "scripts" / "migrate_task38_f12_quality_supervision.py"
     for action in ("plan", "verify", "rollback"):
         result = subprocess.run(
-            [sys.executable, str(script), action],
+            [sys.executable, "-B", str(script), action],
             cwd=ROOT,
             env=env,
             capture_output=True,

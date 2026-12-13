@@ -826,7 +826,7 @@ def review_run(actor: dict, run_id: str, data: dict) -> dict:
     notes = data.get("notes")
     if (
         not isinstance(decision, str) or decision not in REVIEW_DECISIONS
-        or not evidence_path or len(evidence_path) > 500 or ".." in evidence_path
+        or not evidence_path or len(evidence_path) > 191 or ".." in evidence_path
         or (notes is not None and not isinstance(notes, str))
     ):
         raise OfflineBenchmarkError("review_invalid", "复核决定或证据路径无效")
@@ -854,9 +854,10 @@ def review_run(actor: dict, run_id: str, data: dict) -> dict:
 
 
 def disable_runtime(actor: dict, data: dict) -> dict:
-    reason = str(data.get("reason") or "").strip()
-    if len(reason) < 5 or len(reason) > 500:
-        raise OfflineBenchmarkError("disable_reason_invalid", "停用原因需为5至500字")
+    reason = data.get("reason")
+    reason = reason.strip() if isinstance(reason, str) else ""
+    if not 5 <= len(reason) <= 191:
+        raise OfflineBenchmarkError("disable_reason_invalid", "停用原因需为5至191字")
     timestamp = now_iso()
     with get_connection() as conn:
         if lock_benchmark_runtime(conn):

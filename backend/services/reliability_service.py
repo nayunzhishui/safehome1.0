@@ -195,13 +195,13 @@ def list_feature_flags(conn=None) -> list[dict]:
             conn.close()
 
 
-def workbench() -> dict:
+def workbench(args=None) -> dict:
     if not current_app.config.get("RELIABILITY_WORKBENCH_ENABLED", False):
         raise ReliabilityError("reliability_workbench_disabled", "当前环境未开启可靠性工作台。", 503)
     with get_connection() as conn:
+        jobs = _read_job_page(conn, args or {}, default_limit=100)
         flags = list_feature_flags(conn)
         events = rows_to_dicts(conn.execute("SELECT * FROM observability_events ORDER BY created_at DESC LIMIT 100").fetchall())
-        jobs = rows_to_dicts(conn.execute("SELECT * FROM reliable_jobs ORDER BY updated_at DESC LIMIT 100").fetchall())
         snapshots = rows_to_dicts(conn.execute("SELECT * FROM reliability_slo_snapshots ORDER BY created_at DESC LIMIT 20").fetchall())
         drills = rows_to_dicts(conn.execute("SELECT * FROM reliability_drill_runs ORDER BY created_at DESC LIMIT 20").fetchall())
         packages = rows_to_dicts(conn.execute("SELECT * FROM reliability_evidence_packages ORDER BY created_at DESC LIMIT 20").fetchall())
@@ -210,7 +210,8 @@ def workbench() -> dict:
         "registry": _registry(),
         "task36_integration": _task36_registry(),
         "recent_events": [_expand(item) for item in events],
-        "jobs": [_expand(item) for item in jobs],
+        "jobs": jobs["items"],
+        "total": jobs["total"], "limit": jobs["limit"], "offset": jobs["offset"],
         "feature_flags": flags,
         "slo_snapshots": [_expand(item) for item in snapshots],
         "drill_runs": [_expand(item) for item in drills],
@@ -555,9 +556,30 @@ def recover_job(actor: dict, job_id: str, payload: dict) -> dict:
         return _job_dict(_get_job(conn, job_id))
 
 
-def list_jobs() -> list[dict]:
+def _read_job_page(conn, args, *, default_limit: int) -> dict:
+    limit = _integer_field(args, "limit", default_limit)
+    offset = _integer_field(args, "offset", 0)
+    if not 1 <= limit <= 200 or not 0 <= offset <= 2**31 - 1:
+        raise ReliabilityError("validation_error", "任务分页参数超出范围。")
+    status = args.get("status", "")
+    if not isinstance(status, str) or status not in JOB_STATUSES | {"", "all"}:
+        raise ReliabilityError("validation_error", "任务状态无效。")
+    where, params = (" WHERE status = ?", (status,)) if status in JOB_STATUSES else ("", ())
+    total = conn.execute("SELECT COUNT(*) AS total FROM reliable_jobs" + where, params).fetchone()["total"]
+    rows = conn.execute(
+        "SELECT * FROM reliable_jobs" + where + " ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?",
+        (*params, limit, offset),
+    ).fetchall()
+    return {"items": [_job_dict(row) for row in rows], "total": total, "limit": limit, "offset": offset}
+
+
+def job_page(args) -> dict:
     with get_connection() as conn:
-        return [_job_dict(row) for row in conn.execute("SELECT * FROM reliable_jobs ORDER BY updated_at DESC LIMIT 200").fetchall()]
+        return _read_job_page(conn, args, default_limit=200)
+
+
+def list_jobs() -> list[dict]:
+    return job_page({})["items"]
 
 
 def _valid_flag_scope(roles) -> bool:
@@ -584,6 +606,17 @@ def _lock_flag_history(conn, flag_name: str, *, seed: dict | None = None) -> int
     if row is None:
         raise ReliabilityError("not_found", "没有找到目标功能开关版本。", 404)
     return int(row["version"])
+
+
+def _check_flag_version(payload: dict, current: int) -> None:
+    # Compare only against the latest locked row in this write transaction.
+    if "expected_version" not in payload:
+        return
+    expected = payload["expected_version"]
+    if type(expected) is not int or not 1 <= expected <= 2**31 - 1:
+        raise ReliabilityError("validation_error", "expected_version 必须是正整数。")
+    if expected != current:
+        raise ReliabilityError("flag_version_conflict", "功能开关已更新，请刷新后重试。", 409)
 
 
 def _append_flag_version(
@@ -625,6 +658,7 @@ def update_feature_flag(actor: dict, flag_name: str, payload: dict) -> dict:
         raise ReliabilityError("validation_error", "功能开关、角色范围、比例或原因无效。")
     with connection_scope() as conn:
         previous = _lock_flag_history(conn, flag_name, seed=spec)
+        _check_flag_version(payload, previous)
         return _append_flag_version(
             conn, actor, flag_name, previous=previous, enabled=int(enabled), scope=json_dumps(sorted(set(roles))),
             percent=percent, reason=reason,
@@ -639,6 +673,7 @@ def rollback_feature_flag(actor: dict, flag_name: str, payload: dict) -> dict:
         raise ReliabilityError("validation_error", "目标版本或回滚原因无效。")
     with connection_scope() as conn:
         previous = _lock_flag_history(conn, flag_name)
+        _check_flag_version(payload, previous)
         target = conn.execute(
             "SELECT * FROM feature_flag_versions WHERE flag_name = ? AND version = ?",
             (flag_name, target_version),

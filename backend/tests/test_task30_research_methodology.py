@@ -75,6 +75,7 @@ def test_registry_is_immutable_and_machine_checks_cover_all_measures(tmp_path, m
     same = _sync(client, headers)
     check = client.post("/api/research/methodology/checks/run", json={"version_id": version["id"]}, headers=headers["researcher-a"]).get_json()["data"]
     assert same["id"] == version["id"]
+    assert version["reused"] is False and same["reused"] is True
     assert check["worksheet_count"] == check["measure_count"] == 33
     assert check["hard_check_passed"] is True
     assert check["formal_freeze_ready"] is False and check["formal_freeze_recorded"] is False
@@ -128,6 +129,18 @@ def test_disable_is_admin_only_audited_and_blocks_future_runs(tmp_path, monkeypa
         with database.get_connection() as conn:
             actions = {row["action"] for row in conn.execute("SELECT action FROM audit_logs WHERE action LIKE 'research_methodology_%'").fetchall()}
     assert {"research_methodology_registry_synced", "research_methodology_workbench_disabled"} <= actions
+
+
+def test_methodology_reason_length_fails_before_disabling_or_auditing(tmp_path, monkeypatch):
+    app = _fresh_app(tmp_path, monkeypatch)
+    headers = _actors(app)["admin-a"]
+    client = app.test_client()
+    url = "/api/research/methodology/disable"
+    assert client.post(url, json={"reason": "关" * 192}, headers=headers).status_code == 400
+    assert client.post(url, json={"reason": "关" * 191}, headers=headers).status_code == 200
+    with app.app_context(), importlib.import_module("database").get_connection() as conn:
+        assert conn.execute("SELECT reason FROM research_methodology_runtime_control").fetchone()[0] == "关" * 191
+        assert conn.execute("SELECT COUNT(*) FROM audit_logs WHERE action='research_methodology_workbench_disabled'").fetchone()[0] == 1
 
 
 def test_config_forbids_programmatic_freeze_and_outcome_analysis(monkeypatch):

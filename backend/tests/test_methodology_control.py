@@ -86,12 +86,15 @@ def test_concurrent_sync_yields_one_immutable_receipt_and_audit(methodology, mon
         with app.test_client() as client:
             start.wait(timeout=5)
             response = client.post(BASE + "/versions/sync", headers=headers["admin-a"])
-            return response.status_code, (response.get_json() or {}).get("data", {}).get("id")
+            receipt = (response.get_json() or {}).get("data", {})
+            return response.status_code, receipt.get("id"), receipt.get("reused")
 
     with ThreadPoolExecutor(max_workers=3) as pool:
         results = list(pool.map(sync, range(3)))
-    assert {status for status, _ in results} == {200}
-    assert len({vid for _, vid in results}) == 1 and results[0][1]
+    assert {status for status, _, _ in results} == {200}
+    assert len({vid for _, vid, _ in results}) == 1 and results[0][1]
+    assert sum(reused is True for _, _, reused in results) == 2
+    assert sum(reused is False for _, _, reused in results) == 1
     with connect() as conn:
         assert conn.execute("SELECT COUNT(*) FROM research_methodology_versions").fetchone()[0] == 1
         assert conn.execute("SELECT COUNT(*) FROM audit_logs WHERE action='research_methodology_registry_synced'").fetchone()[0] == 1

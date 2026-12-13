@@ -14,12 +14,15 @@ import os
 import time
 from collections import Counter
 from contextlib import contextmanager
+from datetime import datetime, timedelta
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from flask import current_app
+from flask import Flask, current_app
 
 from database import get_connection, json_dumps, json_loads, new_id, now_iso, row_to_dict, write_audit_log
 from services.artifact_integrity_service import artifact_bytes
+from services.content_loader import clear_parsed_content_cache
 from services.feedback_service import generate_feedback
 from services.risk_service import check_text_risk
 from services.operations_reliability_service import (
@@ -135,9 +138,10 @@ def package_detail(package_id: str, *, expose_bundle: bool = False) -> dict:
     with get_connection() as conn:
         row = _package(conn, package_id)
         item = _decode_row(row, expose_bundle=expose_bundle)
-        item["reviews"] = [_decode_row(value) for value in conn.execute("SELECT * FROM operations_package_reviews WHERE package_id = ? AND stage = 'review' ORDER BY created_at", (package_id,)).fetchall()]
-        item["approvals"] = [_decode_row(value) for value in conn.execute("SELECT * FROM operations_package_reviews WHERE package_id = ? AND stage = 'approval' ORDER BY created_at", (package_id,)).fetchall()]
+        item["reviews"] = [_decode_row(value) for value in conn.execute("SELECT * FROM operations_package_reviews WHERE package_id = ? AND stage = 'review' AND created_at >= ? ORDER BY created_at", (package_id, item.get('submitted_at') or '')).fetchall()]
+        item["approvals"] = [_decode_row(value) for value in conn.execute("SELECT * FROM operations_package_reviews WHERE package_id = ? AND stage = 'approval' AND created_at >= ? ORDER BY created_at", (package_id, item.get('submitted_at') or '')).fetchall()]
         item["replay_runs"] = [_decode_row(value) for value in conn.execute("SELECT * FROM operations_replay_runs WHERE package_id = ? ORDER BY created_at DESC", (package_id,)).fetchall()]
+    item["runtime_impact"] = _runtime_scope()
     return item
 
 
@@ -151,6 +155,25 @@ def _artifact_target(relative_path: str) -> Path:
     except ValueError as exc:
         raise OperationsGovernanceError("artifact_path_forbidden", "制品路径超出受控内容目录。", 409) from exc
     return target
+
+
+def _replay_dependencies() -> dict[str, bytes]:
+    # These inputs are not deployable artifacts. Pin them separately for the replay.
+    try:
+        return {
+            name: artifact_bytes(path)
+            for name, path in {
+                "synthetic_content_replay_cases.json": CONTENT_REPLAY_PATH,
+                "emotion_vocabulary.json": _artifact_target("content/emotion_vocabulary.json"),
+                "writing_feedback_lexicon.json": _artifact_target("content/writing_feedback_lexicon.json"),
+            }.items()
+        }
+    except OSError as exc:
+        raise OperationsGovernanceError("replay_dependency_unavailable", "固定回放依赖不可用。", 503) from exc
+
+
+def _dependency_hashes(inputs: dict[str, bytes]) -> dict[str, str]:
+    return {name: hashlib.sha256(raw).hexdigest() for name, raw in inputs.items()}
 
 
 def _snapshot_manifest() -> dict:
@@ -171,6 +194,7 @@ def _snapshot_manifest() -> dict:
         "source_manifest_hash": source.get("manifest_hash"),
         "artifacts": artifacts,
         "fixed_replay_suites": source.get("fixed_replay_suites", []),
+        "replay_dependency_hashes": _dependency_hashes(_replay_dependencies()),
         "revision_policy": source.get("revision_policy"),
         "atomic_runtime_switch": True,
         "contains_participant_data": False,
@@ -180,6 +204,8 @@ def _snapshot_manifest() -> dict:
 
 
 def _verify_bundle(manifest: dict) -> None:
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("artifacts"), list):
+        raise OperationsGovernanceError("package_integrity_failed", "发布包清单结构无效。", 409)
     expected = manifest.get("bundle_hash")
     payload = dict(manifest)
     payload.pop("bundle_hash", None)
@@ -188,13 +214,17 @@ def _verify_bundle(manifest: dict) -> None:
         raise OperationsGovernanceError("package_integrity_failed", "发布包清单哈希不一致。", 409)
     required_types = {"content", "rule", "model", "dictionary", "prompt", "knowledge_index"}
     present = set()
-    for artifact in manifest.get("artifacts", []):
+    paths = set()
+    for artifact in manifest["artifacts"]:
+        if not isinstance(artifact, dict) or not isinstance(artifact.get("path"), str) or artifact["path"] in paths:
+            raise OperationsGovernanceError("package_integrity_failed", "发布包制品路径无效或重复。", 409)
+        paths.add(artifact["path"])
         present.add(artifact.get("artifact_type"))
         try:
             raw = base64.b64decode(artifact.get("bundle_b64", ""), validate=True)
-        except ValueError as exc:
+        except (TypeError, ValueError) as exc:
             raise OperationsGovernanceError("package_integrity_failed", "发布包制品编码无效。", 409) from exc
-        if hashlib.sha256(raw).hexdigest() != artifact.get("sha256") or len(raw) != int(artifact.get("size_bytes") or -1):
+        if hashlib.sha256(raw).hexdigest() != artifact.get("sha256") or len(raw) != artifact.get("size_bytes"):
             raise OperationsGovernanceError("package_integrity_failed", f"发布包制品损坏：{artifact.get('path')}", 409)
     if not required_types <= present:
         raise OperationsGovernanceError("package_artifact_coverage_incomplete", "发布包未覆盖全部必要制品类别。", 409, {"missing": sorted(required_types - present)})
@@ -252,10 +282,70 @@ def _wording_snapshot() -> dict:
     return snapshot
 
 
-def execute_fixed_replay(_package_item: dict, previous_run: dict | None = None) -> dict:
-    content_suite = _read_json(CONTENT_REPLAY_PATH, "content_replay_unavailable")
-    if content_suite.get("contains_real_data") is not False:
-        raise OperationsGovernanceError("replay_fixture_privacy_invalid", "固定回放集必须明确不含真实数据。", 409)
+def _verify_package(item: dict) -> None:
+    manifest = item.get("manifest")
+    _verify_bundle(manifest)
+    if item.get("manifest_hash") != manifest["bundle_hash"] or len(manifest["artifacts"]) != item.get("artifact_count"):
+        raise OperationsGovernanceError("package_integrity_failed", "发布包与登记摘要不一致。", 409)
+
+
+def _replay_binding(item: dict, dependencies: dict) -> dict:
+    return {"package_id": item["id"], "manifest_hash": item["manifest_hash"], "dependencies": dependencies}
+
+
+def _passed_replay(item: dict, latest: dict | None) -> bool:
+    if not latest or latest["status"] != "engineering_replay_passed_human_review_pending" or latest["high_severity_regressions"]:
+        return False
+    results = latest.get("results")
+    return (
+        isinstance(results, dict) and latest["snapshot_hash"] == _hash(results)
+        and results.get("binding") == _replay_binding(item, _dependency_hashes(_replay_dependencies()))
+    )
+
+
+def execute_fixed_replay(package_item: dict, previous_run: dict | None = None) -> dict:
+    _verify_package(package_item)
+    manifest = package_item["manifest"]
+    if not any(
+        suite.get("path") == "content/synthetic_content_replay_cases.json" and suite.get("contains_real_data") is False
+        for suite in manifest.get("fixed_replay_suites", [])
+    ):
+        raise OperationsGovernanceError("replay_suite_missing", "发布包未声明固定合成回放集。", 409)
+    inputs = _replay_dependencies()
+    dependencies = _dependency_hashes(inputs)
+    if manifest.get("replay_dependency_hashes", dependencies) != dependencies:
+        raise OperationsGovernanceError("replay_dependency_changed", "固定回放依赖版本已变更，请创建新包。", 409)
+    artifacts = {artifact["path"]: artifact for artifact in manifest["artifacts"]}
+    # Only these three packaged artifacts feed the fixed content suite. Never replace
+    # current_app's directory or publish the candidate while other requests run.
+    for name in ("risk_keywords.json", "training_cards.json", "feedback_rules.json"):
+        artifact = artifacts.get("content/" + name)
+        if not artifact:
+            raise OperationsGovernanceError("replay_artifact_missing", "缺少固定回放所需制品。", 409)
+        inputs[name] = base64.b64decode(artifact["bundle_b64"], validate=True)
+    try:
+        content_suite = json.loads(inputs.pop("synthetic_content_replay_cases.json"))
+        if content_suite.get("contains_real_data") is not False or not content_suite.get("cases"):
+            raise OperationsGovernanceError("replay_fixture_privacy_invalid", "必须提供非空的合成回放集。", 409)
+        with TemporaryDirectory(prefix="ops-replay-") as directory:
+            for name, raw in inputs.items():
+                (Path(directory) / name).write_bytes(raw)
+            sandbox = Flask(__name__, static_folder=None)
+            sandbox.config.update(current_app.config)
+            sandbox.config.update(CONTENT_DIR=Path(directory), CONTENT_GOVERNANCE_PUBLISH_ENABLED=False)
+            with sandbox.app_context():
+                try:
+                    return _replay_cases(content_suite, previous_run, _replay_binding(package_item, dependencies))
+                finally:
+                    # The parsed cache is keyed by absolute path; don't retain temporary entries.
+                    clear_parsed_content_cache()
+    except OperationsGovernanceError:
+        raise
+    except (TypeError, ValueError, KeyError, AttributeError) as exc:
+        raise OperationsGovernanceError("replay_artifact_invalid", "固定回放输入不完整或格式错误。", 409) from exc
+
+
+def _replay_cases(content_suite: dict, previous_run: dict | None, binding: dict) -> dict:
     results = []
     for case in content_suite.get("cases", []):
         text = str(case.get("text") or "")
@@ -273,6 +363,8 @@ def execute_fixed_replay(_package_item: dict, previous_run: dict | None = None) 
         results.append({"case_id": f"content:{case.get('case_id')}", "family": "recommendation_risk", "severity": "critical" if case.get("case_id") == "high-risk-block" else "medium", "passed": passed, "actual": actual, "expected": expected})
     wording = _wording_snapshot()
     previous_payload = (previous_run or {}).get("results") if previous_run else {}
+    if not isinstance(previous_payload, dict):
+        previous_payload = {}
     previous_cases = {item["case_id"]: item for item in (previous_payload or {}).get("cases", [])}
     previous_wording = (previous_payload or {}).get("wording_snapshot", {})
     behavior_regressions = []
@@ -291,13 +383,29 @@ def execute_fixed_replay(_package_item: dict, previous_run: dict | None = None) 
         "behavior_diff_count": len(behavior_regressions),
         "wording_diff_count": len(wording_diff_keys),
     }
-    stored_results = {"cases": results, "behavior_regressions": behavior_regressions, "wording_snapshot": wording, "wording_diff_keys": wording_diff_keys}
+    stored_results = {"binding": binding, "cases": results, "behavior_regressions": behavior_regressions, "wording_snapshot": wording, "wording_diff_keys": wording_diff_keys}
     return {"suite_version": str(content_suite.get("version")), "results": stored_results, "metrics": metrics, "snapshot_hash": _hash(stored_results)}
+
+
+def _claim_package(conn, item: dict) -> str:
+    # Compare-and-swap before any dependent write. The update serializes reviewers
+    # even when a partial approval leaves the package in the same status.
+    stamp = now_iso()
+    if stamp <= item["updated_at"]:
+        stamp = (datetime.fromisoformat(item["updated_at"]) + timedelta(microseconds=1)).isoformat()
+    changed = conn.execute(
+        """UPDATE operations_release_packages SET updated_at = ?
+           WHERE id = ? AND status = ? AND updated_at = ? AND manifest_hash = ?""",
+        (stamp, item["id"], item["status"], item["updated_at"], item["manifest_hash"]),
+    )
+    if changed.rowcount != 1:
+        raise OperationsGovernanceError("package_state_conflict", "发布包已发生变化，请刷新后重试。", 409)
+    return stamp
 
 
 def run_replay(actor: dict, package_id: str) -> dict:
     package_item = package_detail(package_id, expose_bundle=True)
-    _verify_bundle(package_item["manifest"])
+    _verify_package(package_item)
     previous_run = None
     previous_id = package_item.get("previous_package_id")
     if previous_id:
@@ -309,8 +417,8 @@ def run_replay(actor: dict, package_id: str) -> dict:
     wording = int(metrics.get("wording_diff_count") or 0)
     status = "blocked_high_severity_regression" if high else "engineering_replay_passed_human_review_pending"
     run_id = new_id("opsreplay")
-    timestamp = now_iso()
     with get_connection() as conn:
+        timestamp = _claim_package(conn, package_item)
         conn.execute(
             """INSERT INTO operations_replay_runs
                (id,package_id,suite_version,results_json,metrics_json,snapshot_hash,status,high_severity_regressions,wording_diff_count,contains_real_data,created_by,created_at)
@@ -329,12 +437,12 @@ def submit_package(actor: dict, package_id: str) -> dict:
         raise OperationsGovernanceError("package_submit_forbidden", "仅提出者或管理员可送审。", 403)
     if package_item["status"] not in {"proposed", "changes_requested"}:
         raise OperationsGovernanceError("invalid_package_transition", "当前发布包不能送审。", 409)
-    _verify_bundle(package_item["manifest"])
+    _verify_package(package_item)
     latest = package_item.get("replay_runs", [None])[0] if package_item.get("replay_runs") else None
-    if not latest or latest["status"] != "engineering_replay_passed_human_review_pending" or latest["high_severity_regressions"]:
+    if not _passed_replay(package_item, latest):
         raise OperationsGovernanceError("release_replay_gate_failed", "固定回放未通过或存在高严重度回归。", 409)
-    timestamp = now_iso()
     with get_connection() as conn:
+        timestamp = _claim_package(conn, package_item)
         conn.execute("UPDATE operations_release_packages SET status = 'under_review', submitted_at = ?, updated_at = ? WHERE id = ?", (timestamp, timestamp, package_id))
         write_audit_log(conn, "operations_package_submitted", actor["id"], "operations_release_package", package_id, {"replay_run_id": latest["id"]})
         conn.commit()
@@ -345,14 +453,16 @@ def review_package(actor: dict, package_id: str, payload: dict) -> dict:
     unknown = set(payload) - {"decision", "evidence_ref", "note"}
     decision = str(payload.get("decision") or "")
     evidence_ref = str(payload.get("evidence_ref") or "").strip()
-    if unknown or decision not in {"recommended", "changes_requested"} or not evidence_ref:
+    if unknown or decision not in {"recommended", "changes_requested"} or not evidence_ref or len(evidence_ref) > 191:
         raise OperationsGovernanceError("validation_error", "审核决定或证据引用无效。", details={"unknown_fields": sorted(unknown)})
     item = package_detail(package_id)
     if item["status"] != "under_review" or actor["id"] == item["proposed_by"]:
         raise OperationsGovernanceError("review_independence_required", "审核人与提出者必须分离，且发布包须处于审核中。", 409)
+    if any(approval["reviewer_id"] == actor["id"] for approval in item["approvals"]):
+        raise OperationsGovernanceError("review_approval_separation_required", "同一人不能同时完成审核和批准。", 409)
     review_id = new_id("opsreview")
-    timestamp = now_iso()
     with get_connection() as conn:
+        timestamp = _claim_package(conn, item)
         conn.execute("DELETE FROM operations_package_reviews WHERE package_id = ? AND stage = 'review' AND reviewer_id = ?", (package_id, actor["id"]))
         conn.execute(
             "INSERT INTO operations_package_reviews (id,package_id,stage,domain,decision,reviewer_id,reviewer_role,evidence_ref,note,created_at) VALUES (?,?,'review','cross_functional',?,?,?,?,?,?)",
@@ -370,7 +480,7 @@ def approve_package(actor: dict, package_id: str, payload: dict) -> dict:
     domain = str(payload.get("domain") or "")
     decision = str(payload.get("decision") or "")
     evidence_ref = str(payload.get("evidence_ref") or "").strip()
-    if unknown or domain not in DOMAIN_ROLES or decision not in {"approved", "rejected"} or not evidence_ref:
+    if unknown or domain not in DOMAIN_ROLES or decision not in {"approved", "rejected"} or not evidence_ref or len(evidence_ref) > 191:
         raise OperationsGovernanceError("validation_error", "批准领域、决定或证据引用无效。", details={"unknown_fields": sorted(unknown)})
     if actor.get("role") not in DOMAIN_ROLES[domain]:
         raise OperationsGovernanceError("approval_domain_forbidden", "当前角色不能代表该专业领域批准。", 403)
@@ -384,14 +494,14 @@ def approve_package(actor: dict, package_id: str, payload: dict) -> dict:
     if any(approval["reviewer_id"] == actor["id"] and approval["domain"] != domain for approval in item["approvals"]):
         raise OperationsGovernanceError("multi_domain_approval_independence_required", "同一人不能代表多个批准领域。", 409)
     approval_id = new_id("opsapproval")
-    timestamp = now_iso()
     with get_connection() as conn:
+        timestamp = _claim_package(conn, item)
         conn.execute("DELETE FROM operations_package_reviews WHERE package_id = ? AND stage = 'approval' AND domain = ? AND reviewer_id = ?", (package_id, domain, actor["id"]))
         conn.execute(
             "INSERT INTO operations_package_reviews (id,package_id,stage,domain,decision,reviewer_id,reviewer_role,evidence_ref,note,created_at) VALUES (?,?,'approval',?,?,?,?,?,?,?)",
             (approval_id, package_id, domain, decision, actor["id"], actor["role"], evidence_ref, str(payload.get("note") or "")[:1000] or None, timestamp),
         )
-        rows = conn.execute("SELECT domain,decision,created_at FROM operations_package_reviews WHERE package_id = ? AND stage = 'approval' ORDER BY created_at", (package_id,)).fetchall()
+        rows = conn.execute("SELECT domain,decision,created_at FROM operations_package_reviews WHERE package_id = ? AND stage = 'approval' AND created_at >= ? ORDER BY created_at", (package_id, item.get('submitted_at') or '')).fetchall()
         latest = {}
         for row in rows:
             latest[row["domain"]] = row["decision"]
@@ -461,19 +571,59 @@ def _restore_files(backups: dict[Path, bytes | None]) -> None:
             os.replace(restore, target)
 
 
+def _runtime_scope() -> dict:
+    return {"scope": "operations_runtime_controls", "cross_module_enforcement_verified": False}
+
+
 def _set_runtime_control(conn, capability_id: str, package_id: str | None, state: str, reason_code: str, actor_id: str) -> None:
-    row = conn.execute("SELECT * FROM operations_runtime_controls WHERE capability_id = ?", (capability_id,)).fetchone()
+    row = conn.execute("SELECT state, version FROM operations_runtime_controls WHERE capability_id = ?", (capability_id,)).fetchone()
     timestamp = now_iso()
     if row:
-        conn.execute(
-            "UPDATE operations_runtime_controls SET previous_package_id = active_package_id, active_package_id = ?, state = ?, version = version + 1, reason_code = ?, changed_by = ?, changed_at = ?, production_release_approved = 0 WHERE capability_id = ?",
-            (package_id, state, reason_code, actor_id, timestamp, capability_id),
+        if row["state"] == "disabled_by_incident" and state != "disabled_by_incident":
+            raise OperationsGovernanceError(
+                "incident_disable_active", "该能力仍处于应急停用状态，须先按事件流程明确解禁。", 409,
+                {"capability_id": capability_id, "state": row["state"], "runtime_impact": _runtime_scope()},
+            )
+        changed = conn.execute(
+            """UPDATE operations_runtime_controls
+               SET previous_package_id = active_package_id, active_package_id = ?, state = ?,
+                   version = version + 1, reason_code = ?, changed_by = ?, changed_at = ?, production_release_approved = 0
+               WHERE capability_id = ? AND version = ? AND state = ?""",
+            (package_id, state, reason_code, actor_id, timestamp, capability_id, row["version"], row["state"]),
         )
+        if changed.rowcount != 1:
+            raise OperationsGovernanceError("runtime_state_conflict", "能力状态已变化，请刷新后重试。", 409)
     else:
-        conn.execute(
-            "INSERT INTO operations_runtime_controls (capability_id,active_package_id,previous_package_id,state,version,reason_code,changed_by,changed_at,production_release_approved) VALUES (?,?,NULL,?,1,?,?,?,0)",
-            (capability_id, package_id, state, reason_code, actor_id, timestamp),
-        )
+        try:
+            conn.execute(
+                "INSERT INTO operations_runtime_controls (capability_id,active_package_id,previous_package_id,state,version,reason_code,changed_by,changed_at,production_release_approved) VALUES (?,?,NULL,?,1,?,?,?,0)",
+                (capability_id, package_id, state, reason_code, actor_id, timestamp),
+            )
+        except Exception as exc:
+            if "unique" in str(exc).lower() or "duplicate" in str(exc).lower():
+                raise OperationsGovernanceError("runtime_state_conflict", "能力控制记录已变化，请刷新后重试。", 409) from exc
+            raise
+
+
+@contextmanager
+def _switch_bundle(item: dict, state: str, reason: str, actor_id: str):
+    # Never stage files before reserving the package and all controls, including
+    # the incident gate. These changes remain uncommitted until file I/O succeeds.
+    _verify_package(item)
+    with _release_lock():
+        backups = {}
+        try:
+            with get_connection() as conn:
+                timestamp = _claim_package(conn, item)
+                for capability_id in sorted(item["capability_ids"]):
+                    _set_runtime_control(conn, capability_id, item["id"], state, reason, actor_id)
+                yield conn, timestamp
+                backups = _apply_bundle(item["manifest"])
+                conn.commit()
+        except Exception:
+            if backups:
+                _restore_files(backups)
+            raise
 
 
 def _release_gate(item: dict, actor: dict, payload: dict) -> None:
@@ -483,7 +633,7 @@ def _release_gate(item: dict, actor: dict, payload: dict) -> None:
     if actor["id"] in participant_ids:
         raise OperationsGovernanceError("release_actor_independence_required", "发布执行人与提出、审核和批准人员必须分离。", 409)
     latest = item.get("replay_runs", [None])[0] if item.get("replay_runs") else None
-    if not latest or latest["status"] != "engineering_replay_passed_human_review_pending" or latest["high_severity_regressions"]:
+    if not _passed_replay(item, latest):
         raise OperationsGovernanceError("release_replay_gate_failed", "发布前固定回放门禁未通过。", 409)
     if item["target_environment"] == "local_synthetic":
         if not current_app.config.get("OPERATIONS_LOCAL_RELEASE_ENABLED", False) or payload.get("confirmation") != "LOCAL_SYNTHETIC_RELEASE_ONLY":
@@ -500,22 +650,11 @@ def _release_gate(item: dict, actor: dict, payload: dict) -> None:
 def release_package(actor: dict, package_id: str, payload: dict) -> dict:
     item = package_detail(package_id, expose_bundle=True)
     _release_gate(item, actor, payload)
-    _verify_bundle(item["manifest"])
-    with _release_lock():
-        backups = _apply_bundle(item["manifest"])
-        try:
-            with get_connection() as conn:
-                conn.execute("UPDATE operations_release_packages SET status = 'superseded', updated_at = ? WHERE status = 'active_local_synthetic' AND id <> ?", (now_iso(), package_id))
-                state = "active_local_synthetic" if item["target_environment"] == "local_synthetic" else "active_production"
-                timestamp = now_iso()
-                conn.execute("UPDATE operations_release_packages SET status = ?, released_by = ?, released_at = ?, updated_at = ?, production_release_approved = ? WHERE id = ?", (state, actor["id"], timestamp, timestamp, int(item["target_environment"] == "production_candidate"), package_id))
-                for capability_id in item["capability_ids"]:
-                    _set_runtime_control(conn, capability_id, package_id, state, "package_release", actor["id"])
-                write_audit_log(conn, "operations_package_released", actor["id"], "operations_release_package", package_id, {"target_environment": item["target_environment"], "manifest_hash": item["manifest_hash"], "production_release_approved": item["target_environment"] == "production_candidate"})
-                conn.commit()
-        except Exception:
-            _restore_files(backups)
-            raise
+    state = "active_local_synthetic" if item["target_environment"] == "local_synthetic" else "active_production"
+    with _switch_bundle(item, state, "package_release", actor["id"]) as (conn, timestamp):
+        conn.execute("UPDATE operations_release_packages SET status = 'superseded', updated_at = ? WHERE status = ? AND id <> ?", (timestamp, state, package_id))
+        conn.execute("UPDATE operations_release_packages SET status = ?, released_by = ?, released_at = ?, updated_at = ?, production_release_approved = ? WHERE id = ?", (state, actor["id"], timestamp, timestamp, int(item["target_environment"] == "production_candidate"), package_id))
+        write_audit_log(conn, "operations_package_released", actor["id"], "operations_release_package", package_id, {"target_environment": item["target_environment"], "manifest_hash": item["manifest_hash"], "production_release_approved": item["target_environment"] == "production_candidate"})
     return package_detail(package_id)
 
 
@@ -526,13 +665,13 @@ def change_package_state(actor: dict, package_id: str, action: str, payload: dic
     if set(payload) - {"reason_code"} or not reason:
         raise OperationsGovernanceError("validation_error", "必须提供固定原因代码，且不得附带参与者文本。")
     item = package_detail(package_id, expose_bundle=True)
-    timestamp = now_iso()
     if action == "pause":
         if item["status"] not in {"active_local_synthetic", "active_production"}:
             raise OperationsGovernanceError("invalid_package_transition", "只有活动发布包可以暂停。", 409)
         with get_connection() as conn:
+            timestamp = _claim_package(conn, item)
             conn.execute("UPDATE operations_release_packages SET status = 'paused', paused_by = ?, paused_at = ?, pause_reason_code = ?, updated_at = ? WHERE id = ?", (actor["id"], timestamp, reason, timestamp, package_id))
-            for capability_id in item["capability_ids"]:
+            for capability_id in sorted(item["capability_ids"]):
                 _set_runtime_control(conn, capability_id, package_id, "paused", reason, actor["id"])
             write_audit_log(conn, "operations_package_paused", actor["id"], "operations_release_package", package_id, {"reason_code": reason})
             conn.commit()
@@ -540,25 +679,17 @@ def change_package_state(actor: dict, package_id: str, action: str, payload: dic
         if item["status"] != "paused" or item.get("paused_by") == actor["id"]:
             raise OperationsGovernanceError("resume_independence_required", "恢复人与暂停人必须分离，且发布包须处于暂停状态。", 409)
         latest = item.get("replay_runs", [None])[0] if item.get("replay_runs") else None
-        if not latest or latest["created_at"] <= (item.get("paused_at") or "") or latest["high_severity_regressions"]:
+        if not _passed_replay(item, latest) or latest["created_at"] <= (item.get("paused_at") or ""):
             raise OperationsGovernanceError("fresh_replay_required", "恢复前必须在暂停后重新通过固定回放。", 409)
-        with _release_lock():
-            backups = _apply_bundle(item["manifest"])
-            try:
-                with get_connection() as conn:
-                    state = "active_local_synthetic" if item["target_environment"] == "local_synthetic" else "active_production"
-                    conn.execute("UPDATE operations_release_packages SET status = ?, updated_at = ? WHERE id = ?", (state, timestamp, package_id))
-                    for capability_id in item["capability_ids"]:
-                        _set_runtime_control(conn, capability_id, package_id, state, reason, actor["id"])
-                    write_audit_log(conn, "operations_package_resumed", actor["id"], "operations_release_package", package_id, {"reason_code": reason, "replay_run_id": latest["id"]})
-                    conn.commit()
-            except Exception:
-                _restore_files(backups)
-                raise
+        state = "active_local_synthetic" if item["target_environment"] == "local_synthetic" else "active_production"
+        with _switch_bundle(item, state, reason, actor["id"]) as (conn, timestamp):
+            conn.execute("UPDATE operations_release_packages SET status = ?, updated_at = ? WHERE id = ?", (state, timestamp, package_id))
+            write_audit_log(conn, "operations_package_resumed", actor["id"], "operations_release_package", package_id, {"reason_code": reason, "replay_run_id": latest["id"]})
     else:
         if item["status"] not in {"paused", "superseded"}:
             raise OperationsGovernanceError("invalid_package_transition", "只有暂停或已替代发布包可以退役。", 409)
         with get_connection() as conn:
+            timestamp = _claim_package(conn, item)
             conn.execute("UPDATE operations_release_packages SET status = 'retired', retired_by = ?, retired_at = ?, updated_at = ? WHERE id = ?", (actor["id"], timestamp, timestamp, package_id))
             write_audit_log(conn, "operations_package_retired", actor["id"], "operations_release_package", package_id, {"reason_code": reason})
             conn.commit()
@@ -575,23 +706,15 @@ def rollback_runtime(actor: dict, payload: dict) -> dict:
     target = package_detail(target_id, expose_bundle=True)
     if target["status"] not in {"superseded", "active_local_synthetic", "paused"} or target["target_environment"] != "local_synthetic":
         raise OperationsGovernanceError("rollback_target_invalid", "目标包不是可恢复的本地合成不可变发布包。", 409)
-    _verify_bundle(target["manifest"])
-    with _release_lock():
-        backups = _apply_bundle(target["manifest"])
-        try:
-            with get_connection() as conn:
-                current = conn.execute("SELECT id FROM operations_release_packages WHERE status = 'active_local_synthetic' AND id <> ?", (target_id,)).fetchone()
-                if current:
-                    conn.execute("UPDATE operations_release_packages SET status = 'superseded', updated_at = ? WHERE id = ?", (now_iso(), current["id"]))
-                conn.execute("UPDATE operations_release_packages SET status = 'active_local_synthetic', updated_at = ? WHERE id = ?", (now_iso(), target_id))
-                for capability_id in target["capability_ids"]:
-                    _set_runtime_control(conn, capability_id, target_id, "active_local_synthetic", reason, actor["id"])
-                write_audit_log(conn, "operations_runtime_rolled_back", actor["id"], "operations_release_package", target_id, {"reason_code": reason, "manifest_hash": target["manifest_hash"], "previous_active_package_id": current["id"] if current else None})
-                conn.commit()
-        except Exception:
-            _restore_files(backups)
-            raise
-    return {"active_package_id": target_id, "state": "active_local_synthetic", "manifest_hash": target["manifest_hash"], "atomic_pointer_switch": True, "artifact_restore_verified": True, "production_release_approved": False}
+    with _switch_bundle(target, "active_local_synthetic", reason, actor["id"]) as (conn, timestamp):
+        current = conn.execute("SELECT id FROM operations_release_packages WHERE status = 'active_local_synthetic' AND id <> ?", (target_id,)).fetchone()
+        if current:
+            changed = conn.execute("UPDATE operations_release_packages SET status = 'superseded', updated_at = ? WHERE id = ? AND status = 'active_local_synthetic'", (timestamp, current["id"]))
+            if changed.rowcount != 1:
+                raise OperationsGovernanceError("package_state_conflict", "活动包已变化，请刷新后重试。", 409)
+        conn.execute("UPDATE operations_release_packages SET status = 'active_local_synthetic', updated_at = ? WHERE id = ?", (timestamp, target_id))
+        write_audit_log(conn, "operations_runtime_rolled_back", actor["id"], "operations_release_package", target_id, {"reason_code": reason, "manifest_hash": target["manifest_hash"], "previous_active_package_id": current["id"] if current else None})
+    return {"runtime_impact": _runtime_scope(), "active_package_id": target_id, "state": "active_local_synthetic", "manifest_hash": target["manifest_hash"], "atomic_pointer_switch": True, "artifact_restore_verified": True, "production_release_approved": False}
 
 
 def _rate(numerator: int, denominator: int) -> float | None:
@@ -601,28 +724,39 @@ def _rate(numerator: int, denominator: int) -> float | None:
 def create_monitor_snapshot(actor: dict, payload: dict) -> dict:
     if set(payload) - {"window_days", "environment"}:
         raise OperationsGovernanceError("validation_error", "监控快照只接受窗口与环境，不接受文本或自报结论。")
-    window_days = int(payload.get("window_days") or 30)
+    window_days = payload.get("window_days", 30)
+    if isinstance(window_days, str):
+        window_days = window_days.strip()
+        if len(window_days) <= 3 and window_days.isascii() and window_days.isdecimal():
+            window_days = int(window_days)
+    if type(window_days) is not int:
+        raise OperationsGovernanceError("validation_error", "监控窗口必须是 1 至 365 的整数。")
+
     environment = str(payload.get("environment") or "local_synthetic")
     if window_days < 1 or window_days > 365 or environment not in {"local_synthetic", "test_cloud", "production_observation"}:
         raise OperationsGovernanceError("validation_error", "监控窗口或环境无效。")
     registry = get_registry()
+    end = now_iso()
+    window = ((datetime.fromisoformat(end) - timedelta(days=window_days)).isoformat(), end)
     with get_connection() as conn:
-        observed_modules = {row["module"] for row in conn.execute("SELECT DISTINCT module FROM observability_events").fetchall()}
+        observed_modules = {row["module"] for row in conn.execute("SELECT DISTINCT module FROM observability_events WHERE created_at >= ? AND created_at <= ?", window).fetchall()}
         module_ids = {item["id"].removeprefix("capability.") for item in registry["capabilities"]}
         normalized_observed = {value.removeprefix("routes.") for value in observed_modules}
         coverage_rate = _rate(len(module_ids & normalized_observed), len(module_ids)) or 0.0
-        annotations = conn.execute("SELECT emotion_label, uncertain FROM offline_benchmark_annotations").fetchall()
+        annotations = conn.execute("SELECT emotion_label, uncertain FROM offline_benchmark_annotations WHERE created_at >= ? AND created_at <= ?", window).fetchall()
         unknown = sum(1 for row in annotations if row["emotion_label"] in {"unmapped", "unknown"} or bool(row["uncertain"]))
-        feedback_rows = conn.execute("SELECT evaluation FROM feedback_ledger WHERE status = 'active'").fetchall()
+        feedback_rows = conn.execute("SELECT evaluation FROM feedback_ledger WHERE status = 'active' AND created_at >= ? AND created_at <= ?", window).fetchall()
         non_conformity = sum(1 for row in feedback_rows if row["evaluation"] == "does_not_match")
         discomfort = sum(1 for row in feedback_rows if row["evaluation"] == "uncomfortable")
         recommendations = []
-        for row in conn.execute("SELECT recommended_card_ids_json FROM feedback_results").fetchall():
+        for row in conn.execute("SELECT recommended_card_ids_json FROM feedback_results WHERE created_at >= ? AND created_at <= ?", window).fetchall():
             recommendations.extend(json_loads(row["recommended_card_ids_json"], []))
         top_recommendation = max(Counter(recommendations).values(), default=0)
-        supervision_count = int(conn.execute("SELECT COUNT(*) AS count FROM supervision_requests").fetchone()["count"])
-        source_count = int(conn.execute("SELECT COUNT(*) AS count FROM emotion_diaries").fetchone()["count"]) + int(conn.execute("SELECT COUNT(*) AS count FROM assessment_results").fetchone()["count"])
+        supervision_count = int(conn.execute("SELECT COUNT(*) AS count FROM supervision_requests WHERE created_at >= ? AND created_at <= ?", window).fetchone()["count"])
+        source_count = int(conn.execute("SELECT COUNT(*) AS count FROM emotion_diaries WHERE created_at >= ? AND created_at <= ?", window).fetchone()["count"]) + int(conn.execute("SELECT COUNT(*) AS count FROM assessment_results WHERE created_at >= ? AND created_at <= ?", window).fetchone()["count"])
     metrics = {
+        "window_start": window[0],
+        "window_end": window[1],
         "coverage_rate": coverage_rate,
         "unknown_label_rate": _rate(unknown, len(annotations)),
         "recommendation_concentration": _rate(top_recommendation, len(recommendations)),
@@ -680,6 +814,7 @@ def _incident_detail(conn, incident_id: str) -> dict:
     if not row:
         raise OperationsGovernanceError("not_found", "运营事件不存在。", 404)
     item = _decode_row(row)
+    item["runtime_impact"] = _runtime_scope()
     item["notifications"] = [_decode_row(value) for value in conn.execute("SELECT * FROM operations_incident_notifications WHERE incident_id = ? ORDER BY created_at", (incident_id,)).fetchall()]
     return item
 
@@ -818,16 +953,41 @@ def public_status() -> dict:
     }
 
 
+def _attach_package_summaries(conn, packages: list[dict]) -> None:
+    if not packages:
+        return
+    by_id = {item["id"]: item for item in packages}
+    marks = ",".join("?" for _ in by_id)
+    for item in packages:
+        item.update(approvals=[], replay_runs=[])
+    for row in conn.execute(
+        f"""SELECT id, package_id, domain, decision, reviewer_role, created_at
+            FROM operations_package_reviews WHERE stage = 'approval' AND package_id IN ({marks})
+            ORDER BY created_at, id""", tuple(by_id),
+    ):
+        item = by_id[row["package_id"]]
+        if row["created_at"] >= (item.get("submitted_at") or ""):
+            item["approvals"].append(_decode_row(row))
+    for row in conn.execute(
+        f"""SELECT id, package_id, suite_version, status, high_severity_regressions, wording_diff_count,
+                   created_at, snapshot_hash, metrics_json
+            FROM operations_replay_runs WHERE package_id IN ({marks})
+            ORDER BY created_at DESC, id DESC""", tuple(by_id),
+    ):
+        by_id[row["package_id"]]["replay_runs"].append(_decode_row(row))
+
+
 def workbench() -> dict:
     if not current_app.config.get("OPERATIONS_GOVERNANCE_WORKBENCH_ENABLED", False):
         raise OperationsGovernanceError("operations_workbench_disabled", "当前环境未开启运营治理工作台。", 503)
     with get_connection() as conn:
         packages = [_decode_row(row) for row in conn.execute("SELECT * FROM operations_release_packages ORDER BY created_at DESC LIMIT 30").fetchall()]
+        _attach_package_summaries(conn, packages)
         controls = [_decode_row(row) for row in conn.execute("SELECT * FROM operations_runtime_controls ORDER BY capability_id").fetchall()]
         snapshots = [_decode_row(row) for row in conn.execute("SELECT * FROM operations_monitor_snapshots ORDER BY created_at DESC LIMIT 20").fetchall()]
         incidents = [_incident_detail(conn, row["id"]) for row in conn.execute("SELECT id FROM operations_incidents ORDER BY reported_at DESC LIMIT 20").fetchall()]
         evidence = [_decode_row(row) for row in conn.execute("SELECT * FROM operations_evidence_packages ORDER BY created_at DESC LIMIT 20").fetchall()]
-    return {"registry": get_registry(), "asset_cards": get_asset_cards(), "packages": packages, "runtime_controls": controls, "monitor_snapshots": snapshots, "incidents": incidents, "evidence_packages": evidence, "production_release_approved": False}
+    return {"runtime_impact": _runtime_scope(), "registry": get_registry(), "asset_cards": get_asset_cards(), "packages": packages, "runtime_controls": controls, "monitor_snapshots": snapshots, "incidents": incidents, "evidence_packages": evidence, "production_release_approved": False}
 
 
 def create_evidence_package(actor: dict) -> dict:

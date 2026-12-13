@@ -419,21 +419,37 @@ def list_shadow_runs(actor: dict) -> dict:
     return {"items": [_decode_run(row) for row in rows]}
 
 
-def list_review_queue(actor: dict) -> dict:
+def list_review_queue(actor: dict, *, offset: int = 0, limit: int = 200) -> dict:
+    try:
+        offset, limit = int(offset), int(limit)
+        if not 0 <= offset <= 2**63 - 1 or limit < 1:
+            raise ValueError
+    except (ValueError, TypeError, OverflowError) as exc:
+        raise AffectShadowError("benchmark_page_invalid", "请提供非负偏移量和正整数页大小") from exc
+    limit = min(limit, 200)
+    scope = (
+        " FROM offline_model_review_queue q "
+        "JOIN offline_model_shadow_runs r ON r.id = q.shadow_run_id "
+        "WHERE (? IN ('admin', 'supervisor') OR r.created_by = ?) "
+    )
+    params = (actor["role"], actor["id"])
     with get_connection() as conn:
+        if getattr(conn, "provider", None) != "mysql":
+            conn.execute("BEGIN")
+        total = conn.execute("SELECT COUNT(*) AS total" + scope, params).fetchone()["total"]
         rows = rows_to_dicts(
             conn.execute(
                 "SELECT q.id, q.shadow_run_id, q.case_id, q.reason, q.status, "
-                "q.raw_text_included, q.created_at "
-                "FROM offline_model_review_queue q "
-                "JOIN offline_model_shadow_runs r ON r.id = q.shadow_run_id "
-                "WHERE (? IN ('admin', 'supervisor') OR r.created_by = ?) "
-                "ORDER BY q.created_at DESC LIMIT 200",
-                (actor["role"], actor["id"]),
+                "q.raw_text_included, q.created_at" + scope +
+                "ORDER BY q.created_at DESC, q.id DESC LIMIT ? OFFSET ?",
+                (*params, limit, offset),
             ).fetchall()
         )
     return {
         "items": rows,
+        "total": total,
+        "offset": offset,
+        "limit": limit,
         "raw_text_included": False,
         "participant_identifiers_included": False,
     }

@@ -3582,6 +3582,8 @@ export const GENERATED_API_ENDPOINTS = [
       "path_parameters": [],
       "query_parameters": [
         "limit",
+        "offset",
+        "q",
         "status"
       ],
       "body_fields": [],
@@ -3611,7 +3613,8 @@ export const GENERATED_API_ENDPOINTS = [
       "forbidden",
       "http_error",
       "internal_error",
-      "unauthorized"
+      "unauthorized",
+      "validation_error"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -18308,7 +18311,10 @@ export const GENERATED_API_ENDPOINTS = [
     "request": {
       "content_type": null,
       "path_parameters": [],
-      "query_parameters": [],
+      "query_parameters": [
+        "limit",
+        "offset"
+      ],
       "body_fields": [],
       "headers": [],
       "pagination": null,
@@ -19762,7 +19768,11 @@ export const GENERATED_API_ENDPOINTS = [
     "request": {
       "content_type": null,
       "path_parameters": [],
-      "query_parameters": [],
+      "query_parameters": [
+        "limit",
+        "offset",
+        "summary"
+      ],
       "body_fields": [],
       "headers": [],
       "pagination": null,
@@ -29333,7 +29343,10 @@ export const GENERATED_API_ENDPOINTS = [
     "request": {
       "content_type": null,
       "path_parameters": [],
-      "query_parameters": [],
+      "query_parameters": [
+        "limit",
+        "offset"
+      ],
       "body_fields": [],
       "headers": [],
       "pagination": null,

@@ -173,6 +173,25 @@ def test_review_and_disable_are_role_restricted_and_audited(tmp_path, monkeypatc
     assert {"offline_benchmark_run_created", "offline_benchmark_review_saved", "offline_benchmark_disabled"} <= actions
 
 
+def test_review_path_and_disable_reason_obey_storage_limit(tmp_path, monkeypatch):
+    app = _fresh_app(tmp_path, monkeypatch)
+    headers = _actors(app)
+    client = app.test_client()
+    base = "/api/research/benchmarks"
+    run = client.post(base + "/runs/network", headers=headers["researcher-a"]).get_json()["data"]
+    for length, status in ((192, 400), (191, 200)):
+        review = client.post(
+            f"{base}/runs/{run['id']}/reviews", headers=headers["supervisor-a"],
+            json={"decision": "engineering_reviewed", "evidence_path": "证" * length},
+        )
+        assert review.status_code == status
+        response = client.post(base + "/disable", headers=headers["admin-a"], json={"reason": "停" * length})
+        assert response.status_code == status
+    with app.app_context(), importlib.import_module("database").get_connection() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM offline_benchmark_reviews").fetchone()[0] == 1
+        assert conn.execute("SELECT COUNT(*) FROM audit_logs WHERE action='offline_benchmark_disabled'").fetchone()[0] == 1
+
+
 def test_disabled_config_and_production_replacement_flags_cannot_be_enabled(tmp_path, monkeypatch):
     app = _fresh_app(tmp_path, monkeypatch, enabled=False)
     headers = _actors(app)

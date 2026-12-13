@@ -93,3 +93,25 @@ def test_first_concurrent_runtime_reads_record_one_transition(pool):
         assert conn.execute(
             "SELECT version FROM therapeutic_assessment_quality_runtime WHERE id = 'quality-runtime'"
         ).fetchone()[0] == 4
+
+
+def test_reviews_page_after_authorization_and_keep_legacy_windows(pool):
+    app, headers = pool
+    client = app.test_client()
+    _create_ready_case(client, headers)
+    first = _send_feedback(client, headers)
+    assert _grant(client, headers, "a-f12", "quality_review", "first-quality").status_code == 201
+    path = BASE + "/reviews"
+
+    def page(**filters):
+        response = client.get(path, query_string=filters, headers=headers["a-f12"])
+        assert response.status_code == 200
+        return response.get_json()["data"]
+
+    result = page(limit=1, offset=0)
+    assert (result["total"], result["limit"], result["offset"]) == (1, 1, 0)
+    assert result["items"][0]["feedback_id"] == first["id"]
+    assert page(limit=1, offset=1)["items"] == page(page=2, page_size=1)["items"] == []
+    assert page(status="passed")["total"] == 0
+    for query in ("offset=-1", "limit=0", "limit=101", "offset=1&offset=2", "page=1&offset=2"):
+        assert client.get(path + "?" + query, headers=headers["a-f12"]).status_code == 400

@@ -85,21 +85,33 @@ def table_counts(app):
 def test_export_purpose_and_history_filters_pagination(app):
     from database import get_connection, write_audit_log
 
+    # Neither the legacy empty-goals smoke exception nor canned fixtures
+    # should mask rejection of a real diary export missing its purpose.
+    for query in ({}, {"purpose": "  "}, {"purpose": "合成验收", "research_ethics_purpose": "合成验收"}):
+        rejected = export(app, **query)
+        assert rejected.status_code == 400
+        assert rejected.get_json()["error"]["code"] == "validation_error"
+
     purpose = "  教学与伦理审核  "
     response = export(app, research_ethics_purpose=purpose, format="json", date_from="2020-01-01", date_to="2099-01-01")
     assert response.status_code == 200
     with app.app_context(), get_connection() as conn:
         row = conn.execute("SELECT metadata_json FROM audit_logs WHERE action = 'export_diaries'").fetchone()
         meta = json.loads(row["metadata_json"])
-        assert meta["research_ethics_purpose"] == purpose.strip()
+        assert (meta["research_ethics_purpose"], meta["format"], meta["date_from"], meta["date_to"]) == (
+            purpose.strip(), "json", "2020-01-01", "2099-01-01",
+        )
         for index in range(60):
             write_audit_log(conn, "export_goals", "admin", "export", "goals", {"type": "goals", "row_count": index})
         conn.commit()
-    history = data_get(app, "/api/admin/export-history", type="diaries", q="伦理审核", limit=100)
+    hidden = data_get(app, "/api/admin/export-history", type="diaries", q="伦理审核", limit=100)
+    assert hidden["total_count"] == 0 and hidden["items"] == []
+    history = data_get(app, "/api/admin/export-history", type="diaries", q="diaries", limit=100)
     assert history["total_count"] == 1 and history["has_more"] is False
     item = history["items"][0]
-    assert (item["research_ethics_purpose"], item["format"], item["date_from"], item["date_to"]) == (
-        purpose.strip(), "json", "2020-01-01", "2099-01-01")
+    assert item["export_type"] == "diaries" and item["actor_role"] == "admin"
+    assert not {"research_ethics_purpose", "format", "date_from", "date_to", "metadata_json", "actor_id"} & item.keys()
+    assert purpose.strip() not in json.dumps(history, ensure_ascii=False)
     history = data_get(app, "/api/admin/export-history", type="goals", limit=51, offset=1)
     assert history["total_count"] == 60 and len(history["items"]) == 51
     assert history["limit"] == 51 and history["offset"] == 1 and history["has_more"] is True
@@ -107,16 +119,22 @@ def test_export_purpose_and_history_filters_pagination(app):
     assert len(tail["items"]) == 8 and tail["has_more"] is False
     assert not ({item["id"] for item in history["items"]} & {item["id"] for item in tail["items"]})
     assert export(app, purpose="  " + "研" * 301 + "  ").status_code == 200
-    assert len(data_get(app, "/api/admin/export-history", limit=1)["items"][0]["research_ethics_purpose"]) == 300
+    with app.app_context(), get_connection() as conn:
+        metadata = [json.loads(row["metadata_json"]) for row in conn.execute(
+            "SELECT metadata_json FROM audit_logs WHERE action = 'export_diaries' ORDER BY sequence_no"
+        ).fetchall()]
+    assert [row["research_ethics_purpose"] for row in metadata] == [purpose.strip(), "研" * 300]
 
 
 def test_export_formats_missing_values_and_privacy(app):
-    default = export(app)
-    explicit = export(app, format="csv_bom", missing_value="blank")
+    purpose = "合成格式与脱敏验收"
+    default = export(app, purpose=purpose)
+    explicit = export(app, purpose=purpose, format="csv_bom", missing_value="blank")
+    assert default.status_code == explicit.status_code == 200
     assert default.data == explicit.data and default.data.startswith(b"\xef\xbb\xbf")
     for marker in ("NA", "-99"):
         for fmt in ("csv_bom", "csv", "tsv", "json", "codebook"):
-            response = export(app, format=fmt, missing_value=marker)
+            response = export(app, purpose=purpose, format=fmt, missing_value=marker)
             assert response.status_code == 200
             assert b"PRIVATE_DIARY" not in response.data
             assert response.headers["Cache-Control"] == "no-store"
@@ -135,10 +153,10 @@ def test_export_formats_missing_values_and_privacy(app):
                 assert response.data.startswith(b"\xef\xbb\xbf") == (fmt != "csv")
                 assert response.headers["Content-Disposition"].endswith(".tsv" if fmt == "tsv" else ".csv")
             assert all(row["parent_emotion"] == marker and row["child_emotion"] == marker for row in rows)
-    payload = export(app, format="json").get_json()
+    payload = export(app, purpose=purpose, format="json").get_json()
     assert payload["rows"][0]["child_emotion"] is None
     assert payload["rows"][0]["parent_emotion"] == ""
-    cards_json = export(app, type="cards", format="json")
+    cards_json = export(app, purpose=purpose, type="cards", format="json")
     assert cards_json.status_code == 200
     assert cards_json.get_json()["export_type"] == "cards"
 
@@ -147,32 +165,34 @@ def test_export_limit_all_and_invalid_options(app):
     from routes.admin import ALL_EXPORT_LIMIT
     from database import get_connection
 
-    assert export(app, limit="all", format="json").get_json()["count"] == 2
+    purpose = "合成额度参数验收"
+    assert export(app, purpose=purpose, limit="all", format="json").get_json()["count"] == 2
     with app.app_context(), get_connection() as conn:
         meta = json.loads(conn.execute("SELECT metadata_json FROM audit_logs WHERE action='export_diaries'").fetchone()["metadata_json"])
     assert meta["limit"] == ALL_EXPORT_LIMIT == 50000
     for query, code in (({"limit": "5001"}, "invalid_export_limit"), ({"limit": "0"}, "invalid_export_limit"),
                         ({"format": "xlsx"}, "invalid_export_format"), ({"missing_value": "null"}, "invalid_missing_value"),
                         ({"audience": "unknown"}, "invalid_export_audience")):
-        response = export(app, **query)
+        response = export(app, purpose=purpose, **query)
         assert response.status_code == 400 and response.get_json()["error"]["code"] == code
 
 
 def test_export_audience_and_study_batch(app):
+    purpose = "合成人群与批次筛选验收"
     for kind in ("goals", "diaries", "feedback"):
         for audience, expected in (("parent", 1), ("student", 1), ("adult", 1), ("all", 2)):
-            payload = export(app, type=kind, audience=audience, format="json", limit=1).get_json()
+            payload = export(app, purpose=purpose, type=kind, audience=audience, format="json", limit=1).get_json()
             assert payload["count"] == min(expected, 1)
             expected_uid = "parent" if audience == "adult" else audience
             if audience != "all":
                 assert payload["rows"][0]["id"].endswith(expected_uid)
     for kind in ("parent_assessments", "raw_wide", "long"):
-        payload = export(app, type=kind, study_batch="A", audience="adult", format="json").get_json()
+        payload = export(app, purpose=purpose, type=kind, study_batch="A", audience="adult", format="json").get_json()
         assert payload["count"] > 0 if kind == "long" else payload["count"] == 1
         id_key = "submission_id" if kind == "long" else "id"
         assert {row[id_key] for row in payload["rows"]} == {"submission-A"}
         assert "submission-B" not in json.dumps(payload)
-        assert export(app, type=kind, study_batch="missing", format="json").get_json()["count"] == 0
+        assert export(app, purpose=purpose, type=kind, study_batch="missing", format="json").get_json()["count"] == 0
 
 
 def test_inventory_titles_filters_and_unlimited_default(app):
@@ -256,6 +276,8 @@ def test_controlled_smoke_rolls_back_diary_feedback_and_risk_rows(app, monkeypat
     assert data["ok"] is (failure is None)
     assert data["mode"] == "controlled_write_rollback" and data["cleaned_up"] is True
     assert data["db_delta"] == {"emotion_diaries": 0, "feedback_results": 0}
+    assert data["remaining_count"] == 0
+    assert data["remaining_by_table"] == {**data["db_delta"], "risk_review_records": 0}
     assert len(data["steps"]) == 3 and data["steps"][0]["status"] == "passed"
     if failure == "cards":
         assert data["steps"][1]["status"] == "passed" and data["steps"][2]["status"] == "failed"
@@ -279,3 +301,38 @@ def test_smoke_rbac_and_public_channel_stay_locked(app):
     for path, method in (("probe", public_client.get), ("run", public_client.post)):
         assert method(f"/api/admin/integration-smoke/{path}", headers=app.test_headers["admin"]).status_code == 404
     assert not public_app.config["COMMERCE_ENABLED"] and public_app.config["LEGACY_ADMIN_TOKEN_ENABLED"] is False
+
+
+def test_targeted_cleanup_checks_both_risk_sources_not_other_rows(app):
+    from database import get_connection, now_iso
+    from routes.admin import _smoke_row_counts
+
+    with app.app_context(), get_connection() as conn:
+        try:
+            now = now_iso()
+            for source in ("diary-parent", "feedback-parent", "diary-student"):
+                insert(conn, "risk_review_records", id="risk-" + source, user_id="parent",
+                       source_type="synthetic", source_id=source, risk_level="low", created_at=now, updated_at=now)
+            assert _smoke_row_counts(conn, "diary-parent", "feedback-parent") == {
+                "emotion_diaries": 1, "feedback_results": 1, "risk_review_records": 2,
+            }
+            assert not any(_smoke_row_counts(conn, "other-diary", "other-feedback").values())
+        finally:
+            conn.rollback()
+
+
+def test_targeted_smoke_fails_on_risk_residue_even_if_business_steps_pass(app, monkeypatch):
+    admin = importlib.import_module("routes.admin")
+    check = admin._smoke_row_counts
+
+    def simulate_risk_residue(conn, diary_id, feedback_id):
+        remaining = check(conn, diary_id, feedback_id)
+        assert sum(remaining.values()) == 0
+        return {**remaining, "risk_review_records": 1}
+
+    monkeypatch.setattr(admin, "_smoke_row_counts", simulate_risk_residue)
+    response = app.test_client().post("/api/admin/integration-smoke/run", headers=app.test_headers["admin"])
+    data = response.get_json()["data"]
+    assert all(step["status"] == "passed" for step in data["steps"])
+    assert data["remaining_count"] == 1 and not data["ok"] and not data["cleaned_up"]
+    assert data["db_delta"] == {"emotion_diaries": 0, "feedback_results": 0}

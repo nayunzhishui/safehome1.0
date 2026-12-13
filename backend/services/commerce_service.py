@@ -93,6 +93,12 @@ ORDER_COLUMNS = (
     "refunded_at",
     "updated_at",
 )
+# 列表不复用交易内部列，避免预支付凭据、用户标识、网关流水及快照进入响应。
+ADMIN_ORDER_COLUMNS = (
+    "id", "sku_id", "amount_fen", "paid_amount_fen", "currency", "platform",
+    "status", "reconcile_status", "created_at", "paid_at", "delivered_at",
+    "closed_at", "refunded_at", "expires_at",
+)
 ENTITLEMENT_COLUMNS = (
     "id",
     "user_id",
@@ -956,6 +962,19 @@ def handle_payment_success(
         }
 
 
+def _refund_result(order: dict, entitlements: list[dict], refund: dict | None) -> dict:
+    """按本单实际落库状态回执。迟到款可能根本未发权益，不能报已撤销。"""
+    completed = order["status"] == "refunded"
+    statuses = {item["status"] for item in entitlements}
+    return {
+        "order": order,
+        "entitlements": entitlements,
+        "refund": refund,
+        "refund_state": "completed" if completed else "pending",
+        "entitlements_revoked": completed and "revoked" in statuses and "active" not in statuses,
+    }
+
+
 def refund_order(actor_id: str, order_id: str, reason: str, provider=None) -> dict:
     """三阶段事务外 RPC 退款：
 
@@ -978,7 +997,7 @@ def refund_order(actor_id: str, order_id: str, reason: str, provider=None) -> di
             latest_refund = _load_latest_refund(conn, order_id)
             entitlements = _load_entitlements(conn, order_id, order["user_id"])
             conn.commit()
-            return {"order": order, "entitlements": entitlements, "refund": latest_refund}
+            return _refund_result(order, entitlements, latest_refund)
 
         refundable = (
             order["status"] in {"paid", "delivered"}
@@ -1019,11 +1038,9 @@ def refund_order(actor_id: str, order_id: str, reason: str, provider=None) -> di
             )
             conn.commit()
             updated_order = _order_dict(conn.execute(_order_select_sql("id = ?"), (order_id,)).fetchone())
-            return {
-                "order": updated_order,
-                "entitlements": _load_entitlements(conn, order_id, order["user_id"]),
-                "refund": refund_row,
-            }
+            return _refund_result(
+                updated_order, _load_entitlements(conn, order_id, order["user_id"]), refund_row
+            )
         conn.commit()
 
     out_refund_no = refund_row["out_refund_no"]
@@ -1083,7 +1100,7 @@ def refund_order(actor_id: str, order_id: str, reason: str, provider=None) -> di
                             order_id,
                             {"out_refund_no": out_refund_no, "provider_status": "PROCESSING"},
                         )
-                    conn.commit()
+                    # 在同一锁内读取回执，避免异步通知在三个读取之间提交。
                     updated_order = _order_dict(
                         conn.execute(_order_select_sql("id = ?"), (order_id,)).fetchone()
                     )
@@ -1098,11 +1115,8 @@ def refund_order(actor_id: str, order_id: str, reason: str, provider=None) -> di
                         order_id,
                         locked_order["user_id"],
                     )
-                return {
-                    "order": updated_order,
-                    "entitlements": entitlements,
-                    "refund": updated_refund,
-                }
+                    conn.commit()
+                return _refund_result(updated_order, entitlements, updated_refund)
             if provider_result.get("refunded") is False or explicit_status in {"FAILED", "CLOSED", "ABNORMAL"}:
                 fail_ts = now_iso()
                 with connection_scope() as conn:
@@ -1193,11 +1207,7 @@ def refund_order(actor_id: str, order_id: str, reason: str, provider=None) -> di
         )
         entitlements = _load_entitlements(conn, order_id, locked_order["user_id"])
 
-    return {
-        "order": updated_order,
-        "entitlements": entitlements,
-        "refund": updated_refund,
-    }
+    return _refund_result(updated_order, entitlements, updated_refund)
 
 
 def handle_refund_notification(
@@ -1333,24 +1343,68 @@ def close_expired_orders(now: str | None = None) -> int:
     return closed_count
 
 
-def list_admin_orders(limit: int = 50, status: str | None = None) -> list[dict]:
-    """纯只读管理端订单列表（严格零写库副作用）。"""
+# 退款按订单汇总，失败重试不重复计数；沿用 (order_id, status) 组合索引。
+_ADMIN_REFUND_STATUS = """
+    CASE
+        WHEN o.status = 'refunded' THEN 'refunded'
+        WHEN EXISTS (SELECT 1 FROM refunds r WHERE r.order_id = o.id AND r.status = 'pending')
+            THEN 'refund_pending'
+        WHEN EXISTS (SELECT 1 FROM refunds r WHERE r.order_id = o.id AND r.status = 'failed')
+            THEN 'refund_failed'
+        WHEN o.reconcile_status = 'late_paid_refund_pending' THEN 'refund_pending'
+        ELSE 'none'
+    END
+"""
+
+
+def list_admin_orders_page(
+    limit: int = 50, status: str | None = None, *, offset: int = 0, q: str | None = None
+) -> dict:
+    """纯只读；按订单号、商品编号片段或完整商户单号查找，不返回商户单号。"""
     bounded_limit = max(1, min(int(limit or 50), 200))
-    where_sql = ""
+    filters = []
     params: list = []
-    if status:
-        status_clean = str(status).strip()
-        if status_clean not in ORDER_STATUSES:
-            raise CommerceError("validation_error", "订单状态不合法。")
-        where_sql = "WHERE status = ?"
-        params.append(status_clean)
-    params.append(bounded_limit)
+    status = (status or "").strip()
+    if status in ORDER_STATUSES:
+        filters.append("o.status = ?")
+        params.append(status)
+    elif status in {"late_paid_pending_refund", "late_paid_refund_pending", "late_paid_fulfilled"}:
+        # 迟到款保留原订单状态，工作台别名只映射到已有的对账列。
+        filters.append("o.reconcile_status = ?")
+        params.append("late_paid_refund_pending" if status == "late_paid_pending_refund" else status)
+    elif status in {"refund_pending", "refund_failed"}:
+        filters.append(f"({_ADMIN_REFUND_STATUS}) = ?")
+        params.append(status)
+    elif status:
+        raise CommerceError("validation_error", "订单状态不合法。")
+    query = (q or "").strip()
+    if len(query) > 191:
+        raise CommerceError("validation_error", "订单搜索内容过长。")
+    if query:
+        filters.append("(INSTR(o.id, ?) > 0 OR INSTR(o.sku_id, ?) > 0 OR o.out_trade_no = ?)")
+        params.extend([query, query, query])
+    where_sql = "WHERE " + " AND ".join(filters) if filters else ""
+    columns = ", ".join(f"o.{name}" for name in ADMIN_ORDER_COLUMNS)
     with connection_scope() as conn:
+        total = conn.execute(
+            f"SELECT COUNT(*) AS n FROM orders o {where_sql}", tuple(params)
+        ).fetchone()["n"]
         rows = conn.execute(
-            f"SELECT {', '.join(ORDER_COLUMNS)} FROM orders {where_sql} ORDER BY created_at DESC LIMIT ?",
-            tuple(params),
+            f"SELECT {columns}, COALESCE(NULLIF(o.payment_channel, ''), o.provider) AS payment_channel, "
+            f"{_ADMIN_REFUND_STATUS} AS refund_status FROM orders o {where_sql} "
+            "ORDER BY o.created_at DESC, o.id DESC LIMIT ? OFFSET ?",
+            (*params, bounded_limit, offset),
         ).fetchall()
-    return [_order_dict(row) for row in rows if row is not None]
+    items = rows_to_dicts(rows)
+    return {
+        "enabled": True, "items": items, "orders": items, "count": len(items),
+        "total": total, "limit": bounded_limit, "offset": offset,
+    }
+
+
+def list_admin_orders(limit: int = 50, status: str | None = None) -> list[dict]:
+    """兼容原有仅取订单数组的服务调用。"""
+    return list_admin_orders_page(limit, status)["items"]
 
 
 def get_active_entitlements(user_id: str) -> list[dict]:

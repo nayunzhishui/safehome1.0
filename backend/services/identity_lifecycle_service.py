@@ -483,7 +483,7 @@ def verify_merge(conn, workflow_id: str, actor_id: str, expected_version: int) -
     if verification["source_record_count"] != 0 or not verification["source_marked_merged"]:
         raise IdentityLifecycleError("merge_verification_failed", "账号合并核对未通过，未改变当前数据")
     timestamp = now_iso()
-    conn.execute(
+    cursor = conn.execute(
         """
         UPDATE identity_merge_workflows
         SET status = 'verified', verification_json = ?, verified_at = ?,
@@ -492,6 +492,9 @@ def verify_merge(conn, workflow_id: str, actor_id: str, expected_version: int) -
         """,
         (json_dumps(verification), timestamp, timestamp, workflow_id, int(expected_version)),
     )
+    if cursor.rowcount != 1:
+        conn.rollback()
+        raise IdentityLifecycleError("merge_version_conflict", "合并流程已更新，请刷新后重试")
     write_audit_log(conn, "identity_merge_verified", actor_id, "identity_merge", workflow_id, verification)
     return get_merge_workflow(conn, workflow_id)
 
@@ -515,6 +518,22 @@ def rollback_merge(
     if rollback_until <= datetime.now(timezone.utc):
         raise IdentityLifecycleError("merge_rollback_expired", "账号合并撤销窗口已结束")
 
+    # Acquire this exact transition before restoring anything. The caller's
+    # transaction also rolls it back on any subsequent ownership conflict.
+    timestamp = now_iso()
+    cursor = conn.execute(
+        """
+        UPDATE identity_merge_workflows
+        SET status = 'rolled_back', rollback_idempotency_key = ?, rolled_back_at = ?,
+            version = version + 1, updated_at = ?
+        WHERE id = ? AND status = ? AND version = ?
+        """,
+        (idempotency_key, timestamp, timestamp, workflow_id, workflow["status"], int(expected_version)),
+    )
+    if cursor.rowcount != 1:
+        conn.rollback()
+        raise IdentityLifecycleError("merge_version_conflict", "合并流程已更新，请刷新后重试")
+
     links = conn.execute(
         """
         SELECT * FROM identity_merge_record_links
@@ -522,18 +541,6 @@ def rollback_merge(
         """,
         (workflow_id,),
     ).fetchall()
-    for link in links:
-        if link["table_name"] != "data_claims":
-            continue
-        claim = conn.execute(
-            "SELECT status FROM data_claims WHERE id = ?",
-            (link["record_id"],),
-        ).fetchone()
-        if claim is not None and claim["status"] == "claimed":
-            raise IdentityLifecycleError(
-                "merge_rollback_conflict",
-                "合并后已有匿名记录完成认领，需人工核对后处理",
-            )
     restored = 0
     for link in links:
         table = link["table_name"]
@@ -542,35 +549,28 @@ def rollback_merge(
             raise IdentityLifecycleError("merge_rollback_unsafe", "撤销清单包含未知数据表")
         if column not in {"user_id", "parent_user_id", "student_user_id", "target_user_id", "anonymous_id"}:
             raise IdentityLifecycleError("merge_rollback_unsafe", "撤销清单包含未知归属字段")
-        current = conn.execute(f"SELECT {column} FROM {table} WHERE id = ?", (link["record_id"],)).fetchone()
         expected_target = link["target_value"] or link["target_user_id"]
         restore_source = link["source_value"] or link["source_user_id"]
-        if current is None or current[column] != expected_target:
-            raise IdentityLifecycleError("merge_rollback_conflict", "部分记录归属已再次变化，需人工处理")
-        conn.execute(
-            f"UPDATE {table} SET {column} = ? WHERE id = ? AND {column} = ?",
+        # Check ownership and claim state in the actual write, not a stale read.
+        guard = " AND status <> 'claimed'" if table == "data_claims" else ""
+        changed = conn.execute(
+            f"UPDATE {table} SET {column} = ? WHERE id = ? AND {column} = ?" + guard,
             (restore_source, link["record_id"], expected_target),
         )
+        if changed.rowcount != 1:
+            raise IdentityLifecycleError("merge_rollback_conflict", "记录已被认领或归属已变化，需人工核对")
         restored += 1
-    timestamp = now_iso()
-    conn.execute(
+    restored_account = conn.execute(
         """
         UPDATE users
         SET status = 'active', merged_into_user_id = NULL, merged_at = NULL,
             auth_epoch = auth_epoch + 1, updated_at = ?
-        WHERE id = ?
+        WHERE id = ? AND status = 'merged' AND merged_into_user_id = ?
         """,
-        (timestamp, workflow["source_user_id"]),
+        (timestamp, workflow["source_user_id"], workflow["target_user_id"]),
     )
-    conn.execute(
-        """
-        UPDATE identity_merge_workflows
-        SET status = 'rolled_back', rollback_idempotency_key = ?, rolled_back_at = ?,
-            version = version + 1, updated_at = ?
-        WHERE id = ? AND version = ?
-        """,
-        (idempotency_key, timestamp, timestamp, workflow_id, int(expected_version)),
-    )
+    if restored_account.rowcount != 1:
+        raise IdentityLifecycleError("merge_rollback_conflict", "原账号状态已变化，需人工核对")
     write_audit_log(
         conn,
         "identity_merge_rolled_back",

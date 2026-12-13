@@ -186,7 +186,9 @@ def shadow_review_queue():
     actor, error = _actor("researcher", "supervisor", "admin")
     if error:
         return error
-    return _response(lambda: list_shadow_review_queue(actor))
+    return _response(lambda: list_shadow_review_queue(
+        actor, offset=request.args.get("offset", 0), limit=request.args.get("limit", 200)
+    ))
 
 
 @bp.get("/monitoring")

@@ -35,7 +35,10 @@ def get_workbench():
     actor, error = _actor("researcher", "supervisor", "admin")
     if error:
         return error
-    return _response(workbench)
+    return _response(lambda: workbench(
+        limit=request.args.get("limit", 50),
+        offset=request.args.get("offset", 0),
+    ))
 
 
 @bp.post("/audits")
@@ -43,7 +46,7 @@ def post_audit():
     actor, error = _actor("admin")
     if error:
         return error
-    return _response(lambda: create_audit_run(actor, request.get_json(silent=True) or {}), created=True)
+    return _response(lambda: create_audit_run(actor, request.get_json(silent=True)), created=True)
 
 
 @bp.post("/evidence-packages")

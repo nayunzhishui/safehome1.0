@@ -631,6 +631,17 @@ def test_late_paid_after_close_never_drops_order_fulfills_or_queues_refund(tmp_p
     assert res_b["entitlements"] == []
     assert res_b["refund"]["status"] == "pending"
     queued_out_refund_no = res_b["refund"]["out_refund_no"]
+    with database.get_connection() as conn:
+        conn.execute("UPDATE users SET role = 'admin' WHERE id = ?", (user_a,))
+        conn.commit()
+    admin_path = "/api/commerce/admin/orders"
+    for status in ("late_paid_pending_refund", "late_paid_refund_pending", "refund_pending"):
+        pending = client.get(admin_path, headers=headers_a, query_string={"status": status}).get_json()["data"]
+        assert pending["total"] == 1
+        assert pending["items"][0]["id"] == order_b1["order_id"]
+        assert pending["items"][0]["status"] == "closed"
+        assert pending["items"][0]["refund_status"] == "refund_pending"
+        assert pending["items"][0]["reconcile_status"] == "late_paid_refund_pending"
 
     # Executing refund_order on late_paid_refund_pending reuses the queued out_refund_no!
     seen_refund_nos = []
@@ -648,6 +659,9 @@ def test_late_paid_after_close_never_drops_order_fulfills_or_queues_refund(tmp_p
     assert refunded_b1["order"]["status"] == "refunded"
     assert refunded_b1["order"]["reconcile_status"] == "refunded"
     assert refunded_b1["refund"]["status"] == "succeeded"
+    assert refunded_b1["refund_state"] == "completed"
+    assert refunded_b1["entitlements_revoked"] is False
+    assert client.get(admin_path + "?status=late_paid_pending_refund", headers=headers_a).get_json()["data"]["total"] == 0
     # Order B2's active entitlement remains untouched!
     assert service.has_entitlement(user_b, "deep_report") is True
 
@@ -789,3 +803,52 @@ def test_admin_orders_get_zero_writes_skus_policy_and_migration_084(tmp_path, mo
         assert "uq_entitlements_order_type" in ent_indexes
         assert "uq_refunds_out_refund_no" in refund_indexes
         assert {"client_idempotency_key", "source_order_id", "out_refund_no", "order_id"} <= database.MYSQL_VARCHAR_COLUMNS
+
+
+def test_refund_pending_then_confirmed_reports_actual_order_and_entitlements(tmp_path, monkeypatch):
+    app = _fresh_app(tmp_path, monkeypatch)
+    service = _patch_skus(monkeypatch)
+    database = importlib.import_module("database")
+    client = app.test_client()
+    uid, headers = _register(client, "w302-refund-pending")
+    created = client.post(
+        "/api/commerce/orders", headers=headers, json={"sku_id": "deep_report_single", "platform": "h5"},
+    ).get_json()["data"]
+    order_id = created["order_id"]
+    assert client.post("/api/commerce/mock/pay", headers=headers, json={"order_id": order_id}).status_code == 200
+    with database.get_connection() as conn:
+        conn.execute("UPDATE users SET role = 'admin' WHERE id = ?", (uid,))
+        conn.commit()
+
+    calls = []
+
+    def processing(self, order, out_refund_no, amount_fen, reason=""):
+        calls.append(out_refund_no)
+        return {"status": "PROCESSING", "refunded": False, "provider_refund_id": "mock-processing"}
+
+    provider = importlib.import_module("services.payment_provider")
+    monkeypatch.setattr(provider.MockPaymentProvider, "refund", processing)
+    path = f"/api/commerce/orders/{order_id}/refund"
+    pending = client.post(path, headers=headers, json={"reason": "合成异步退款"}).get_json()["data"]
+    assert pending["refund_state"] == "pending"
+    assert pending["entitlements_revoked"] is False
+    assert pending["order"]["status"] == "delivered"
+    assert pending["entitlements"][0]["status"] == "active"
+    assert calls == [pending["refund"]["out_refund_no"]]
+
+    def orders(status):
+        resp = client.get("/api/commerce/admin/orders", headers=headers, query_string={"status": status})
+        assert resp.status_code == 200 and b"mock-processing" not in resp.data
+        return resp.get_json()["data"]["items"]
+
+    assert orders("refund_pending")[0]["refund_status"] == "refund_pending"
+    assert orders("refunded") == []
+    with app.app_context():
+        service.handle_refund_notification(calls[0], "SUCCESS")
+    completed = client.post(path, headers=headers, json={}).get_json()["data"]
+    assert completed["refund_state"] == "completed"
+    assert completed["entitlements_revoked"] is True
+    assert completed["entitlements"][0]["status"] == "revoked"
+    assert len(calls) == 1
+    assert orders("refund_pending") == []
+    assert orders("refunded")[0]["refund_status"] == "refunded"

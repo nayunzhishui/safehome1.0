@@ -165,7 +165,10 @@ def test_csv_export_escapes_formula_cells_and_sets_safe_headers(tmp_path, monkey
             now = database.now_iso()
             conn.execute("INSERT INTO goals (id, user_id, scene, smart_goal, status, created_at, updated_at) VALUES ('goal-injection', 'participant-a', '=HYPERLINK(\"https://bad\")', 'safe', 'active', ?, ?)", (now, now))
             conn.commit()
-    response = app.test_client().get("/api/admin/export?type=goals", headers=headers["admin-a"])
+    response = app.test_client().get(
+        "/api/admin/export", headers=headers["admin-a"],
+        query_string={"type": "goals", "research_ethics_purpose": "本地合成 CSV 安全头与转义验证"},
+    )
     text = response.get_data(as_text=True)
     assert response.status_code == 200
     assert "'=HYPERLINK" in text and "\n=HYPERLINK" not in text
@@ -202,3 +205,52 @@ def test_real_privacy_execution_records_zero_count_verification(tmp_path, monkey
     proof_data = proof.get_json()["data"]
     assert proof_data["status"] == "verified" and proof_data["verification"]["all_queries_zero_or_anonymized"] is True
     assert "subject_hash" not in proof_data
+
+
+def test_event_resolution_notes_are_bounded_and_audit_only(tmp_path, monkeypatch):
+    app = _fresh_app(tmp_path, monkeypatch)
+    headers = _actors(app)
+    client = app.test_client()
+    service = importlib.import_module("services.security_control_service")
+    database = importlib.import_module("database")
+    with app.app_context():
+        ids = [service.record_security_event("synthetic", "low") for _ in range(2)]
+    for key, event_id in zip(("note", "resolution_note"), ids):
+        url = f"/api/security/events/{event_id}/resolve"
+        for invalid in ([], {key: 3}, {key: "测" * 501}, {"note": "a", "resolution_note": "b"}):
+            assert client.post(url, headers=headers["admin-a"], json=invalid).status_code == 400
+        response = client.post(url, headers=headers["admin-a"], json={key: "  合成复核记录  ", "extra": "ignore"})
+        assert response.status_code == 200
+        assert "合成复核记录" not in str(response.get_json())
+        assert client.post(url, headers=headers["admin-a"], json={key: "重复"}).status_code == 200
+        with app.app_context(), database.get_connection() as conn:
+            rows = conn.execute(
+                "SELECT metadata_json FROM audit_logs WHERE action = 'security_event_resolved' AND target_id = ?",
+                (event_id,),
+            ).fetchall()
+            assert [json.loads(row["metadata_json"]) for row in rows] == [{"resolution_note": "合成复核记录"}]
+    response = client.get("/api/security/workbench?status=resolved", headers=headers["researcher-a"])
+    assert response.status_code == 200
+    assert "合成复核记录" not in str(response.get_json())
+
+
+def test_event_pages_have_filtered_total_and_stable_ties(tmp_path, monkeypatch):
+    app = _fresh_app(tmp_path, monkeypatch)
+    admin = _actors(app)["admin-a"]
+    client = app.test_client()
+    service = importlib.import_module("services.security_control_service")
+    database = importlib.import_module("database")
+    with app.app_context():
+        ids = [service.record_security_event("synthetic", "low") for _ in range(3)]
+        with database.get_connection() as conn:
+            conn.execute("UPDATE security_events SET created_at = ?", (database.now_iso(),))
+    assert client.post(f"/api/security/events/{ids[0]}/resolve", headers=admin).status_code == 200
+    base = "/api/security/workbench"
+    assert client.get(base, headers=admin).get_json()["data"]["limit"] == 50
+    for offset, expected in enumerate((sorted(ids[1:])[1:], sorted(ids[1:])[:1], [])):
+        data = client.get(f"{base}?status=open&limit=1&offset={offset}", headers=admin).get_json()["data"]
+        assert [item["id"] for item in data["events"]] == expected
+        assert (data["total"], data["limit"], data["offset"]) == (2, 1, offset)
+        assert "subject_hash" not in str(data)
+    for query in ("status=unknown", "limit=0", "limit=201", "offset=-1", "offset=1.5"):
+        assert client.get(f"{base}?{query}", headers=admin).status_code == 400

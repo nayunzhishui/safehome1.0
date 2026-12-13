@@ -87,9 +87,12 @@ def _set_control(
     model_version_id: str | None,
     threshold_hash: str | None,
     reason: str,
+    expected_version: int | None = None,
 ) -> dict:
     """Caller holds the benchmark lock. Keep the state change and its audit atomic."""
     current = read_model_control(conn)
+    if expected_version is not None and expected_version != int(current["version"]):
+        raise AffectShadowError("runtime_version_conflict", "运行控制已变化，请刷新后重试", 409)
     requested_mode = mode
     if mode != "shadow":
         # Only an explicit rollback to a registered model can lift a full stop.
@@ -107,12 +110,14 @@ def _set_control(
             values,
         )
     else:
-        conn.execute(
+        updated = conn.execute(
             "UPDATE offline_model_runtime_controls SET mode = ?, active_model_version_id = ?, "
             "active_threshold_hash = ?, version = ?, reason = ?, changed_by = ?, changed_at = ? "
-            "WHERE id = 'global'",
-            values,
+            "WHERE id = 'global' AND version = ?",
+            (*values, current["version"]),
         )
+        if updated.rowcount != 1:
+            raise AffectShadowError("runtime_version_conflict", "运行控制已变化，请刷新后重试", 409)
     write_audit_log(
         conn,
         "offline_model_runtime_changed",
@@ -238,9 +243,14 @@ def run_monitor_drill(actor: dict, scenario: str, model_version_id: str | None) 
 def apply_runtime_action(actor: dict, action: str, data: dict) -> dict:
     if action not in RUNTIME_ACTIONS:
         raise AffectShadowError("runtime_action_invalid", "未知的模型回滚动作")
-    reason = str(data.get("reason") or "").strip()
-    if len(reason) < 5 or len(reason) > 300:
-        raise AffectShadowError("runtime_reason_invalid", "回滚原因需为5至300字")
+    expected_version = data.get("expected_version")
+    if "expected_version" in data and (type(expected_version) is not int or expected_version < 0):
+        raise AffectShadowError("runtime_version_invalid", "预期版本应为非负整数")
+    reason = data.get("reason")
+    reason = reason.strip() if isinstance(reason, str) else ""
+    max_length = 191 - len(action) - 1  # Stored as action:reason.
+    if not 5 <= len(reason) <= max_length:
+        raise AffectShadowError("runtime_reason_invalid", f"回滚原因需为5至{max_length}字")
     model_version_id = str(data.get("model_version_id") or "") or None
     threshold_hash = str(data.get("threshold_hash") or "") or None
     with get_connection() as conn:
@@ -265,6 +275,7 @@ def apply_runtime_action(actor: dict, action: str, data: dict) -> dict:
             model_version_id=model_version_id,
             threshold_hash=threshold_hash,
             reason=f"{action}:{reason}",
+            expected_version=expected_version,
         )
         conn.commit()
         return control

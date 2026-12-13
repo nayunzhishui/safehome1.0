@@ -104,11 +104,30 @@ def public_status() -> dict:
     }
 
 
-def workbench() -> dict:
+def _event_page(args) -> tuple[str, int, int]:
+    status = args.get("status", "")
+    values = [str(args.get("limit", 50)), str(args.get("offset", 0))]
+    if status not in ("", "all", "open", "resolved") or not all(
+        len(v) <= 10 and v.isascii() and v.isdecimal() for v in values
+    ):
+        raise SecurityControlError("validation_error", "安全事件状态或分页参数无效。")
+    limit, offset = map(int, values)
+    if not 1 <= limit <= 200 or offset > 2**31 - 1:
+        raise SecurityControlError("validation_error", "安全事件分页参数超出范围。")
+    return status, limit, offset
+
+
+def workbench(args=None) -> dict:
+    status, limit, offset = _event_page(args or {})
+    where, params = (" WHERE status = ?", (status,)) if status in ("open", "resolved") else ("", ())
     registry = _registry()
     with get_connection() as conn:
         runs = rows_to_dicts(conn.execute("SELECT * FROM security_control_runs ORDER BY created_at DESC LIMIT 20").fetchall())
-        events = rows_to_dicts(conn.execute("SELECT * FROM security_events ORDER BY created_at DESC LIMIT 50").fetchall())
+        total = conn.execute("SELECT COUNT(*) AS total FROM security_events" + where, params).fetchone()["total"]
+        events = rows_to_dicts(conn.execute(
+            "SELECT * FROM security_events" + where + " ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+            (*params, limit, offset),
+        ).fetchall())
         deletion_verifications = rows_to_dicts(
             conn.execute("SELECT * FROM privacy_deletion_verifications ORDER BY verified_at DESC LIMIT 20").fetchall()
         )
@@ -118,6 +137,7 @@ def workbench() -> dict:
         "registry_hash": _registry_hash(registry),
         "runs": [_expand_json(item) for item in runs],
         "events": [_expand_json(item) for item in events],
+        "total": total, "limit": limit, "offset": offset,
         "deletion_verifications": [_expand_verification(item) for item in deletion_verifications],
         "scan_execution_enabled": bool(current_app.config.get("SECURITY_SCAN_EXECUTION_ENABLED", False)),
         "formal_permission_acceptance_passed": False,
@@ -206,7 +226,16 @@ def set_account_status(actor: dict, user_id: str, payload: dict) -> dict:
     return {**row_to_dict(updated), "already_applied": False, "tokens_revoked": True}
 
 
-def resolve_security_event(actor: dict, event_id: str) -> dict:
+def resolve_security_event(actor: dict, event_id: str, payload: dict | None = None) -> dict:
+    payload = {} if payload is None else payload
+    if not isinstance(payload, dict):
+        raise SecurityControlError("validation_error", "处置参数必须是对象。")
+    notes = [payload[k] for k in ("resolution_note", "note") if k in payload]
+    if any(not isinstance(v, str) or len(v) > 500 or "\x00" in v for v in notes):
+        raise SecurityControlError("validation_error", "处置备注必须是 500 字以内的文本。")
+    if len({v.strip() for v in notes}) > 1:
+        raise SecurityControlError("validation_error", "两处处置备注不一致。")
+    note = notes[0].strip() if notes else ""
     timestamp = now_iso()
     with get_connection() as conn:
         row = conn.execute("SELECT * FROM security_events WHERE id = ?", (event_id,)).fetchone()
@@ -214,11 +243,18 @@ def resolve_security_event(actor: dict, event_id: str) -> dict:
             raise SecurityControlError("not_found", "没有找到该安全事件。", 404)
         if row["status"] == "resolved":
             return _expand_json(row_to_dict(row))
-        conn.execute(
-            "UPDATE security_events SET status = 'resolved', resolved_by = ?, resolved_at = ? WHERE id = ?",
+        changed = conn.execute(
+            """UPDATE security_events SET status = 'resolved', resolved_by = ?, resolved_at = ?
+               WHERE id = ? AND status = 'open'""",
             (actor["id"], timestamp, event_id),
         )
-        write_audit_log(conn, "security_event_resolved", actor["id"], "security_event", event_id, {})
+        if changed.rowcount != 1:
+            raise SecurityControlError("state_conflict", "事件已更新，请刷新后重试。", 409)
+        # Keep free text out of the shared workbench and the event response.
+        write_audit_log(
+            conn, "security_event_resolved", actor["id"], "security_event", event_id,
+            {"resolution_note": note} if note else {},
+        )
         conn.commit()
         updated = conn.execute("SELECT * FROM security_events WHERE id = ?", (event_id,)).fetchone()
     return _expand_json(row_to_dict(updated))

@@ -16,7 +16,7 @@ from services.research_methodology_service import (
     get_public_status,
     get_registry,
     list_evidence,
-    list_versions,
+    version_history,
     run_machine_checks,
     run_simulation,
     sync_registry,
@@ -74,7 +74,10 @@ def versions():
     actor, error = _actor("researcher", "supervisor", "admin")
     if error:
         return error
-    return _response(lambda: {"items": list_versions()})
+    return _response(lambda: version_history(
+        offset=request.args.get("offset"), limit=request.args.get("limit"),
+        summary=request.args.get("summary"),
+    ))
 
 
 @bp.post("/versions/sync")
@@ -106,7 +109,10 @@ def evidence():
     actor, error = _actor("researcher", "supervisor", "admin")
     if error:
         return error
-    return _response(list_evidence)
+    selected = request.args.getlist("version_id")
+    if len(selected) > 1:
+        return fail("methodology_version_missing", "每次只能查看一个研究方法版本。", status=400)
+    return _response(lambda: list_evidence(selected[0] if selected else None))
 
 
 @bp.post("/evidence-packages")

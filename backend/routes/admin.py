@@ -1229,7 +1229,6 @@ def _run_controlled_smoke(actor: dict) -> dict:
         catalog = None
     tags = []
     with get_connection() as conn:
-        before = _smoke_row_counts(conn)
         feedback = {}
 
         def create_diary():
@@ -1285,7 +1284,7 @@ def _run_controlled_smoke(actor: dict) -> dict:
         finally:
             # Rollback also removes dependent risk_review_records, even on exceptions.
             conn.rollback()
-        after = _smoke_row_counts(conn)
+        remaining = _smoke_row_counts(conn, diary_id, feedback_id)
 
     def recommend():
         cards = recommend_cards(tags, limit=3, raise_on_unavailable=True)
@@ -1296,15 +1295,25 @@ def _run_controlled_smoke(actor: dict) -> dict:
     else:
         steps.append({"id": "recommend_cards", "label": "推荐训练卡", "status": "skipped",
                       "duration_ms": 0, "summary": "前一步失败，未执行。"})
-    delta = {table: after[table] - count for table, count in before.items()}
-    return {"ok": all(step["status"] == "passed" for step in steps),
-            "mode": "controlled_write_rollback", "cleaned_up": True,
+    remaining_count = sum(remaining.values())
+    cleaned_up = remaining_count == 0
+    # The legacy two keys now count only this run's synthetic records.
+    delta = {table: remaining[table] for table in ("emotion_diaries", "feedback_results")}
+    return {"ok": cleaned_up and all(step["status"] == "passed" for step in steps),
+            "mode": "controlled_write_rollback", "cleaned_up": cleaned_up,
+            "remaining_count": remaining_count, "remaining_by_table": remaining,
             "db_delta": delta, "steps": steps, "checked_at": now_iso()}
 
 
-def _smoke_row_counts(conn) -> dict:
-    return {table: conn.execute(f"SELECT COUNT(*) AS count FROM {table}").fetchone()["count"]
-            for table in ("emotion_diaries", "feedback_results")}
+def _smoke_row_counts(conn, diary_id: str, feedback_id: str) -> dict:
+    """One post-rollback snapshot; unrelated concurrent activity cannot affect it."""
+    row = conn.execute(
+        """SELECT (SELECT COUNT(*) FROM emotion_diaries WHERE id = ?) AS emotion_diaries,
+                  (SELECT COUNT(*) FROM feedback_results WHERE id = ? OR diary_id = ?) AS feedback_results,
+                  (SELECT COUNT(*) FROM risk_review_records WHERE source_id IN (?, ?)) AS risk_review_records""",
+        (diary_id, feedback_id, diary_id, diary_id, feedback_id),
+    ).fetchone()
+    return dict(row)
 
 
 @bp.post("/integration-smoke/run")

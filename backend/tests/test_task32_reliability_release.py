@@ -207,3 +207,60 @@ def test_job_finalization_rejects_expired_or_reassigned_lease(tmp_path, monkeypa
         assert row["status"] == "leased"
         count = conn.execute("SELECT COUNT(*) AS count FROM reliable_job_actions WHERE job_id = ? AND action IN ('complete', 'fail')", (job_id,)).fetchone()
         assert count["count"] == 0
+
+
+def test_job_pages_share_status_and_total_with_workbench(tmp_path, monkeypatch):
+    app = _fresh_app(tmp_path, monkeypatch)
+    client = app.test_client()
+    admin = _actors(app)["admin-t32"]
+    jobs = "/api/reliability/jobs"
+    workbench = "/api/reliability/workbench"
+    ids = []
+    for i in range(3):
+        response = client.post(jobs, headers=admin, json={
+            "job_type": "notification_delivery", "source_type": "notification_delivery",
+            "source_id": f"synthetic-{i}", "idempotency_key": f"job-paging-{i}",
+        })
+        assert response.status_code == 201
+        ids.append(response.get_json()["data"]["id"])
+    assert client.post(f"{jobs}/{ids[0]}/claim", headers=admin, json={"lease_seconds": 60}).status_code == 200
+    for url, key, default in ((jobs, "items", 200), (workbench, "jobs", 100)):
+        assert client.get(url, headers=admin).get_json()["data"]["limit"] == default
+        seen = []
+        for offset in range(3):
+            page = client.get(f"{url}?status=pending&limit=1&offset={offset}", headers=admin).get_json()["data"]
+            assert (page["limit"], page["offset"], page["total"]) == (1, offset, 2)
+            assert len(page[key]) == int(offset < 2)
+            seen.extend(item["id"] for item in page[key])
+        assert set(seen) == set(ids[1:])
+        for query in ("limit=0", "limit=201", "offset=-1", "offset=2.1", "status=missing"):
+            assert client.get(f"{url}?{query}", headers=admin).status_code == 400
+
+
+def test_flag_expected_version_conflicts_never_append_or_audit(tmp_path, monkeypatch):
+    app = _fresh_app(tmp_path, monkeypatch)
+    client = app.test_client()
+    admin = _actors(app)["admin-t32"]
+    flags = "/api/reliability/feature-flags"
+    url = flags + "/participant_journey"
+    items = client.get(flags, headers=admin).get_json()["data"]["items"]
+    version = next(item["version"] for item in items if item["flag_name"] == "participant_journey")
+    patch = {"enabled": False, "role_scope": ["parent"], "reason_code": "controlled_rollout"}
+    rollback = {"target_version": version, "reason_code": "rollback_test"}
+    for send, path, body in ((client.patch, url, patch), (client.post, url + "/rollback", rollback)):
+        for invalid in (True, 0, 1.5, "1", None):
+            assert send(path, headers=admin, json={**body, "expected_version": invalid}).status_code == 400
+        current = {**body, "expected_version": version}
+        changed = send(path, headers=admin, json=current)
+        assert changed.status_code == 200 and changed.get_json()["data"]["version"] == version + 1
+        stale = send(path, headers=admin, json=current)
+        assert stale.status_code == 409 and stale.get_json()["error"]["code"] == "flag_version_conflict"
+        version += 1
+    database = importlib.import_module("database")
+    with app.app_context(), database.get_connection() as conn:
+        assert conn.execute(
+            "SELECT MAX(version) FROM feature_flag_versions WHERE flag_name = 'participant_journey'"
+        ).fetchone()[0] == version
+        assert conn.execute(
+            "SELECT COUNT(*) FROM audit_logs WHERE action IN ('feature_flag_changed', 'feature_flag_rolled_back')"
+        ).fetchone()[0] == 2

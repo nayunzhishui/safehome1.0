@@ -17,7 +17,7 @@ from services.commerce_service import (
     get_order_payment_channel,
     handle_payment_success,
     handle_refund_notification,
-    list_admin_orders,
+    list_admin_orders_page,
     load_skus,
     refund_order,
 )
@@ -311,13 +311,20 @@ def list_admin_orders_route():
         return auth_error_response(exc)
     if not current_app.config.get("COMMERCE_ENABLED"):
         return ok({"enabled": False, "orders": [], "items": [], "count": 0, "total": 0, "counts": {}})
-    limit = parse_int(request.args.get("limit"), 50) or 50
-    status = str(request.args.get("status") or "").strip() or None
+    limit = parse_int(request.args.get("limit", "50"))
+    offset = parse_int(request.args.get("offset", "0"))
+    if limit is None or limit < 1 or offset is None or not 0 <= offset <= 2**63 - 1:
+        return fail("validation_error", "分页参数不合法。", status=400)
     try:
-        items = list_admin_orders(limit=limit, status=status)
+        page = list_admin_orders_page(
+            limit=limit,
+            offset=offset,
+            status=request.args.get("status"),
+            q=request.args.get("q"),
+        )
     except CommerceError as exc:
         return fail(exc.code, str(exc), status=400)
-    return ok({"items": items, "count": len(items)})
+    return ok(page)
 
 
 @bp.post("/orders/<order_id>/refund")

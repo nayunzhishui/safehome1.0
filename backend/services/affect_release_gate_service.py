@@ -252,11 +252,17 @@ def release_gate_status() -> dict:
         ).fetchone()
         evidence = _external_evidence(conn, policy)
     latest = _current_package(row, policy, evidence)
-    notice = policy["boundary_notice"]
+    # Ready means the package is current, never that production is approved.
+    gate_state = "not_generated" if row is None else "ready"
+    stale_reason = None
     if row is not None and latest is None:
-        notice += "已有历史检查包，但当前证据或摘要无法核实，请重新生成。"
+        gate_state = "stale"
+        stale_reason = "已有历史检查包，但当前证据或摘要无法核实，请重新生成。"
+    notice = policy["boundary_notice"] + (stale_reason or "")
     return {
         "policy_version": policy["version"],
+        "gate_state": gate_state,
+        "stale_reason": stale_reason,
         "latest": latest,
         "evidence": evidence,
         "runtime_activation_allowed": False,

@@ -1,5 +1,6 @@
 import importlib
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -15,13 +16,20 @@ def _fresh_app(tmp_path, monkeypatch):
             sys.modules.pop(name, None)
     monkeypatch.setenv("APP_ENV", "testing")
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "task34.sqlite3"))
-    monkeypatch.setenv("CONTENT_DIR", str(ROOT / "content"))
+    # Release, pause/resume, and rollback must never stage artifacts in the working tree.
+    content = tmp_path / "synthetic-content"
+    shutil.copytree(ROOT / "content", content)
+    monkeypatch.setenv("CONTENT_DIR", str(content))
     monkeypatch.setenv("OPERATIONS_GOVERNANCE_WORKBENCH_ENABLED", "1")
     monkeypatch.setenv("OPERATIONS_LOCAL_RELEASE_ENABLED", "1")
     monkeypatch.setenv("OPERATIONS_PRODUCTION_RELEASE_ENABLED", "0")
     monkeypatch.setenv("AI_QA_ENABLED", "0")
     monkeypatch.setenv("AI_QA_PROVIDER", "fake")
-    return importlib.import_module("app").create_app({"DEPLOYMENT_CHANNEL": "internal_admin"})
+    app = importlib.import_module("app").create_app({"DEPLOYMENT_CHANNEL": "internal_admin"})
+    assert Path(app.config["CONTENT_DIR"]).resolve() == content.resolve()
+    assert content.resolve().is_relative_to(tmp_path.resolve())
+    assert not content.resolve().is_relative_to((ROOT / "content").resolve())
+    return app
 
 
 def _actors(app):
@@ -311,3 +319,131 @@ def test_production_release_is_blocked_even_after_engineering_approval_without_e
     ).get_json()["data"]
     assert detail["status"] == "approved"
     assert detail["production_release_approved"] is False
+
+
+def test_incident_controls_survive_release_resume_and_rollback_without_applying_files(tmp_path, monkeypatch):
+    app = _fresh_app(tmp_path, monkeypatch)
+    headers = _actors(app)
+    client = app.test_client()
+    base = "/api/operations-governance"
+    first = _create_package(client, headers).get_json()["data"]
+    assert _approve_and_release(client, headers, first["id"]).status_code == 200
+    package_url = f"{base}/packages/{first['id']}"
+    reason = {"reason_code": "synthetic-pause"}
+    assert client.post(package_url + "/pause", headers=headers["admin-a-t34"], json=reason).status_code == 200
+    assert client.post(package_url + "/replay", headers=headers["admin-a-t34"]).status_code == 200
+    cap = sorted(first["capability_ids"])[-1]
+    incident = client.post(base + "/incidents", headers=headers["supervisor-a-t34"], json={
+        "capability_id": cap, "package_id": first["id"], "incident_type": "data_leak",
+        "severity": "critical", "evidence_refs": ["evidence://synthetic/no-participant-text"], "summary_code": "synthetic_leak_drill",
+    })
+    assert incident.status_code == 201
+    assert incident.get_json()["data"]["runtime_impact"]["cross_module_enforcement_verified"] is False
+    service = importlib.import_module("services.operations_governance_service")
+    def reject_apply(*args):
+        raise AssertionError("No artifacts may be applied during an active incident")
+    monkeypatch.setattr(service, "_apply_bundle", reject_apply)
+    second = _create_package(client, headers, "task34-v2").get_json()["data"]
+    admin = headers["admin-b-t34"]
+    before = client.get(base + "/workbench", headers=admin).get_json()["data"]["runtime_controls"]
+    for response in (
+        _approve_and_release(client, headers, second["id"]),
+        client.post(package_url + "/resume", headers=admin, json=reason),
+        client.post(base + "/runtime/rollback", headers=admin, json={**reason, "target_package_id": first["id"]}),
+    ):
+        assert response.status_code == 409
+        assert response.get_json()["error"]["code"] == "incident_disable_active"
+    data = client.get(base + "/workbench", headers=admin).get_json()["data"]
+    assert before == data["runtime_controls"]
+    assert next(c for c in before if c["capability_id"] == cap)["state"] == "disabled_by_incident"
+    packages = {p["id"]: p for p in data["packages"]}
+    assert packages[first["id"]]["status"] == "paused"
+    assert packages[second["id"]]["status"] == "approved"
+    assert len(packages[second["id"]]["approvals"]) == 3
+    assert packages[second["id"]]["replay_runs"][0]["high_severity_regressions"] == 0
+    assert "results" not in packages[second["id"]]["replay_runs"][0]
+
+
+def test_review_evidence_length_and_stale_approval_cas(tmp_path, monkeypatch):
+    app = _fresh_app(tmp_path, monkeypatch)
+    headers = _actors(app)
+    client = app.test_client()
+    package = _create_package(client, headers).get_json()["data"]
+    url = f"/api/operations-governance/packages/{package['id']}"
+    assert client.post(url + "/replay", headers=headers["admin-a-t34"]).status_code == 200
+    assert client.post(url + "/submit", headers=headers["researcher-a-t34"]).status_code == 200
+    reviewer = headers["supervisor-b-t34"]
+    review = {"decision": "recommended", "evidence_ref": "x" * 191}
+    long_ref = {"evidence_ref": "x" * 192}
+    assert client.post(url + "/reviews", headers=reviewer, json={**review, **long_ref}).status_code == 400
+    assert client.post(url + "/reviews", headers=reviewer, json=review).status_code == 200
+    approval = {"domain": "research", "decision": "approved", "evidence_ref": "a" * 191}
+    researcher = headers["researcher-b-t34"]
+    assert client.post(url + "/approvals", headers=researcher, json={**approval, **long_ref}).status_code == 400
+    service = importlib.import_module("services.operations_governance_service")
+    with app.app_context():
+        stale = service.package_detail(package["id"])
+    assert client.post(url + "/approvals", headers=researcher, json=approval).status_code == 200
+    with monkeypatch.context() as patch:
+        patch.setattr(service, "package_detail", lambda *_a, **_kw: stale)
+        conflict = client.post(url + "/approvals", headers=researcher, json={**approval, "decision": "rejected"})
+        assert conflict.status_code == 409
+        assert conflict.get_json()["error"]["code"] == "package_state_conflict"
+    data = client.get(url, headers=researcher).get_json()["data"]
+    assert data["status"] == "under_review"
+    assert [a["decision"] for a in data["approvals"]] == ["approved"]
+
+
+def test_replay_is_bound_to_snapshot_not_ambient_files(tmp_path, monkeypatch):
+    app = _fresh_app(tmp_path, monkeypatch)
+    headers = _actors(app)
+    client = app.test_client()
+    package = _create_package(client, headers).get_json()["data"]
+    url = f"/api/operations-governance/packages/{package['id']}/replay"
+    directory = Path(app.config["CONTENT_DIR"])
+    for name in ("feedback_rules.json", "training_cards.json", "risk_keywords.json"):
+        (directory / name).write_text("not-json", encoding="utf-8")
+    response = client.post(url, headers=headers["admin-a-t34"])
+    assert response.status_code == 200
+    data = response.get_json()["data"]
+    assert data["results"]["binding"]["manifest_hash"] == package["manifest_hash"]
+    assert data["results"]["binding"]["package_id"] == package["id"]
+    assert data["results"]["wording_snapshot"] and data["metrics"]["total"] > 0
+    assert data["metrics"]["high_severity_regressions"] == 0
+    assert (directory / "training_cards.json").read_text(encoding="utf-8") == "not-json"
+    with app.app_context():
+        database = importlib.import_module("database")
+        with database.get_connection() as conn:
+            conn.execute("UPDATE operations_release_packages SET manifest_hash = ? WHERE id = ?", ("0" * 64, package["id"]))
+            conn.commit()
+    assert client.post(url, headers=headers["admin-a-t34"]).status_code == 409
+
+
+def test_monitor_window_is_validated_and_excludes_stale_and_future_data(tmp_path, monkeypatch):
+    from datetime import datetime, timedelta
+
+    app = _fresh_app(tmp_path, monkeypatch)
+    headers = _actors(app)["researcher-a-t34"]
+    client = app.test_client()
+    url = "/api/operations-governance/monitoring/snapshots"
+    for bad in (0, -1, 366, 1.5, True, None, "NaN", "9" * 5000, {}, []):
+        assert client.post(url, headers=headers, json={"window_days": bad}).status_code == 400
+    assert client.post(url, headers=headers, json=[]).status_code == 400
+    with app.app_context():
+        database = importlib.import_module("database")
+        with database.get_connection() as conn:
+            now = datetime.fromisoformat(database.now_iso())
+            for days in (5, 40, -2):
+                stamp = (now - timedelta(days=days)).isoformat()
+                conn.execute(
+                    '''INSERT INTO feedback_ledger
+                       (id,user_id,source_type,source_id,content_version,evaluation,status,created_at,updated_at)
+                       VALUES (?, 'participant-t34','synthetic',?,'v1',?,'active',?,?)''',
+                    (f"window-{days}", f"day-{days}", "matches" if days == 5 else "uncomfortable", stamp, stamp),
+                )
+            conn.commit()
+    for days, size, rate in (("30", 1, 0.0), (60, 2, 0.5)):
+        response = client.post(url, headers=headers, json={"window_days": days})
+        metrics = response.get_json()["data"]["metrics"]
+        assert metrics["sample_sizes"]["feedback"] == size
+        assert metrics["discomfort_rate"] == rate

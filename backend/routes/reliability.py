@@ -13,7 +13,7 @@ from services.reliability_service import (
     create_slo_snapshot,
     fail_job,
     list_feature_flags,
-    list_jobs,
+    job_page,
     public_status,
     recover_job,
     rollback_feature_flag,
@@ -52,7 +52,7 @@ def get_workbench():
     actor, error = _actor("researcher", "supervisor", "admin")
     if error:
         return error
-    return _response(workbench)
+    return _response(lambda: workbench(request.args))
 
 
 @bp.post("/slo-snapshots")
@@ -70,7 +70,7 @@ def get_jobs():
     actor, error = _actor("researcher", "supervisor", "admin")
     if error:
         return error
-    return _response(lambda: {"items": list_jobs()})
+    return _response(lambda: job_page(request.args))
 
 
 @bp.post("/jobs")

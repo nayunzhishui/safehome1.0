@@ -796,7 +796,7 @@ def get_quality_runtime_route():
 @bp.get("/quality/reviews")
 def get_quality_reviews_route():
     actor, error = _actor(staff_only=True)
-    return error or _respond(list_quality_queue, actor, request.args.to_dict())
+    return error or _respond(list_quality_queue, actor, request.args)
 
 
 @bp.post("/quality/reviews/<review_id>/claim")
@@ -820,7 +820,7 @@ def post_quality_incident_route(case_id: str):
 @bp.get("/quality/incidents")
 def get_quality_incidents_route():
     actor, error = _actor()
-    return error or _respond(list_quality_incidents, actor, request.args.to_dict())
+    return error or _respond(list_quality_incidents, actor, request.args)
 
 
 @bp.post("/quality/incidents/<incident_id>/impact-analysis")

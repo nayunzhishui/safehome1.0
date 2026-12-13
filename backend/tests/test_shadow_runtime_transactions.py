@@ -97,3 +97,69 @@ def test_concurrent_control_actions_do_not_lose_versions_or_weaken_a_stop(tmp_pa
     later = _action(app.test_client(), headers, "readonly_degrade").get_json()["data"]
     assert later["version"] == 3
     assert later["mode"] == "off"
+
+
+def test_control_cas_rejects_stale_changes_without_audit_and_counts_action_prefix(tmp_path, monkeypatch):
+    app = _app(tmp_path, monkeypatch)
+    headers = _headers(app)
+    client = app.test_client()
+    action = "readonly_degrade"
+    reason = "验" * (191 - len(action) - 1)
+    for bad in (None, False, -1, 0.5, "0"):
+        assert _action(client, headers, action, expected_version=bad).status_code == 400
+    assert _action(client, headers, action, reason=reason + "超").status_code == 400
+    assert _action(client, headers, action, expected_version=1).status_code == 409
+    first = _action(client, headers, action, reason=reason, expected_version=0).get_json()["data"]
+    assert first["version"] == 1 and first["reason"] == action + ":" + reason
+    assert _action(client, headers, "full_disable", expected_version=0).status_code == 409
+    assert _action(client, headers, "full_disable", expected_version=1).get_json()["data"]["version"] == 2
+    with app.app_context():
+        from database import get_connection
+
+        with get_connection() as conn:
+            assert conn.execute("SELECT COUNT(*) FROM audit_logs WHERE action='offline_model_runtime_changed'").fetchone()[0] == 2
+
+
+def test_competing_actions_with_same_expected_version_have_one_winner(tmp_path, monkeypatch):
+    app = _app(tmp_path, monkeypatch)
+    headers = _headers(app)
+    start = Barrier(2)
+
+    def change(action):
+        with app.test_client() as client:
+            start.wait(timeout=10)
+            return _action(client, headers, action, expected_version=0).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(change, ("readonly_degrade", "full_disable"))) == [200, 409]
+
+
+def test_review_queue_count_is_scoped_before_pagination(tmp_path, monkeypatch):
+    app = _app(tmp_path, monkeypatch)
+    headers = _headers(app)
+    client = app.test_client()
+    version = _register(client, headers)
+    # Exercise the real queue writer and reader with deterministic synthetic
+    # abstentions. Pagination should not depend on a fitted model's error rate.
+    from services import affect_shadow_service as shadow
+
+    def abstain(cases, terms, registry, candidate_id):
+        queued = [{"case_id": case["id"], "reason": "synthetic"} for case in cases[:201]]
+        return {"metrics": {"sample_count": 201, "unknown_count": 201, "coverage_rate": 0.0}}, queued
+
+    monkeypatch.setattr(shadow, "evaluate_shadow_candidate", abstain)
+    saved = client.post(BASE + "/shadow-runs", headers=headers["annotator-a"], json=version)
+    assert saved.status_code == 200 and saved.get_json()["data"]["review_queue_count"] == 201
+
+    def page(role, args=""):
+        return client.get(BASE + "/shadow-review-queue" + args, headers=headers[role]).get_json()["data"]
+
+    first = page("annotator-a")
+    tail = page("annotator-a", "?offset=200&limit=200")
+    assert first["total"] == tail["total"] == 201
+    assert len(first["items"]) == 200 and len(tail["items"]) == 1
+    assert len({row["id"] for row in first["items"] + tail["items"]}) == first["total"]
+    assert page("annotator-b")["total"] == 0
+    beyond = page("supervisor-a", "?offset=9999&limit=1")
+    assert beyond["total"] == first["total"] and not beyond["items"]
+    assert client.get(BASE + "/shadow-review-queue?offset=-1", headers=headers["admin-a"]).status_code == 400

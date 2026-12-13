@@ -159,11 +159,16 @@ def test_release_gate_distinguishes_never_built_from_stale_without_approval(benc
     app, client, roles = bench
     original = _status(client, roles["researcher-a"])
     assert original["latest"] is None and "重新生成" not in original["boundary_notice"]
+    assert original["gate_state"] == "not_generated" and original["stale_reason"] is None
     saved = _package(client, roles["supervisor-a"])
-    assert _status(client, roles["researcher-a"])["latest"]["id"] == saved["id"]
+    current = _status(client, roles["researcher-a"])
+    assert current["latest"]["id"] == saved["id"]
+    assert current["gate_state"] == "ready" and current["stale_reason"] is None
+    assert not current["runtime_activation_allowed"] and not current["production_release_approved"]
     _change(app, "UPDATE offline_model_release_gate_runs SET artifact_hash=? WHERE id=?",
             ("0" * 64, saved["id"]))
     stale = _status(client, roles["researcher-a"])
     assert stale["latest"] is None
+    assert stale["gate_state"] == "stale" and "重新生成" in stale["stale_reason"]
     assert "已有历史检查包" in stale["boundary_notice"] and "重新生成" in stale["boundary_notice"]
     assert not stale["runtime_activation_allowed"] and not stale["production_release_approved"]

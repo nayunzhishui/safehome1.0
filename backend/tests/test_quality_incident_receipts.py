@@ -83,6 +83,7 @@ def test_complaint_without_target_does_not_confirm_a_withdrawal(flow):
     assert _id(_analyze(flow, incident)) == incident
     denied = _resolve(flow, incident, resolution_action="withdraw")
     assert denied.status_code == 409 and denied.get_json()["error"]["code"] == "invalid_state"
+    assert denied.get_json()["error"]["details"] == {"has_feedback": False}
     assert _notice_count(flow, incident) == 0
     assert _id(_resolve(flow, incident)) == incident
     assert _notice_count(flow, incident) == 1
@@ -147,3 +148,59 @@ def test_withdrawn_feedback_is_not_rewritten_on_later_resolution(flow):
         ).fetchall()
         assert deliveries and all(row["status"] == "withdrawn" for row in deliveries)
     assert _notice_count(flow, first) == _notice_count(flow, second) == 1
+
+
+def test_incident_views_and_replays_project_by_role(flow):
+    app, headers = flow
+    client = app.test_client()
+    incident = _id(_report(flow))
+    analyzed = _analyze(flow, incident, private_extra="not_for_output").get_json()["data"]
+    assert analyzed["impact_analysis"] == ANALYSIS
+    assert _analyze(flow, incident).status_code == 409  # replay compares the raw saved payload
+    resolved = _resolve(flow, incident).get_json()["data"]
+
+    def view(actor):
+        response = client.get(BASE + "/quality/incidents", headers=headers[actor])
+        assert response.status_code == 200
+        return response.get_json()["data"]["items"][0]
+
+    participant = view("p-f12")
+    assert participant == _report(flow).get_json()["data"]
+    assert participant["description"] == REPORT["description"]
+    assert participant["resolution_summary"] == RESOLUTION["resolution_summary"]
+    assert participant["has_feedback"] is False
+    researcher = view("r-f12")
+    assert "impact_analysis" not in researcher and "impact_analysis" not in participant
+    assert "feedback_id" not in participant and "quality_review_id" not in participant
+    assert view("s-f12") == view("a-f12") == resolved
+    for item in (participant, researcher, analyzed, resolved):
+        assert not {"idempotency_key", "reporter_user_id", "analyzed_by", "independent_reviewer_id",
+                    "impact_analysis_json", "readiness_level", "complexity_scope"}.intersection(item)
+
+
+def test_incidents_page_after_scope_before_text_and_keep_tie_order(flow):
+    from database import get_connection
+
+    app, headers = flow
+    client = app.test_client()
+    ids = [_id(_report(flow, key=f"report-{n}")) for n in range(3)]
+    original = headers["case_id"]
+    _create_ready_case(client, headers, key="other-case")
+    _report_id = _id(_report(flow, key="outside-grant"))
+    with app.app_context(), get_connection() as conn:
+        conn.execute("UPDATE therapeutic_assessment_quality_incidents SET created_at = '2026-01-01T00:00:00Z'")
+
+    def page(actor, **filters):
+        result = client.get(BASE + "/quality/incidents", headers=headers[actor], query_string=filters)
+        assert result.status_code == 200
+        return result.get_json()["data"]
+
+    for index, incident in enumerate(sorted(ids, reverse=True)):
+        result = page("s-f12", status="reported", limit=1, offset=index)
+        assert (result["total"], result["count"], result["limit"], result["offset"]) == (3, 1, 1, index)
+        assert result["items"][0]["id"] == incident
+    assert page("a-f12", limit=1, offset=3)["items"] == []
+    assert page("p-f12", case_id=original)["total"] == 3
+    assert _report_id in {row["id"] for row in page("p-f12")["items"]}
+    for query in ("limit=0", "limit=101", "offset=-1", "limit=2&limit=3", "limit=2&page=1"):
+        assert client.get(BASE + "/quality/incidents?" + query, headers=headers["p-f12"]).status_code == 400

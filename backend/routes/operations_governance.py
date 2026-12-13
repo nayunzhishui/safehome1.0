@@ -31,6 +31,8 @@ bp = Blueprint("operations_governance", __name__, url_prefix="/api/operations-go
 
 def _response(callback, *, created: bool = False):
     try:
+        if request.method == "POST" and request.get_data() and not isinstance(request.get_json(silent=True), dict):
+            raise OperationsGovernanceError("validation_error", "运营治理请求体必须是 JSON 对象。")
         return ok(callback(), status=201 if created else 200)
     except OperationsGovernanceError as exc:
         return fail(exc.code, str(exc), status=exc.status, details=exc.details or None)

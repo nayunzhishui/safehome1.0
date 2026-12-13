@@ -69,21 +69,43 @@ def get_public_status() -> dict:
     }
 
 
+def _count(value, name: str, *, minimum: int = 0, maximum: int = 2_147_483_647) -> int:
+    if isinstance(value, str):
+        value = value.strip()
+        if value.isascii() and value.isdecimal() and len(value) <= 10:
+            value = int(value)
+    if type(value) is not int or not minimum <= value <= maximum:
+        raise UXGovernanceError("validation_error", f"{name} 必须是 {minimum} 至 {maximum} 范围内的整数。")
+    return value
+
+
 def list_audits(limit: int = 100) -> list[dict]:
     with get_connection() as conn:
-        rows = conn.execute("SELECT * FROM ux_audit_runs ORDER BY created_at DESC LIMIT ?", (max(1, min(int(limit), 200)),)).fetchall()
+        rows = conn.execute("SELECT * FROM ux_audit_runs ORDER BY created_at DESC LIMIT ?", (_count(limit, "limit", minimum=1, maximum=200),)).fetchall()
     return [_expand(row) for row in rows]
 
 
-def workbench() -> dict:
+def workbench(*, limit=50, offset=0) -> dict:
     if not current_app.config.get("UX_GOVERNANCE_WORKBENCH_ENABLED", False):
         raise UXGovernanceError("ux_workbench_disabled", "当前环境未开启体验治理工作台。", 503)
+    limit = _count(limit, "limit", minimum=1, maximum=200)
+    offset = _count(offset, "offset")
     registry = _registry()
     with get_connection() as conn:
-        audits = rows_to_dicts(conn.execute("SELECT * FROM ux_audit_runs ORDER BY created_at DESC LIMIT 50").fetchall())
-        packages = rows_to_dicts(conn.execute("SELECT * FROM ux_evidence_packages ORDER BY created_at DESC LIMIT 20").fetchall())
+        total = conn.execute("SELECT COUNT(*) AS n FROM ux_audit_runs").fetchone()["n"]
+        package_total = conn.execute("SELECT COUNT(*) AS n FROM ux_evidence_packages").fetchone()["n"]
+        audits = rows_to_dicts(conn.execute(
+            "SELECT * FROM ux_audit_runs ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?", (limit, offset),
+        ).fetchall())
+        packages = rows_to_dicts(conn.execute("SELECT * FROM ux_evidence_packages ORDER BY created_at DESC, id DESC LIMIT 20").fetchall())
     return {
         "registry": registry,
+        "total": total,
+        "audit_runs_total": total,
+        "evidence_packages_total": package_total,
+        "limit": limit,
+        "offset": offset,
+        "window_count": len(audits),
         "audit_runs": [_expand(item) for item in audits],
         "evidence_packages": [_expand(item) for item in packages],
         "external_gates": registry["external_gates"],
@@ -94,6 +116,8 @@ def workbench() -> dict:
 
 
 def create_audit_run(actor: dict, payload: dict) -> dict:
+    if not isinstance(payload, dict):
+        raise UXGovernanceError("validation_error", "体验审计请求必须是对象。")
     unknown = set(payload) - {"environment", "platform", "viewport", "results"}
     if unknown:
         raise UXGovernanceError("validation_error", "体验审计只接受环境、平台、视口和固定检查结果。", details={"unknown_fields": sorted(unknown)})
@@ -110,13 +134,19 @@ def create_audit_run(actor: dict, payload: dict) -> dict:
         if not isinstance(value, dict) or set(value) - {"status", "checked", "issues", "artifact"}:
             raise UXGovernanceError("validation_error", f"{name} 检查结果字段无效。")
         status = str(value.get("status") or "not_run")
-        checked = int(value.get("checked") or 0)
-        issues = int(value.get("issues") or 0)
+        checked = _count(value.get("checked", 0), f"{name}.checked")
+        issues = _count(value.get("issues", 0), f"{name}.issues")
         artifact = str(value.get("artifact") or "")[:200]
-        if status not in ALLOWED_STATUSES or checked < 0 or issues < 0:
+        if status not in ALLOWED_STATUSES:
             raise UXGovernanceError("validation_error", f"{name} 检查结果值无效。")
         normalized[name] = {"status": status, "checked": checked, "issues": issues, "artifact": artifact}
-    overall = "failed" if any(item["status"] == "failed" or item["issues"] > 0 for item in normalized.values()) else "local_automated_passed_external_manual_pending"
+    statuses = {item["status"] for item in normalized.values()}
+    if "failed" in statuses or any(item["issues"] for item in normalized.values()):
+        overall = "failed"
+    elif statuses == {"passed"}:
+        overall = "local_automated_passed_external_manual_pending"
+    else:
+        overall = "not_run" if "not_run" in statuses else "manual_required"
     registry = _registry()
     audit_id = new_id("ux_audit")
     timestamp = now_iso()

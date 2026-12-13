@@ -52,7 +52,20 @@ def _patch_skus(monkeypatch):
 def test_commerce_hidden_when_disabled(tmp_path):
     app = _fresh_app(tmp_path, enabled=False)
     client = app.test_client()
-    _, headers = _register(client, "commerce-off")
+    user_id, headers = _register(client, "commerce-off")
+    path = "/api/commerce/admin/orders"
+    assert client.get(path).status_code == 401
+    assert client.get(path, headers=headers).status_code == 403
+    database = importlib.import_module("database")
+    with database.get_connection() as conn:
+        conn.execute("UPDATE users SET role = 'admin' WHERE id = ?", (user_id,))
+        conn.commit()
+    assert client.get(path + "?status=invalid&offset=-1", headers=headers).get_json()["data"] == {
+        "enabled": False, "orders": [], "items": [], "count": 0, "total": 0, "counts": {},
+    }
+    assert client.get("/api/commerce/orders/off", headers=headers).status_code == 404
+    assert client.get("/api/commerce/entitlements/me", headers=headers).status_code == 404
+    assert client.post("/api/commerce/orders/off/refund", headers=headers).status_code == 404
 
     assert client.get("/api/commerce/skus", headers=headers).status_code == 404
     assert client.post("/api/commerce/orders", headers=headers, json={"sku_id": "x"}).status_code == 404
@@ -163,6 +176,8 @@ def test_commerce_refund_revokes_entitlement(tmp_path, monkeypatch):
     )
 
     assert refunded.status_code == 200
+    assert refunded.get_json()["data"]["refund_state"] == "completed"
+    assert refunded.get_json()["data"]["entitlements_revoked"] is True
     assert refunded.get_json()["data"]["order"]["status"] == "refunded"
     assert [item["status"] for item in refunded.get_json()["data"]["entitlements"]] == ["revoked"]
     assert called == {"order_id": order_id, "reason": "合成测试退款"}
@@ -307,3 +322,57 @@ def test_commerce_platform_aliases_student_safeguard_and_admin_orders(tmp_path, 
     assert admin_list.status_code == 200
     items = admin_list.get_json()["data"]["items"]
     assert any(item["id"] == order_id and item["platform"] == "pc" for item in items)
+
+
+def test_admin_order_projection_search_and_paging(tmp_path):
+    app = _fresh_app(tmp_path)
+    client = app.test_client()
+    user_id, headers = _register(client, "commerce-list")
+    database = importlib.import_module("database")
+    timestamp = database.now_iso()
+    with database.get_connection() as conn:
+        conn.execute("UPDATE users SET role = 'admin' WHERE id = ?", (user_id,))
+        for i, status in enumerate(("pending_prepay", "prepay_failed", "pending_prepay")):
+            conn.execute(
+                "INSERT INTO orders (id, user_id, sku_id, amount_fen, currency, provider, payment_channel, "
+                "platform, status, out_trade_no, provider_txn_id, prepay_id, client_idempotency_key, "
+                "sku_snapshot_json, created_at, updated_at) "
+                "VALUES (?, ?, 'test_sku', 990, 'CNY', 'mock', 'mock', 'android', ?, ?, ?, ?, ?, ?, ?, ?)",
+                (f"page-{i}", user_id, status, f"trade-{i}", "private-txn", "private-prepay",
+                 f"private-key-{i}", '{"note":"private-raw"}', timestamp, timestamp),
+            )
+        conn.commit()
+        audit_before = conn.execute("SELECT COUNT(*) FROM audit_logs").fetchone()[0]
+
+    path = "/api/commerce/admin/orders"
+
+    def page(**params):
+        response = client.get(path, headers=headers, query_string=params)
+        assert response.status_code == 200
+        assert b"private-" not in response.data and user_id.encode() not in response.data
+        result = response.get_json()["data"]
+        assert result["orders"] == result["items"]
+        return result
+
+    first = page(q="page-", status="pending_prepay", limit=1)
+    assert (first["total"], first["count"], first["offset"], first["limit"]) == (2, 1, 0, 1)
+    item = first["items"][0]
+    assert item["id"] == "page-2"
+    assert item["payment_channel"] == "mock"
+    assert item["reconcile_status"] == item["refund_status"] == "none"
+    assert not set(item).intersection({
+        "prepay_id", "client_idempotency_key", "idempotency_key", "provider_txn_id", "user_id",
+        "out_trade_no", "sku_snapshot_json", "raw_payload", "provider_refund_id", "reason",
+    })
+    second = page(status="pending_prepay", offset=1, limit=1)
+    assert second["items"][0]["id"] == "page-0" and second["offset"] == 1
+    empty = page(status="pending_prepay", offset=2)
+    assert empty["total"] == 2 and empty["items"] == []
+    assert page(q="trade-1", status="prepay_failed")["items"][0]["id"] == "page-1"
+    assert page(q="trade-1", status="pending_prepay")["total"] == 0
+    assert page(q="test_sku", limit=500)["limit"] == 200
+    assert page(q="%")["total"] == 0
+    for params in ({"status": "bad"}, {"offset": -1}, {"limit": "x"}, {"q": "a" * 192}):
+        assert client.get(path, headers=headers, query_string=params).status_code == 400
+    with database.get_connection() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM audit_logs").fetchone()[0] == audit_before

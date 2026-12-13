@@ -20,6 +20,52 @@ def _package(client, headers, payload):
     return client.post(BASE + "/evidence-packages", headers=headers["supervisor-a"], json=payload)
 
 
+def test_version_history_and_evidence_are_scoped_to_the_selected_draft(methodology):
+    app, client, headers, connect, _ = methodology
+    old = _ready(client, headers)
+    assert _package(client, headers, old).status_code == 200
+    path = app.config["CONTENT_DIR"] / "research_methodology_registry.json"
+    draft = _load(path)
+    _save(path, {**draft, "version": draft["version"] + "-next"})
+    new = _sync(client, headers)
+    reader = headers["researcher-a"]
+
+    def evidence(version_id):
+        response = client.get(BASE + "/evidence", headers=reader, query_string={"version_id": version_id})
+        assert response.status_code == 200
+        result = response.get_json()["data"]
+        assert result["version_id"] == version_id
+        return result
+
+    keys = ("checks", "simulations", "packages")
+    assert all(not rows for key, rows in evidence(new["id"]).items() if key in keys)
+    assert _package(client, headers, {"version_id": new["id"]}).status_code == 409
+    assert _package(client, headers, _ready(client, headers)).status_code == 200
+    for version_id in (old["version_id"], new["id"]):
+        result = evidence(version_id)
+        for key in keys:
+            assert [row["version_id"] for row in result[key]] == [version_id]
+    for query in ("?version_id=", "?version_id=first&version_id=last"):
+        assert client.get(BASE + "/evidence" + query, headers=reader).status_code == 400
+    history = client.get(BASE + "/evidence", headers=reader).get_json()["data"]
+    for key in keys:
+        assert {row["version_id"] for row in history[key]} == {old["version_id"], new["id"]}
+
+    full = client.get(BASE + "/versions", headers=reader).get_json()["data"]["items"]
+    assert len(full) == 2 and all("registry" in row for row in full)
+    for offset in (0, 1, 2):
+        page = client.get(BASE + f"/versions?limit=1&offset={offset}&summary=1", headers=reader).get_json()["data"]
+        assert page["total"] == 2 and page["offset"] == offset
+        assert [item["id"] for item in page["items"]] == [row["id"] for row in full[offset:offset+1]]
+        assert all("registry" not in row and row["measure_count"] == 33 for row in page["items"])
+    assert client.get(BASE + "/versions?limit=no", headers=reader).status_code == 400
+    with connect() as conn:
+        conn.execute("UPDATE research_methodology_checks SET results_json='{}' WHERE version_id=?", (old["version_id"],))
+        conn.commit()
+    assert evidence(new["id"])["checks"]
+    assert client.get(BASE + "/evidence", headers=reader, query_string=old).status_code == 409
+
+
 def test_damaged_result_cannot_be_packaged_or_presented_as_passed(methodology):
     _, client, headers, connect, _ = methodology
     payload = _ready(client, headers)

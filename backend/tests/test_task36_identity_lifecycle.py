@@ -358,3 +358,74 @@ def test_identity_lifecycle_migration_is_additive_and_repeatable(tmp_path, monke
     assert second["schema_name"] == importlib.import_module("database").CURRENT_SCHEMA_NAME
     assert rollback["schema_preserved"] is True
     assert rollback["business_records_preserved"] is True
+
+
+def test_merge_cas_lost_after_read_never_restores_or_audits(tmp_path, monkeypatch):
+    from contextlib import contextmanager
+
+    app = _fresh_app(tmp_path, monkeypatch)
+    client = app.test_client()
+    source, _ = _register(client, "cas-source")
+    target, _ = _register(client, "cas-target")
+    goal_id = _seed_goal(source["id"], "合成记录")
+    candidate = client.post(
+        "/api/auth/admin-account-merges", headers={**ADMIN_HEADERS, "Idempotency-Key": "cas-candidate"},
+        json={"source_user_id": source["id"], "target_user_id": target["id"], "reason_code": "identity_conflict"},
+    ).get_json()["data"]
+    base = f"/api/auth/admin-account-merges/{candidate['id']}"
+    confirmed = client.post(
+        base + "/confirm", headers=ADMIN_HEADERS, json={"confirm": True, "expected_version": candidate["version"]},
+    ).get_json()["data"]
+    executed = client.post(
+        base + "/execute", headers={**ADMIN_HEADERS, "Idempotency-Key": "cas-execute"},
+        json={"expected_version": confirmed["version"]},
+    ).get_json()["data"]
+    database = importlib.import_module("database")
+    auth = importlib.import_module("routes.auth")
+    writes = []
+
+    @contextmanager
+    def competing_connection():
+        with database.get_connection() as conn:
+            class Interleaved:
+                def rollback(self):
+                    conn.rollback()
+
+                def execute(self, sql, params=()):
+                    normalized = " ".join(sql.split())
+                    if normalized.startswith("UPDATE "):
+                        writes.append(normalized.split()[1])
+                    if normalized.startswith("UPDATE identity_merge_workflows "):
+                        # A second connection commits between the read and the CAS.
+                        with database.get_connection() as winner:
+                            winner.execute(
+                                "UPDATE identity_merge_workflows SET version = version + 1 WHERE id = ?",
+                                (candidate["id"],),
+                            )
+                    return conn.execute(sql, params)
+
+            yield Interleaved()
+
+    monkeypatch.setattr(auth, "get_connection", competing_connection)
+    version = executed["version"]
+    for action in ("verify", "rollback"):
+        writes.clear()
+        response = client.post(
+            f"{base}/{action}", headers=ADMIN_HEADERS, json={"confirm": True, "expected_version": version},
+        )
+        assert response.status_code == 409
+        assert response.get_json()["error"]["code"] == "merge_version_conflict"
+        assert writes == ["identity_merge_workflows"]
+        version += 1
+        with database.get_connection() as conn:
+            row = conn.execute(
+                "SELECT status, version FROM identity_merge_workflows WHERE id = ?", (candidate["id"],),
+            ).fetchone()
+            assert tuple(row) == ("executed", version)
+            assert conn.execute("SELECT user_id FROM goals WHERE id = ?", (goal_id,)).fetchone()[0] == target["id"]
+            assert conn.execute("SELECT status FROM users WHERE id = ?", (source["id"],)).fetchone()[0] == "merged"
+            assert conn.execute(
+                """SELECT COUNT(*) FROM audit_logs WHERE target_id = ?
+                   AND action IN ('identity_merge_verified', 'identity_merge_rolled_back')""",
+                (candidate["id"],),
+            ).fetchone()[0] == 0

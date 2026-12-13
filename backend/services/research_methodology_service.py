@@ -10,7 +10,7 @@ from contextlib import contextmanager
 
 from flask import current_app
 
-from database import get_connection, json_dumps, new_id, now_iso, row_to_dict, rows_to_dicts, write_audit_log
+from database import get_connection, json_dumps, new_id, now_iso, row_to_dict, write_audit_log
 from services.methodologymeasure import _measure_entry
 
 
@@ -162,7 +162,7 @@ def _decode_version(row) -> dict:
         valid = False
     if not valid:
         raise ResearchMethodologyError("methodology_version_immutable", "已保存版本的内容与冻结前登记不符，请核对版本。", 409)
-    return {**item, "registry": registry}
+    return {**item, "version_id": item["id"], "registry": registry}
 
 
 def sync_registry(actor: dict) -> dict:
@@ -176,7 +176,7 @@ def sync_registry(actor: dict) -> dict:
         if existing:
             if existing["registry_hash"] != registry_hash:
                 raise ResearchMethodologyError("methodology_version_immutable", "同一研究方法版本的哈希已变化，必须生成新版本", 409)
-            return _decode_version(existing)
+            return {**_decode_version(existing), "reused": True}
         version_id = new_id("rmv")
         conn.execute(
             """INSERT INTO research_methodology_versions
@@ -187,13 +187,45 @@ def sync_registry(actor: dict) -> dict:
         write_audit_log(conn, "research_methodology_registry_synced", actor["id"], "research_methodology_version", version_id, {"registry_hash": registry_hash, "formal_freeze_allowed": False, "real_outcome_data_accessed": False})
         conn.commit()
         row = conn.execute("SELECT * FROM research_methodology_versions WHERE id = ?", (version_id,)).fetchone()
-    return _decode_version(row)
+    return {**_decode_version(row), "reused": False}
 
 
 def list_versions() -> list[dict]:
     with get_connection() as conn:
         rows = conn.execute("SELECT * FROM research_methodology_versions ORDER BY created_at DESC, id DESC").fetchall()
     return [_decode_version(row) for row in rows]
+
+
+def version_history(*, offset=None, limit=None, summary=None) -> dict:
+    # Existing clients request the complete validated registry for every version.
+    if offset is None and limit is None and summary is None:
+        items = list_versions()
+        return {"items": items, "total": len(items)}
+    try:
+        start = 0 if offset is None else int(offset)
+        size = 20 if limit is None else min(int(limit), 100)
+        if not 0 <= start <= 2**63 - 1 or size < 1:
+            raise ValueError
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ResearchMethodologyError("methodology_page_invalid", "请提供非负偏移量和正整数页大小。") from exc
+    if summary not in (None, "0", "1", "false", "true"):
+        raise ResearchMethodologyError("methodology_page_invalid", "摘要选项应为 0 或 1。")
+    brief = summary not in ("0", "false")
+    with get_connection() as conn:
+        if getattr(conn, "provider", None) != "mysql":
+            conn.execute("BEGIN")
+        total = conn.execute("SELECT COUNT(*) AS total FROM research_methodology_versions").fetchone()["total"]
+        rows = conn.execute(
+            "SELECT * FROM research_methodology_versions ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+            (size, start),
+        ).fetchall()
+    items = [_decode_version(row) for row in rows]
+    if brief:
+        for item in items:
+            registry = item.pop("registry")
+            item["measure_count"] = len(registry["measures"])
+            item["unresolved_blocker_count"] = len(registry["unresolved_blockers"])
+    return {"items": items, "total": total, "offset": start, "limit": size, "summary": brief}
 
 
 def _version(conn, version_id: str | None = None) -> dict:
@@ -494,25 +526,41 @@ def create_evidence_package(actor: dict, version_id: str | None = None) -> dict:
     return {"id": package_id, "version_id": version["id"], "artifact_hash": artifact_hash, **package}
 
 
-def list_evidence() -> dict:
+def list_evidence(version_id: str | None = None) -> dict:
+    # Apply the same selection before each independent latest-50 window.
+    scope, params = "", ()
+    result = {}
+    if version_id is not None:
+        if not _text(version_id) or len(version_id.strip()) > 191:
+            raise ResearchMethodologyError("methodology_version_missing", "研究方法版本 ID 应为非空字符串。")
+        version_id = version_id.strip()
+        result["version_id"] = version_id
+        scope, params = " WHERE version_id = ?", (version_id,)
+    tables = {
+        "checks": "research_methodology_checks",
+        "simulations": "research_methodology_simulation_runs",
+        "packages": "research_methodology_evidence_packages",
+    }
     with get_connection() as conn:
         if getattr(conn, "provider", None) != "mysql":
             conn.execute("BEGIN")
-        check_rows = rows_to_dicts(conn.execute("SELECT * FROM research_methodology_checks ORDER BY created_at DESC, id DESC LIMIT 50").fetchall())
-        simulation_rows = rows_to_dicts(conn.execute("SELECT * FROM research_methodology_simulation_runs ORDER BY created_at DESC, id DESC LIMIT 50").fetchall())
-        package_rows = rows_to_dicts(conn.execute("SELECT * FROM research_methodology_evidence_packages ORDER BY created_at DESC, id DESC LIMIT 50").fetchall())
-    return {
-        "checks": [_verified_record(row) for row in check_rows],
-        "simulations": [_verified_record(row) for row in simulation_rows],
-        "packages": [_verified_record(row) for row in package_rows],
-    }
+        elif version_id is not None:
+            # Keep the indexed predicate while rejecting collation-equivalent IDs.
+            scope += " AND CAST(version_id AS BINARY) = CAST(? AS BINARY)"
+            params = (version_id, version_id)
+        for key, table in tables.items():
+            rows = conn.execute(
+                f"SELECT * FROM {table}{scope} ORDER BY created_at DESC, id DESC LIMIT 50", params
+            ).fetchall()
+            result[key] = [_verified_record(row) for row in rows]
+    return result
 
 
 def disable_runtime(actor: dict, data: dict) -> dict:
     reason = data.get("reason") if isinstance(data, dict) else None
     reason = reason.strip() if isinstance(reason, str) else ""
-    if len(reason) < 5 or len(reason) > 500:
-        raise ResearchMethodologyError("disable_reason_invalid", "停用原因需为5至500字")
+    if not 5 <= len(reason) <= 191:
+        raise ResearchMethodologyError("disable_reason_invalid", "停用原因需为5至191字")
     with get_connection() as conn:
         existing = _read_control(conn, lock=True)
         timestamp = now_iso()

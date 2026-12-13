@@ -34,7 +34,7 @@ def get_workbench():
     actor, error = _actor("researcher", "supervisor", "admin")
     if error:
         return error
-    return _response(workbench)
+    return _response(lambda: workbench(request.args))
 
 
 @bp.post("/scans")
@@ -59,4 +59,7 @@ def resolve_event(event_id: str):
     actor, error = _actor("admin")
     if error:
         return error
-    return _response(lambda: resolve_security_event(actor, event_id))
+    payload = request.get_json(silent=True) if request.is_json or request.content_length else {}
+    if not isinstance(payload, dict):
+        return fail("validation_error", "请提交对象格式的处置参数。", status=400)
+    return _response(lambda: resolve_security_event(actor, event_id, payload))
