@@ -79,7 +79,7 @@ function drawInkScrollKeepsake(ctx, width, height, payload) {
   const workshopEntries = Object.keys(rawCounts)
     .map((title) => [String(title || "").trim(), Number(rawCounts[title]) || 0])
     .filter((pair) => pair[0] && pair[1] > 0)
-    .slice(0, 6);
+    .slice(0, 10);
 
   const easedTiles = (Array.isArray(data.easedTiles) ? data.easedTiles : [])
     .map((item) => String(item || "").trim())
@@ -126,21 +126,21 @@ function drawInkScrollKeepsake(ctx, width, height, payload) {
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = PALETTE.celadon;
   ctx.font = "500 13px " + FONT_SANS;
-  ctx.fillText("心安处 宣纸水墨手账留念", lx, sy + 46);
+  ctx.fillText("心安处 宣纸水墨手账留念", lx, sy + 38);
 
   ctx.fillStyle = PALETTE.ink;
-  ctx.font = "600 25px " + FONT_SERIF;
-  ctx.fillText("近 " + windowDays + " 天松动留痕", lx, sy + 82);
+  ctx.font = "600 24px " + FONT_SERIF;
+  ctx.fillText("近 " + windowDays + " 天松动留痕", lx, sy + 72);
 
   ctx.fillStyle = PALETTE.muted;
-  ctx.font = "400 13px " + FONT_SANS;
+  ctx.font = "400 12px " + FONT_SANS;
   const spanText = startDate && endDate ? "周期：" + startDate + " 至 " + endDate : "周期：近 " + windowDays + " 天";
-  ctx.fillText(spanText, lx, sy + 108);
+  ctx.fillText(spanText, lx, sy + 96);
 
   // Top-right vermilion seal
-  const sealSize = 54;
+  const sealSize = 50;
   const sealX = sx + sw - 32 - sealSize;
-  const sealY = sy + 36;
+  const sealY = sy + 28;
   ctx.save();
   ctx.strokeStyle = PALETTE.sealRed;
   ctx.lineWidth = 2;
@@ -150,15 +150,15 @@ function drawInkScrollKeepsake(ctx, width, height, payload) {
   roundedRectPath(ctx, sealX + 4, sealY + 4, sealSize - 8, sealSize - 8, 5);
   ctx.stroke();
   ctx.fillStyle = PALETTE.sealRed;
-  ctx.font = "600 16px " + FONT_SERIF;
+  ctx.font = "600 15px " + FONT_SERIF;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText("松动", sealX + sealSize / 2, sealY + 19);
-  ctx.fillText("留痕", sealX + sealSize / 2, sealY + 37);
+  ctx.fillText("松动", sealX + sealSize / 2, sealY + 17);
+  ctx.fillText("留痕", sealX + sealSize / 2, sealY + 34);
   ctx.restore();
 
   // Divider
-  let y = sy + 128;
+  let y = sy + 112;
   ctx.strokeStyle = PALETTE.rule;
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -166,70 +166,75 @@ function drawInkScrollKeepsake(ctx, width, height, payload) {
   ctx.lineTo(lx + cw, y);
   ctx.stroke();
 
-  // Section 1: Workshop stamps
-  y += 30;
+  // Section 1: Workshop stamps (up to all 10 workshops: 5 rows x 2 cols)
+  y += 24;
   ctx.fillStyle = PALETTE.celadonDeep;
-  ctx.font = "600 16px " + FONT_SERIF;
+  ctx.font = "600 15px " + FONT_SERIF;
   ctx.fillText("工坊落印", lx, y);
-  y += 14;
+  y += 12;
 
   if (workshopEntries.length) {
-    const gap = 12;
-    const colW = Math.floor((cw - gap) / 2);
-    const pillH = 38;
+    const colGap = 10;
+    const rowGap = 7;
+    const colW = Math.floor((cw - colGap) / 2);
+    const pillH = 30;
     for (let i = 0; i < workshopEntries.length; i += 1) {
       const col = i % 2;
       const row = Math.floor(i / 2);
-      const px = lx + col * (colW + gap);
-      const py = y + row * (pillH + 10);
+      const px = lx + col * (colW + colGap);
+      const py = y + row * (pillH + rowGap);
       ctx.fillStyle = PALETTE.celadonBg;
-      roundedRectPath(ctx, px, py, colW, pillH, 9);
+      roundedRectPath(ctx, px, py, colW, pillH, 8);
       ctx.fill();
       ctx.strokeStyle = PALETTE.celadonBorder;
       ctx.lineWidth = 1;
       ctx.stroke();
 
-      ctx.fillStyle = PALETTE.ink;
-      ctx.font = "500 13px " + FONT_SANS;
-      ctx.textBaseline = "middle";
-      ctx.textAlign = "left";
-      ctx.fillText(fitLine(ctx, workshopEntries[i][0], colW - 64), px + 12, py + pillH / 2);
-
+      const countText = workshopEntries[i][1] + " 次";
       ctx.fillStyle = PALETTE.celadon;
-      ctx.font = "600 13px " + FONT_SANS;
+      ctx.font = "600 12px " + FONT_SANS;
+      ctx.textBaseline = "middle";
       ctx.textAlign = "right";
-      ctx.fillText(workshopEntries[i][1] + " 次", px + colW - 12, py + pillH / 2);
+      const countW = ctx.measureText(countText).width;
+      ctx.fillText(countText, px + colW - 10, py + pillH / 2);
+
+      ctx.fillStyle = PALETTE.ink;
+      ctx.font = "500 12px " + FONT_SANS;
       ctx.textAlign = "left";
+      ctx.fillText(fitLine(ctx, workshopEntries[i][0], Math.max(60, colW - 28 - countW)), px + 10, py + pillH / 2);
       ctx.textBaseline = "alphabetic";
     }
-    y += Math.ceil(workshopEntries.length / 2) * (pillH + 10) + 22;
+    const rows = Math.ceil(workshopEntries.length / 2);
+    y += rows * (pillH + rowGap) - rowGap + 24;
   } else {
-    y += 18;
+    y += 16;
     ctx.fillStyle = PALETTE.muted;
     ctx.font = "400 13px " + FONT_SANS;
     ctx.fillText("这一阶段以休整为主，随时可挑一间顺手工坊留下一枚墨印。", lx, y);
-    y += 28;
+    y += 26;
   }
 
   // Section 2: Eased 9-grid tiles
   ctx.fillStyle = PALETTE.celadonDeep;
-  ctx.font = "600 16px " + FONT_SERIF;
+  ctx.font = "600 15px " + FONT_SERIF;
   ctx.fillText("九宫格松动线索", lx, y);
-  y += 16;
+  y += 12;
 
   if (easedTiles.length) {
     let tx = lx;
     let ty = y;
-    ctx.font = "500 13px " + FONT_SANS;
+    const chipH = 25;
+    const chipRowStep = 32;
+    ctx.font = "500 12px " + FONT_SANS;
     for (let i = 0; i < easedTiles.length; i += 1) {
-      const label = fitLine(ctx, easedTiles[i], cw - 28);
-      const chipW = Math.min(cw, ctx.measureText(label).width + 24);
+      const label = fitLine(ctx, easedTiles[i], cw - 24);
+      const chipW = Math.min(cw, ctx.measureText(label).width + 20);
       if (tx + chipW > lx + cw) {
         tx = lx;
-        ty += 36;
+        ty += chipRowStep;
       }
       ctx.fillStyle = PALETTE.warmBg;
-      roundedRectPath(ctx, tx, ty, chipW, 28, 14);
+      roundedRectPath(ctx, tx, ty, chipW, chipH, 12.5);
       ctx.fill();
       ctx.strokeStyle = PALETTE.warmBorder;
       ctx.lineWidth = 1;
@@ -237,46 +242,51 @@ function drawInkScrollKeepsake(ctx, width, height, payload) {
 
       ctx.fillStyle = PALETTE.warmInk;
       ctx.textBaseline = "middle";
-      ctx.fillText(label, tx + 12, ty + 14);
+      ctx.fillText(label, tx + 10, ty + chipH / 2);
       ctx.textBaseline = "alphabetic";
       tx += chipW + 8;
     }
-    y = ty + 52;
+    y = ty + chipH + 24;
   } else {
-    y += 18;
+    y += 16;
     ctx.fillStyle = PALETTE.muted;
     ctx.font = "400 13px " + FONT_SANS;
     ctx.fillText("完成两次不同日期的九宫格自测后，这里会标出已经松动之处。", lx, y);
-    y += 28;
+    y += 26;
   }
 
   // Section 3: Effective cards
   ctx.fillStyle = PALETTE.celadonDeep;
-  ctx.font = "600 16px " + FONT_SERIF;
+  ctx.font = "600 15px " + FONT_SERIF;
   ctx.fillText("实测管用练卡", lx, y);
-  y += 22;
+  y += 20;
 
   if (effectiveTitles.length) {
-    ctx.font = "400 14px " + FONT_SANS;
+    ctx.font = "400 13px " + FONT_SANS;
     for (let i = 0; i < effectiveTitles.length; i += 1) {
       ctx.fillStyle = PALETTE.celadon;
       ctx.beginPath();
-      ctx.arc(lx + 5, y - 5, 3, 0, Math.PI * 2);
+      ctx.arc(lx + 5, y - 4.5, 2.8, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = PALETTE.ink;
       ctx.fillText(fitLine(ctx, effectiveTitles[i], cw - 18), lx + 16, y);
-      y += 24;
+      y += 22;
     }
   } else {
     ctx.fillStyle = PALETTE.muted;
     ctx.font = "400 13px " + FONT_SANS;
     ctx.fillText("下次感到紧绷时，挑一张 1 到 3 分钟短卡试一试。", lx, y);
+    y += 24;
   }
 
-  // Warm closing quote box
-  const quoteY = Math.max(y + 16, sy + sh - 166);
+  // Warm closing quote box anchored cleanly above footer with zero collision
+  const footY = sy + sh - 46;
+  const quoteH = 54;
+  const maxQuoteY = footY - 18 - quoteH;
+  const idealQuoteY = sy + sh - 130;
+  const quoteY = Math.min(maxQuoteY, Math.max(y + 10, idealQuoteY));
   ctx.fillStyle = PALETTE.warmBg;
-  roundedRectPath(ctx, lx, quoteY, cw, 68, 10);
+  roundedRectPath(ctx, lx, quoteY, cw, quoteH, 10);
   ctx.fill();
   ctx.strokeStyle = PALETTE.warmBorder;
   ctx.lineWidth = 1;
@@ -286,16 +296,15 @@ function drawInkScrollKeepsake(ctx, width, height, payload) {
   ctx.font = "600 15px " + FONT_SERIF;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText("“" + CLOSING_QUOTE + "”", lx + cw / 2, quoteY + 34);
+  ctx.fillText("“" + CLOSING_QUOTE + "”", lx + cw / 2, quoteY + quoteH / 2);
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
 
   // Privacy & clinical boundary footer
-  const footY = sy + sh - 54;
   ctx.fillStyle = PALETTE.muted;
   ctx.font = "400 11px " + FONT_SANS;
   ctx.fillText("仅含公开标签与次数汇总，不含日记原文或个人身份信息。", lx, footY);
-  ctx.fillText("非医疗诊断工具，遇紧急危险请拨打 12356 / 120 / 110 / 12338。", lx, footY + 18);
+  ctx.fillText("非医疗诊断工具，遇紧急危险请拨打 12356 / 120 / 110 / 12338。", lx, footY + 17);
 
   return true;
 }

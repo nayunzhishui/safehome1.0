@@ -302,61 +302,74 @@ function renderZeroPiiKeepsakeDataUrl(params: {
   ctx.lineTo(leftX + contentW, cursorY);
   ctx.stroke();
 
-  // Section 1: Workshop stamps from export_card_summary.workshop_counts
-  cursorY += 42;
+  // Section 1: Workshop stamps from export_card_summary.workshop_counts (up to all 10 workshops: 5 rows x 2 cols)
+  cursorY += 36;
   ctx.fillStyle = primaryDeep;
   ctx.font = `600 22px ${serif}`;
   ctx.fillText("工坊落印", leftX, cursorY);
-  cursorY += 22;
+  cursorY += 18;
 
   const workshopEntries = Object.entries(params.summary.workshop_counts || {})
     .filter(([title, count]) => String(title || "").trim() && Number(count) > 0)
-    .slice(0, 8);
+    .slice(0, 10);
 
   if (workshopEntries.length > 0) {
-    const colGap = 18;
+    const colGap = 16;
+    const rowGap = 10;
     const colW = Math.floor((contentW - colGap) / 2);
-    const pillH = 52;
+    const pillH = 44;
     workshopEntries.forEach(([title, count], idx) => {
       const col = idx % 2;
       const row = Math.floor(idx / 2);
       const px = leftX + col * (colW + colGap);
-      const py = cursorY + row * (pillH + 14);
+      const py = cursorY + row * (pillH + rowGap);
       ctx.fillStyle = tealSoft;
-      buildRoundedRectPath(ctx, px, py, colW, pillH, 12);
+      buildRoundedRectPath(ctx, px, py, colW, pillH, 10);
       ctx.fill();
       ctx.strokeStyle = tealLine;
       ctx.lineWidth = 1.2;
       ctx.stroke();
 
-      ctx.fillStyle = ink;
-      ctx.font = `500 18px ${sans}`;
-      ctx.textBaseline = "middle";
-      const safeTitle = title.length > 10 ? `${title.slice(0, 10)}…` : title;
-      ctx.fillText(safeTitle, px + 18, py + pillH / 2);
-
+      const countText = `${count} 次`;
       ctx.fillStyle = primary;
-      ctx.font = `600 18px ${sans}`;
+      ctx.font = `600 17px ${sans}`;
+      ctx.textBaseline = "middle";
       ctx.textAlign = "right";
-      ctx.fillText(`${count} 次`, px + colW - 18, py + pillH / 2);
+      const countW = ctx.measureText(countText).width;
+      ctx.fillText(countText, px + colW - 16, py + pillH / 2);
+
+      ctx.fillStyle = ink;
+      ctx.font = `500 17px ${sans}`;
       ctx.textAlign = "left";
+      const maxTitleW = Math.max(80, colW - 44 - countW);
+      let safeTitle = String(title || "").trim();
+      if (ctx.measureText(safeTitle).width > maxTitleW) {
+        const chars = Array.from(safeTitle);
+        let fitted = "";
+        for (const ch of chars) {
+          if (ctx.measureText(`${fitted}${ch}…`).width > maxTitleW) break;
+          fitted += ch;
+        }
+        safeTitle = `${fitted || chars[0]}…`;
+      }
+      ctx.fillText(safeTitle, px + 16, py + pillH / 2);
       ctx.textBaseline = "alphabetic";
     });
     const rows = Math.ceil(workshopEntries.length / 2);
-    cursorY += rows * (pillH + 14) + 26;
+    cursorY += rows * (pillH + rowGap) - rowGap + 34;
   } else {
     ctx.fillStyle = muted;
     ctx.font = `400 18px ${sans}`;
-    cursorY += 28;
+    cursorY += 26;
     ctx.fillText("这一阶段以休整为主，随时可挑一间顺手的工坊留下一枚墨印。", leftX, cursorY);
-    cursorY += 36;
+    cursorY += 34;
   }
 
   // Section 2: Eased tiles from export_card_summary.eased_tiles
   ctx.fillStyle = primaryDeep;
   ctx.font = `600 22px ${serif}`;
   ctx.fillText("九宫格松动线索", leftX, cursorY);
-  cursorY += 24;
+  cursorY += 18;
 
   const easedTiles = (params.summary.eased_tiles || [])
     .map((item) => String(item || "").trim())
@@ -366,17 +379,19 @@ function renderZeroPiiKeepsakeDataUrl(params: {
   if (easedTiles.length > 0) {
     let tagX = leftX;
     let tagY = cursorY;
-    ctx.font = `500 17px ${sans}`;
+    const chipH = 36;
+    const chipRowStep = 44;
+    ctx.font = `500 16px ${sans}`;
     for (const tile of easedTiles) {
       const label = tile.length > 14 ? `${tile.slice(0, 14)}…` : tile;
       const textW = ctx.measureText(label).width;
-      const chipW = Math.min(contentW, textW + 34);
+      const chipW = Math.min(contentW, textW + 30);
       if (tagX + chipW > leftX + contentW) {
         tagX = leftX;
-        tagY += 48;
+        tagY += chipRowStep;
       }
       ctx.fillStyle = warmBg;
-      buildRoundedRectPath(ctx, tagX, tagY, chipW, 38, 19);
+      buildRoundedRectPath(ctx, tagX, tagY, chipW, chipH, 18);
       ctx.fill();
       ctx.strokeStyle = warmLine;
       ctx.lineWidth = 1.2;
@@ -384,24 +399,24 @@ function renderZeroPiiKeepsakeDataUrl(params: {
 
       ctx.fillStyle = inkSoft;
       ctx.textBaseline = "middle";
-      ctx.fillText(label, tagX + 17, tagY + 19);
+      ctx.fillText(label, tagX + 15, tagY + chipH / 2);
       ctx.textBaseline = "alphabetic";
-      tagX += chipW + 12;
+      tagX += chipW + 10;
     }
-    cursorY = tagY + 68;
+    cursorY = tagY + chipH + 34;
   } else {
     ctx.fillStyle = muted;
     ctx.font = `400 18px ${sans}`;
     cursorY += 24;
     ctx.fillText("完成两次不同日期的九宫格自测后，这里会记下已经松动的地方。", leftX, cursorY);
-    cursorY += 38;
+    cursorY += 34;
   }
 
   // Section 3: Effective card titles from export_card_summary.effective_card_titles
   ctx.fillStyle = primaryDeep;
   ctx.font = `600 22px ${serif}`;
   ctx.fillText("实测管用练卡", leftX, cursorY);
-  cursorY += 28;
+  cursorY += 26;
 
   const cardTitles = (params.summary.effective_card_titles || [])
     .map((item) => String(item || "").trim())
@@ -409,28 +424,32 @@ function renderZeroPiiKeepsakeDataUrl(params: {
     .slice(0, 4);
 
   if (cardTitles.length > 0) {
-    ctx.font = `400 19px ${sans}`;
+    ctx.font = `400 18px ${sans}`;
     for (const title of cardTitles) {
       ctx.fillStyle = primary;
       ctx.beginPath();
-      ctx.arc(leftX + 8, cursorY - 6, 4.5, 0, Math.PI * 2);
+      ctx.arc(leftX + 8, cursorY - 6, 4, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = ink;
-      cursorY = drawWrappedText(ctx, title, leftX + 24, cursorY, contentW - 24, 30, 1);
-      cursorY += 6;
+      cursorY = drawWrappedText(ctx, title, leftX + 24, cursorY, contentW - 24, 28, 1);
+      cursorY += 4;
     }
-    cursorY += 12;
+    cursorY += 8;
   } else {
     ctx.fillStyle = muted;
     ctx.font = `400 18px ${sans}`;
     ctx.fillText("下次感到紧绷时，可顺手挑一张 1 到 3 分钟短卡试一试。", leftX, cursorY + 4);
-    cursorY += 40;
+    cursorY += 36;
   }
 
-  // Warm closing note band anchored cleanly near footer
-  const closingBoxY = Math.max(cursorY + 12, sheetY + sheetH - 220);
+  // Warm closing note band anchored cleanly above privacy footer with zero collision
+  const footerY = sheetY + sheetH - 72;
+  const closingBoxH = 82;
+  const maxClosingY = footerY - 22 - closingBoxH;
+  const idealClosingY = sheetY + sheetH - 208;
+  const closingBoxY = Math.min(maxClosingY, Math.max(cursorY + 10, idealClosingY));
   ctx.fillStyle = warmBg;
-  buildRoundedRectPath(ctx, leftX, closingBoxY, contentW, 92, 14);
+  buildRoundedRectPath(ctx, leftX, closingBoxY, contentW, closingBoxH, 14);
   ctx.fill();
   ctx.strokeStyle = warmLine;
   ctx.lineWidth = 1.2;
@@ -440,14 +459,13 @@ function renderZeroPiiKeepsakeDataUrl(params: {
   ctx.font = `600 22px ${serif}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(`“${KEEPSAKE_CLOSING_LINE}”`, leftX + contentW / 2, closingBoxY + 46);
+  ctx.fillText(`“${KEEPSAKE_CLOSING_LINE}”`, leftX + contentW / 2, closingBoxY + closingBoxH / 2);
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
 
   // Privacy & clinical boundary footer
   ctx.fillStyle = muted;
   ctx.font = `400 14px ${sans}`;
-  const footerY = sheetY + sheetH - 72;
   ctx.fillText(
     "仅含公开标签与练习次数汇总，不含任何日记原文或个人身份信息。",
     leftX,

@@ -56,15 +56,6 @@ interface CloudWordItem {
   avgVol: number;
 }
 
-const CLOUD_SLOTS = [
-  { x: 18, y: 28 },
-  { x: 64, y: 22 },
-  { x: 42, y: 52 },
-  { x: 76, y: 58 },
-  { x: 22, y: 74 },
-  { x: 56, y: 78 },
-] as const;
-
 export function RefereeTierToys({
   tier,
   quietSafetyMode,
@@ -560,18 +551,21 @@ export function RefereeTierToys({
               <span className="cp-help">点词看回应用语</span>
             </div>
             <div className="s17-w15-cloud-canvas" role="group" aria-label="苛责主题淡墨词云">
-              {cloudWords.map((item, idx) => {
-                const pos = CLOUD_SLOTS[idx % CLOUD_SLOTS.length];
+              {cloudWords.map((item) => {
                 const isSelected = activeCloudWord?.id === item.id;
+                const inkToneClass =
+                  item.inkOpacity >= 0.78
+                    ? " is-ink-strong"
+                    : item.inkOpacity <= 0.56
+                      ? " is-ink-faded"
+                      : "";
                 return (
                   <button
                     key={item.id}
                     type="button"
-                    className={`s17-w15-cloud-word${isSelected ? " is-selected" : ""}`}
+                    className={`s17-w15-cloud-word${inkToneClass}${isSelected ? " is-selected" : ""}`}
                     style={{
-                      left: `${pos.x}%`,
-                      top: `${pos.y}%`,
-                      opacity: isSelected ? 1 : item.inkOpacity,
+                      opacity: isQuietLocked || isSelected ? 1 : item.inkOpacity,
                     }}
                     aria-pressed={isSelected}
                     onClick={() => setSelectedCloudId(item.id)}

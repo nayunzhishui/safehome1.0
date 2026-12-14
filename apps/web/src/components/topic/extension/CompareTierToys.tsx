@@ -886,23 +886,28 @@ export function CompareTierToys({
                     <span className="s17-w610-ebb-title">{item.triggerSource}</span>
                     <span className="cp-help cp-tabular">{item.dropLabel}</span>
                   </div>
-                  <div className="s17-w610-ebb-bars" aria-hidden="true">
-                    <div className="s17-w610-ebb-track">
-                      <div
-                        className="s17-w610-ebb-fill is-before"
-                        style={{ width: `${beforePct}%` }}
-                      />
-                    </div>
-                    <div className="s17-w610-ebb-track">
-                      {afterPct !== null ? (
+                  <div className="s17-w610-ebb-bar-group">
+                    <div className="s17-w610-ebb-bars" aria-hidden="true">
+                      <div className="s17-w610-ebb-track">
                         <div
-                          className="s17-w610-ebb-fill is-after"
-                          style={{ width: `${afterPct}%` }}
+                          className="s17-w610-ebb-fill is-before"
+                          style={{ width: `${beforePct}%` }}
                         />
-                      ) : (
-                        <span className="s17-w610-ebb-pending">下方滑杆补记退潮水位</span>
-                      )}
+                      </div>
+                      <div
+                        className={`s17-w610-ebb-track${afterPct === null ? " is-pending" : ""}`}
+                      >
+                        {afterPct !== null ? (
+                          <div
+                            className="s17-w610-ebb-fill is-after"
+                            style={{ width: `${afterPct}%` }}
+                          />
+                        ) : null}
+                      </div>
                     </div>
+                    {afterPct === null ? (
+                      <p className="s17-w610-ebb-pending">下方滑杆补记退潮水位</p>
+                    ) : null}
                   </div>
                 </div>
               );
