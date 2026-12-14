@@ -1,7 +1,7 @@
 <view class="dr">
 <view wx:if="{{isSupportFirst}}" class="dr-sec dr-sup" role="alert">
 <view class="dr-h dr-hr">先照顾好眼前的安全与稳定</view>
-<view class="dr-b">{{(rv && rv.supMsg) || '近期记录里有需要优先照顾自己的信号。先联系身边可信的人或官方求助渠道，找规律可以以后再看。'}}</view>
+<view class="dr-b">{{(rv && rv.supMsg) || '近期记录里有需要优先照顾自己的信号。先联系身边可信的人或拨打 12356 / 120 / 110 / 12338 官方求助热线，找规律可以以后再看。'}}</view>
 <button class="p3-btn dr-cr" bindtap="onOpenSupport">查看现实支持与求助资源</button>
 </view>
 <block wx:else>
@@ -21,13 +21,13 @@
 <view class="journal-slip dr-pd">
 <view class="dr-cw"><canvas type="2d" id="deepTrendCanvas" class="dr-cv" bindtap="onTapTrendCanvas" aria-label="周期情绪温度趋势曲线"></canvas></view>
 <view class="dr-cal dr-cal--{{rv.cMode}}" role="grid" aria-label="周期情绪手账日历">
-<view wx:for="{{rv.cells}}" wx:key="k" class="dr-c dr-c--{{item.tone}} {{!item.pad && item.idx === selIdx ? 'dr-c--on' : ''}}" data-day-index="{{item.has ? item.idx : -1}}" aria-label="{{item.aria}}" bindtap="onTapCalendarDay"><text wx:if="{{item.lbl}}" class="dr-cl">{{item.lbl}}</text><text wx:if="{{item.sc}}" class="dr-cl dr-fw">{{item.sc}}</text></view>
+<view wx:for="{{rv.cells}}" wx:key="k" class="dr-c dr-c--{{item.tone}} {{!item.pad && item.idx === selIdx ? 'dr-c--on' : ''}}" data-day-index="{{item.has ? item.idx : -1}}" role="button" aria-label="{{item.aria}}" bindtap="onTapCalendarDay"><text wx:if="{{item.lbl}}" class="dr-cl">{{item.lbl}}</text><view wx:if="{{item.tone === 'zero'}}" class="dr-zdot" aria-hidden="true"></view><text wx:elif="{{item.sc}}" class="dr-cl dr-fw">{{item.sc}}</text></view>
 </view>
-<view class="dr-fx" aria-hidden="true"><view class="dr-li"><view class="dr-d dr-c--calm"></view><text class="dr-m">0–3 平稳</text></view><view class="dr-li"><view class="dr-d dr-c--mid"></view><text class="dr-m">4–6 紧绷</text></view><view class="dr-li"><view class="dr-d dr-c--high"></view><text class="dr-m">7–10 吃力</text></view></view>
+<view class="dr-fx" aria-hidden="true"><view class="dr-li"><view class="dr-d dr-c--zero"></view><text class="dr-m">0 平静</text></view><view class="dr-li"><view class="dr-d dr-c--calm"></view><text class="dr-m">1–3 平稳</text></view><view class="dr-li"><view class="dr-d dr-c--mid"></view><text class="dr-m">4–6 紧绷</text></view><view class="dr-li"><view class="dr-d dr-c--high"></view><text class="dr-m">7–10 吃力</text></view></view>
 <block wx:if="{{selDay}}">
 <view class="journal-slip__divider" aria-hidden="true"></view>
 <view class="dr-sl" aria-live="polite">
-<view class="dr-sb"><text class="dr-rt">{{selDay.dLbl}}</text><text class="dr-sc">{{selDay.iTxt}}</text></view>
+<view class="dr-sb"><text class="dr-rt">{{selDay.dLbl}}</text><text class="dr-tag">{{selDay.iTxt}}</text></view>
 <text class="dr-m">当日记下 {{selDay.count}} 次{{selDay.scene ? '，主要场景：' + selDay.scene : ''}}</text>
 <view wx:for="{{selDay.previews}}" wx:key="k" class="dr-sr"><text class="dr-t">{{item.slot ? item.slot + ' ' : ''}}{{item.scene}}（{{item.iTxt}}）</text><text wx:if="{{item.summary}}" class="dr-m">{{item.summary}}</text></view>
 <view class="dr-fx"><button class="p3-link" bindtap="onOpenDiary">记一件事 ›</button><button class="p3-link" bindtap="onOpenThermometer">情绪温度计 ›</button></view>
@@ -40,9 +40,10 @@
 <view class="journal-slip dr-pd">
 <block wx:if="{{rv.hOk}}">
 <view wx:for="{{rv.hSlots}}" wx:key="k" class="dr-st">
-<view class="dr-sb"><text class="dr-t dr-fw">{{item.lbl}}</text><text class="dr-m">{{item.meta}}</text></view>
+<view class="dr-sb"><view class="dr-li"><text class="dr-t dr-fw">{{item.lbl}}</text><text wx:if="{{item.isTop}}" class="dr-pl dr-c--mid">较耗电</text></view><text class="dr-m">{{item.meta}}</text></view>
 <view class="dr-tk"><view wx:if="{{item.bw > 0}}" class="dr-fl dr-fl--{{item.tone}}" style="width:{{item.bw}}%"></view></view>
 <text wx:if="{{item.scene}}" class="dr-m">常出现：{{item.scene}}</text>
+<button wx:if="{{item.isTop}}" class="dr-ho" data-slot="{{item.k}}" data-scene="{{item.safeScene}}" bindtap="onPrefillSlotAnchor"><text>给「{{item.shortLbl}}」设一条如果-就锚点</text><text class="dr-g">去设定 ›</text></button>
 </view>
 </block>
 <block wx:elif="{{rv.dWins.length}}">
@@ -59,10 +60,12 @@
 <text class="dr-h">五维养育压力结构</text>
 <view class="journal-slip dr-pd">
 <block wx:if="{{rv.fOk}}">
-<view wx:if="{{rv.cmpOk && rv.cmpTxt}}" class="dr-cp dr-cp--{{rv.cmpTone}}"><text class="dr-ct">{{rv.cmpTxt}}</text><text class="dr-m">虚线为上期占比</text></view>
+<view wx:if="{{rv.cmpOk && rv.cmpTxt}}" class="dr-cp dr-cp--{{rv.cmpTone}}"><text class="dr-ct">{{rv.cmpTxt}}</text></view>
+<view wx:if="{{rv.cmpOk}}" class="dr-fx" aria-hidden="true"><view class="dr-li"><view class="dr-ls"></view><text class="dr-m">本周期占比</text></view><view class="dr-li"><view class="dr-ld"></view><text class="dr-m">上期参考线</text></view></view>
 <view wx:for="{{rv.fac}}" wx:key="k" class="dr-st">
 <view class="dr-sb"><text class="dr-t dr-co">{{item.lbl}}</text><view class="dr-fn"><text wx:if="{{item.dTxt}}" class="dr-dl dr-dl--{{item.dTone}}">{{item.dTxt}}</text><text class="dr-fp">{{item.pct}}%</text></view></view>
 <view class="dr-ft"><view wx:if="{{item.bw > 0}}" class="dr-fl dr-ff--{{item.tone}}" style="width:{{item.bw}}%"></view><view wx:if="{{item.hasP}}" class="dr-pm" style="left:{{item.pLeft}}%" aria-label="{{item.pLbl}}"></view></view>
+<text wx:if="{{item.hasP}}" class="dr-m">{{item.pLbl}}</text>
 </view>
 <text class="dr-m">各维度分开呈现，不合并为单一临床总分，不做人格标签。</text>
 </block>
@@ -79,7 +82,7 @@
 <block wx:if="{{rv.ws.length}}">
 <view wx:if="{{rv.cards.length}}" class="journal-slip__divider" aria-hidden="true"></view>
 <text class="dr-g dr-fw">松动完美工坊沉淀</text>
-<button wx:for="{{rv.ws}}" wx:key="k" class="dr-jp {{index < rv.ws.length - 1 ? 'dr-dv' : ''}}" data-workshop="{{item.w}}" bindtap="onOpenWorkshop"><view class="dr-co"><text class="dr-rt">{{item.title}}</text><text class="dr-m">{{item.txt}}</text></view><text class="dr-g">继续 ›</text></button>
+<button wx:for="{{rv.ws}}" wx:key="k" class="dr-jp {{index < rv.ws.length - 1 ? 'dr-dv' : ''}}" data-workshop="{{item.w}}" bindtap="onOpenWorkshop"><view class="dr-co"><view class="dr-li"><text class="dr-rt">{{item.title}}</text><text wx:if="{{item.tag}}" class="dr-pl dr-c--calm">{{item.tag}}</text></view><text class="dr-m">{{item.txt}}</text></view><text class="dr-g">回看 ›</text></button>
 </block>
 <block wx:if="{{rv.sc && rv.sc.ok}}">
 <view wx:if="{{rv.cards.length || rv.ws.length}}" class="journal-slip__divider" aria-hidden="true"></view>

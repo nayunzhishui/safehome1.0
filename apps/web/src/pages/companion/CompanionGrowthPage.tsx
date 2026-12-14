@@ -63,9 +63,18 @@ import { CompanionShell, triggerQuickCardModal } from "../../components/Companio
 import { InkBrushUnderline } from "../../components/CompanionMotionFx";
 import { SpringNumberTicker } from "../../components/SpringNumberTicker";
 import { SupportiveSelfReviewTab } from "../../components/SupportiveSelfReviewTab";
-import { PatternMapChartsSection } from "../../components/growth/PatternMapChartsSection";
+import {
+  PatternMapChartsSection,
+  type DrainSlotAnchorHandoff,
+} from "../../components/growth/PatternMapChartsSection";
 import { CapabilityWorkbenchTab } from "../../components/growth/CapabilityWorkbenchTab";
 import { useCapabilityWorkbenchSync } from "../../components/growth/useCapabilityWorkbenchSync";
+import {
+  InkParticleCanvas,
+  InkStampSeal,
+  useQuietSafetyMotion,
+  type InkParticleCanvasHandle,
+} from "../../components/topic/InkWashFx";
 import { DomainApiError } from "../../services/domains/httpClient";
 
 type GrowthTab = "overview" | "weekly" | "deep" | "plan" | "review";
@@ -100,6 +109,58 @@ const SLOT_LABELS: Record<string, string> = {
   night: "晚上（20–23 点）",
   late_night: "深夜（23–6 点）",
 };
+
+const SLOT_SHORT_META: Record<string, { label: string; hours: string }> = {
+  morning: { label: "早晨", hours: "06:00-09:00" },
+  daytime: { label: "白天", hours: "09:00-17:00" },
+  evening: { label: "傍晚", hours: "17:00-20:00" },
+  night: { label: "晚上", hours: "20:00-23:00" },
+  late_night: { label: "深夜", hours: "23:00-06:00" },
+};
+
+const HANDOFF_ACTION_PRESETS = [
+  "开口前先停三秒",
+  "先做 15 秒慢呼气",
+  "把要求缩成第一步",
+  "倒扣手机喝口水再开口",
+] as const;
+
+const HANDOFF_PLAN_B_PRESETS = [
+  "直接说我先去透口气",
+  "先放下这事缓五分钟",
+  "请家人先顶五分钟",
+] as const;
+
+interface PendingSlotAnchorDraft {
+  slotKey: string;
+  slotLabel: string;
+  hours: string;
+  scene: string;
+  trigger: string;
+  action: string;
+  planB: string;
+  saved: boolean;
+}
+
+function buildSlotAnchorDraft(payload: DrainSlotAnchorHandoff): PendingSlotAnchorDraft {
+  const safeScene = isValidSceneLabel(payload.scene) ? String(payload.scene || "").trim().slice(0, 24) : "";
+  const slotLabel = String(payload.slotLabel || SLOT_SHORT_META[payload.slotKey]?.label || "高耗电时段").trim();
+  const hours = String(payload.hours || SLOT_SHORT_META[payload.slotKey]?.hours || "").trim();
+  const slotTag = hours ? `${slotLabel}（${hours}）` : slotLabel;
+  const trigger = safeScene
+    ? `${slotTag}遇到「${safeScene}」开始拉紧时`
+    : `${slotTag}觉得精力开始告急时`;
+  return {
+    slotKey: payload.slotKey,
+    slotLabel,
+    hours,
+    scene: safeScene,
+    trigger: trigger.slice(0, 140),
+    action: HANDOFF_ACTION_PRESETS[0],
+    planB: HANDOFF_PLAN_B_PRESETS[0],
+    saved: false,
+  };
+}
 
 const VALID_FOCUS_CAPABILITIES = new Set<TrainingFocusCapability>([
   "body",
@@ -467,6 +528,10 @@ export function CompanionGrowthPage() {
 
   const [exportingImage, setExportingImage] = useState(false);
   const [exportNotice, setExportNotice] = useState("");
+  const [pendingAnchorDraft, setPendingAnchorDraft] = useState<PendingSlotAnchorDraft | null>(null);
+  const [handoffNotice, setHandoffNotice] = useState("");
+  const handoffCardRef = useRef<HTMLElement | null>(null);
+  const handoffInkRef = useRef<InkParticleCanvasHandle | null>(null);
 
   // Deduplication caches & race guards (cleared on userId change)
   const mountedRef = useRef(true);
@@ -550,6 +615,8 @@ export function CompanionGrowthPage() {
     setEntitlements([]);
     setErrorMessage("");
     setExportNotice("");
+    setPendingAnchorDraft(null);
+    setHandoffNotice("");
   }, [userId]);
 
   useEffect(() => {
@@ -560,6 +627,20 @@ export function CompanionGrowthPage() {
     const rawWindow = params.get("window_days");
     if (rawWindow) {
       setDeepWindowDays(parseWindowParam(rawWindow));
+    }
+    const prefillSlot = (params.get("prefill_slot") || "").trim().toLowerCase();
+    if (prefillSlot && SLOT_SHORT_META[prefillSlot]) {
+      const meta = SLOT_SHORT_META[prefillSlot];
+      const rawScene = (params.get("prefill_scene") || "").trim().slice(0, 24);
+      setPendingAnchorDraft(
+        buildSlotAnchorDraft({
+          slotKey: prefillSlot,
+          slotLabel: meta.label,
+          hours: meta.hours,
+          scene: isValidSceneLabel(rawScene) ? rawScene : "",
+        }),
+      );
+      setHandoffNotice("");
     }
   }, [params]);
 
@@ -1041,6 +1122,7 @@ export function CompanionGrowthPage() {
     currentWeekReport,
     assignmentRiskAlert,
   ]);
+  const { isQuietLocked: isGrowthMotionLocked } = useQuietSafetyMotion(highRiskSupportFirst);
 
   const hasPricedOnSaleSku = useMemo(
     () =>
@@ -1139,6 +1221,55 @@ export function CompanionGrowthPage() {
     setPlanMessage(`已将推荐微卡（${seedTitles.join("、")}）加入手边顺手卡槽，保存能力与节奏即可同步。`);
     switchTab("plan");
   };
+
+  const handleCreateAnchorFromSlot = useCallback(
+    (payload: DrainSlotAnchorHandoff) => {
+      if (highRiskSupportFirst) return;
+      const draft = buildSlotAnchorDraft(payload);
+      setPendingAnchorDraft(draft);
+      setHandoffNotice("");
+      switchTab("plan");
+      if (typeof window !== "undefined") {
+        window.requestAnimationFrame(() => {
+          const prefersReduced =
+            typeof window.matchMedia === "function" &&
+            window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          handoffCardRef.current?.scrollIntoView({
+            behavior: prefersReduced ? "auto" : "smooth",
+            block: "nearest",
+          });
+        });
+      }
+    },
+    [highRiskSupportFirst, switchTab],
+  );
+
+  const handleSubmitPendingAnchor = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!pendingAnchorDraft || highRiskSupportFirst) return;
+    const res = upsertAnchor({
+      trigger: pendingAnchorDraft.trigger,
+      action: pendingAnchorDraft.action,
+      plan_b: pendingAnchorDraft.planB,
+      cadence,
+    });
+    if (!res.ok) {
+      setHandoffNotice(res.message || "请先填好情境与稳住动作。");
+      return;
+    }
+    setPendingAnchorDraft((prev) => (prev ? { ...prev, saved: true } : null));
+    setHandoffNotice(res.message || `已将「${pendingAnchorDraft.slotLabel}」如果-就锚点存入情境工具箱。`);
+    setPlanMessage(`已为「${pendingAnchorDraft.slotLabel}」添上一条如果-就锚点，可在下方情境工具箱随时回访。`);
+    if (!isGrowthMotionLocked) {
+      handoffInkRef.current?.trigger({ kind: "celadon-spark", origin: { x: 0.72, y: 0.45 } });
+    }
+  };
+
+  const workbenchOverviewScenes = useMemo<[string, number][]>(() => {
+    if (!pendingAnchorDraft?.scene) return validOverviewScenes;
+    if (validOverviewScenes.some(([sc]) => sc === pendingAnchorDraft.scene)) return validOverviewScenes;
+    return [[pendingAnchorDraft.scene, 1], ...validOverviewScenes];
+  }, [pendingAnchorDraft?.scene, validOverviewScenes]);
 
   const handleCreateGoal = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -1485,12 +1616,16 @@ export function CompanionGrowthPage() {
                       onClick={() => setRangeKey(rk)}
                     >
                       {active ? (
-                        <motion.span
-                          layoutId="grw-range-pill"
-                          className="cp-thermo-range-pill"
-                          transition={{ type: "spring", stiffness: 360, damping: 30 }}
-                          aria-hidden="true"
-                        />
+                        highRiskSupportFirst ? (
+                          <span className="cp-thermo-range-pill" aria-hidden="true" />
+                        ) : (
+                          <motion.span
+                            layoutId="grw-range-pill"
+                            className="cp-thermo-range-pill"
+                            transition={{ type: "spring", stiffness: 360, damping: 30 }}
+                            aria-hidden="true"
+                          />
+                        )
                       ) : null}
                       <span className="cp-thermo-range-label">近 {rk.replace("d", "")} 天</span>
                     </button>
@@ -1901,12 +2036,16 @@ export function CompanionGrowthPage() {
                       onClick={() => setSelectedWeekStart(opt.value)}
                     >
                       {active ? (
-                        <motion.span
-                          layoutId="grw-week-pill"
-                          className="cp-thermo-range-pill"
-                          transition={{ type: "spring", stiffness: 360, damping: 30 }}
-                          aria-hidden="true"
-                        />
+                        highRiskSupportFirst ? (
+                          <span className="cp-thermo-range-pill" aria-hidden="true" />
+                        ) : (
+                          <motion.span
+                            layoutId="grw-week-pill"
+                            className="cp-thermo-range-pill"
+                            transition={{ type: "spring", stiffness: 360, damping: 30 }}
+                            aria-hidden="true"
+                          />
+                        )
                       ) : null}
                       <span className="cp-thermo-range-label">{opt.label}</span>
                     </button>
@@ -2102,7 +2241,7 @@ export function CompanionGrowthPage() {
           </section>
         ) : null}
 
-        {/* TAB 3: 7 / 30 / 90-Day Visual Pattern Map (P16-03 + High-Risk Zero-Chart Lock) */}
+        {/* TAB 3: 7 / 30 / 90-Day Visual Pattern Map (P16-03 + S17-02 + High-Risk Zero-Chart Lock) */}
         {activeTab === "deep" ? (
           <PatternMapChartsSection
             windowDays={deepWindowDays}
@@ -2118,63 +2257,220 @@ export function CompanionGrowthPage() {
             highRisk={highRiskSupportFirst}
             onGenerate={() => void handleGenerateDeepReport()}
             onImportSeedCards={handleImportSeedCardsToPlan}
+            onCreateAnchorFromSlot={handleCreateAnchorFromSlot}
             resolveCardTitle={resolveCardTitle}
           />
         ) : null}
 
-        {/* TAB 4: Personal Capability & Context Workbench (P16-06 + Astra W08b) */}
+        {/* TAB 4: Personal Capability & Context Workbench (P16-06 + Astra W08b + S17-02 Drain Slot Handoff) */}
         {activeTab === "plan" ? (
-          <CapabilityWorkbenchTab
-            highRiskSupportFirst={highRiskSupportFirst}
-            thisWeekStats={thisWeekStats}
-            focusCapability={focusCapability}
-            onSelectFocusCapability={setFocusCapability}
-            phase={phase}
-            onChangePhase={setPhase}
-            cadence={cadence}
-            onChangeCadence={setCadence}
-            planStatus={planStatus}
-            onChangePlanStatus={setPlanStatus}
-            startDate={startDate}
-            onChangeStartDate={setStartDate}
-            goalText={goalText}
-            onChangeGoalText={setGoalText}
-            savingAssignment={savingAssignment}
-            planMessage={planMessage}
-            onSaveAssignment={(ev) => void handleSaveAssignment(ev)}
-            trainingPlan={trainingPlan}
-            notificationConfig={notificationConfig}
-            anchors={workbenchAnchors}
-            selectedCardIds={selectedCardIds}
-            workshopMastery={workshopMastery}
-            syncStatus={workbenchSyncStatus}
-            onUpsertAnchor={upsertAnchor}
-            onSetAnchorReview={setAnchorReviewStatus}
-            onRemoveAnchor={removeAnchor}
-            onSetSelectedCardIds={setSelectedCardIds}
-            onToggleSelectedCard={toggleSelectedCard}
-            allCards={allCards}
-            effectiveCards={effectiveCards}
-            validOverviewScenes={validOverviewScenes}
-            resolveCardTitle={resolveCardTitle}
-            myGoals={myGoals}
-            newGoalScene={newGoalScene}
-            onChangeNewGoalScene={setNewGoalScene}
-            newGoalText={newGoalText}
-            onChangeNewGoalText={(txt) => {
-              setNewGoalText(txt);
-              setGoalNotice("");
-            }}
-            savingGoal={savingGoal}
-            goalNotice={goalNotice}
-            goalReleaseSeq={goalReleaseSeq}
-            onCreateGoal={(ev) => void handleCreateGoal(ev)}
-            commerceEnabled={commerceEnabled}
-            entitlements={entitlements}
-            skus={skus}
-            hasPricedOnSaleSku={hasPricedOnSaleSku}
-            deepDeepenedThreshold={deepDeepenedThreshold}
-          />
+          <div className="cp-grw-section-stack">
+            {pendingAnchorDraft && !highRiskSupportFirst ? (
+              <section
+                ref={handoffCardRef}
+                className="cp-grw-card s17-pmap-anchor-handoff s17-pmap-ink-host"
+                aria-labelledby="s17-slot-anchor-title"
+              >
+                {!isGrowthMotionLocked ? (
+                  <InkParticleCanvas ref={handoffInkRef} quietSafetyMode={highRiskSupportFirst} />
+                ) : null}
+                <div className="cp-row-between">
+                  <div className="cp-stack-xs">
+                    <div className="cp-row cp-row-tight">
+                      <span className="cp-grw-tag">来自模式图谱</span>
+                      <span className="cp-grw-tag cp-grw-tag--warm cp-tabular-nums">
+                        {pendingAnchorDraft.slotLabel}
+                        {pendingAnchorDraft.hours ? `（${pendingAnchorDraft.hours}）` : ""}
+                      </span>
+                      {pendingAnchorDraft.scene ? (
+                        <span className="cp-grw-tag cp-grw-tag--muted">
+                          高频画面：{pendingAnchorDraft.scene}
+                        </span>
+                      ) : null}
+                    </div>
+                    <h3 id="s17-slot-anchor-title">
+                      给「{pendingAnchorDraft.slotLabel}」存一条顺手的如果-就锚点
+                    </h3>
+                    <p className="cp-help cp-copy-flush">
+                      已按你刚才选中的耗电时段预填好草稿，改顺口后一键存入下方情境工具箱，下次到点更容易接住自己。
+                    </p>
+                  </div>
+                  <div className="cp-row cp-row-tight">
+                    {pendingAnchorDraft.saved ? (
+                      <InkStampSeal
+                        label="已存锚点"
+                        tone="celadon"
+                        size="sm"
+                        quietSafetyMode={highRiskSupportFirst}
+                      />
+                    ) : null}
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-ghost cp-btn-sm"
+                      onClick={() => {
+                        setPendingAnchorDraft(null);
+                        setHandoffNotice("");
+                      }}
+                    >
+                      收起
+                    </button>
+                  </div>
+                </div>
+
+                <form className="cp-stack-sm" onSubmit={handleSubmitPendingAnchor}>
+                  <label className="cp-field">
+                    <span className="cp-label">如果遇到这个时段与情境</span>
+                    <input
+                      type="text"
+                      maxLength={140}
+                      className="cp-input"
+                      value={pendingAnchorDraft.trigger}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setPendingAnchorDraft((prev) => (prev ? { ...prev, trigger: val, saved: false } : null));
+                        setHandoffNotice("");
+                      }}
+                    />
+                  </label>
+
+                  <div className="cp-field">
+                    <label className="cp-label" htmlFor="s17-handoff-action">
+                      我就先这样稳住自己
+                    </label>
+                    <div className="cp-pills">
+                      {HANDOFF_ACTION_PRESETS.map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          className={`cp-pill cp-pill--compact${pendingAnchorDraft.action === preset ? " is-active" : ""}`}
+                          onClick={() => {
+                            setPendingAnchorDraft((prev) => (prev ? { ...prev, action: preset, saved: false } : null));
+                            setHandoffNotice("");
+                          }}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                    <input
+                      id="s17-handoff-action"
+                      type="text"
+                      maxLength={160}
+                      className="cp-input"
+                      value={pendingAnchorDraft.action}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setPendingAnchorDraft((prev) => (prev ? { ...prev, action: val, saved: false } : null));
+                        setHandoffNotice("");
+                      }}
+                    />
+                  </div>
+
+                  <div className="cp-field">
+                    <label className="cp-label" htmlFor="s17-handoff-planb">
+                      实在忙乱时的保底备选（可选）
+                    </label>
+                    <div className="cp-pills">
+                      {HANDOFF_PLAN_B_PRESETS.map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          className={`cp-pill cp-pill--compact${pendingAnchorDraft.planB === preset ? " is-active" : ""}`}
+                          onClick={() => {
+                            setPendingAnchorDraft((prev) => (prev ? { ...prev, planB: preset, saved: false } : null));
+                          }}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                    <input
+                      id="s17-handoff-planb"
+                      type="text"
+                      maxLength={140}
+                      className="cp-input"
+                      value={pendingAnchorDraft.planB}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setPendingAnchorDraft((prev) => (prev ? { ...prev, planB: val, saved: false } : null));
+                      }}
+                    />
+                  </div>
+
+                  {handoffNotice ? (
+                    <p className="cp-help cp-copy-success cp-copy-flush" role="status">
+                      {handoffNotice}
+                    </p>
+                  ) : null}
+
+                  <div className="cp-row cp-row-tight">
+                    <button type="submit" className="cp-btn cp-btn-primary cp-btn-sm">
+                      {pendingAnchorDraft.saved ? "再存一条同时间段锚点" : "一键存入情境工具箱"}
+                    </button>
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-outline cp-btn-sm"
+                      onClick={() => switchTab("deep")}
+                    >
+                      返回模式图谱
+                    </button>
+                  </div>
+                </form>
+              </section>
+            ) : null}
+
+            <CapabilityWorkbenchTab
+              highRiskSupportFirst={highRiskSupportFirst}
+              thisWeekStats={thisWeekStats}
+              focusCapability={focusCapability}
+              onSelectFocusCapability={setFocusCapability}
+              phase={phase}
+              onChangePhase={setPhase}
+              cadence={cadence}
+              onChangeCadence={setCadence}
+              planStatus={planStatus}
+              onChangePlanStatus={setPlanStatus}
+              startDate={startDate}
+              onChangeStartDate={setStartDate}
+              goalText={goalText}
+              onChangeGoalText={setGoalText}
+              savingAssignment={savingAssignment}
+              planMessage={planMessage}
+              onSaveAssignment={(ev) => void handleSaveAssignment(ev)}
+              trainingPlan={trainingPlan}
+              notificationConfig={notificationConfig}
+              anchors={workbenchAnchors}
+              selectedCardIds={selectedCardIds}
+              workshopMastery={workshopMastery}
+              syncStatus={workbenchSyncStatus}
+              onUpsertAnchor={upsertAnchor}
+              onSetAnchorReview={setAnchorReviewStatus}
+              onRemoveAnchor={removeAnchor}
+              onSetSelectedCardIds={setSelectedCardIds}
+              onToggleSelectedCard={toggleSelectedCard}
+              allCards={allCards}
+              effectiveCards={effectiveCards}
+              validOverviewScenes={workbenchOverviewScenes}
+              resolveCardTitle={resolveCardTitle}
+              myGoals={myGoals}
+              newGoalScene={newGoalScene}
+              onChangeNewGoalScene={setNewGoalScene}
+              newGoalText={newGoalText}
+              onChangeNewGoalText={(txt) => {
+                setNewGoalText(txt);
+                setGoalNotice("");
+              }}
+              savingGoal={savingGoal}
+              goalNotice={goalNotice}
+              goalReleaseSeq={goalReleaseSeq}
+              onCreateGoal={(ev) => void handleCreateGoal(ev)}
+              commerceEnabled={commerceEnabled}
+              entitlements={entitlements}
+              skus={skus}
+              hasPricedOnSaleSku={hasPricedOnSaleSku}
+              deepDeepenedThreshold={deepDeepenedThreshold}
+            />
+          </div>
         ) : null}
         {/* TAB 5: L0 Supportive Self-Review & Reflection Letter (/api/supportive-review + T-02) */}
         {activeTab === "review" ? (

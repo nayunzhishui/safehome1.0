@@ -1,132 +1,146 @@
-<view class="home-page {{uiThemeClass}}" role="main" aria-label="此刻">
-  <view wx:if="{{scrolled}}" class="p3-status-scrim" style="height: {{statusBarHeight}}px;" aria-hidden="true"></view>
-  <view class="home-head {{isMinimalTheme ? 'home-head--minimal' : 'home-head--journal'}}" style="padding-top: {{heroTop}}px;">
-    <image wx:if="{{isMinimalTheme}}" class="home-head__art" src="/assets/art/home-hero.svg" mode="aspectFill" aria-hidden="true" />
-    <image wx:if="{{!isMinimalTheme}}" class="home-head__botanical" src="/assets/art/journal-botanical-corner.svg" style="top: {{heroBotanicalTop}}px;" mode="aspectFit" aria-hidden="true" />
-    <view class="home-head__inner">
-      <view wx:if="{{!isMinimalTheme}}" class="journal-folio-bar home-folio"><text class="journal-folio-bar__text">此刻手账 | {{dateText}}</text></view>
-      <text class="p3-greeting" role="heading" aria-level="1">{{greeting}}</text>
-      <text wx:if="{{isMinimalTheme}}" class="home-date">{{dateText}} 此刻</text>
-    </view>
-  </view>
-  <view class="home-content">
-    <view wx:if="{{recoveryVisible}}" class="p3-notice home-recovery" role="region" aria-label="回到日常轻练习">
-      <text class="p3-notice__body">高紧绷阶段已缓和，按自己的节奏来，不急。</text>
-      <button class="p3-btn p3-btn--secondary home-recovery__btn" disabled="{{recoveryBusy}}" bindtap="onResumeNormal">我现在稳住多了，回到日常轻练习</button>
-    </view>
-    <view wx:if="{{privacyNoticeVisible}}" class="home-privacy" aria-label="首次隐私说明">
-      <text class="home-privacy__copy">不登录也能先练 3 分钟小动作；登录后记录仅用于个人复盘与图谱，随时可在「档案」导出或注销。</text>
-      <view class="home-privacy__actions">
-        <button class="p3-link home-privacy__link" bindtap="openPrivacyNotice">查看隐私说明</button>
-        <button class="home-privacy__ok" bindtap="acknowledgePrivacyNotice"><text class="home-privacy__ok-pill">知道了</text></button>
-      </view>
-    </view>
-    <view wx:if="{{reminderNoticeVisible}}" class="home-reminder" role="status">
-      <text class="home-reminder__text">昨天你说想此时再练一次：选个画面、滑一下紧绷分就好。</text>
-      <button class="p3-link home-reminder__btn" bindtap="dismissReminderNotice">知道了</button>
-    </view>
-    <view wx:if="{{isHighRisk}}" class="p3-notice p3-notice--risk" role="region" aria-label="安全求助优先">
-      <text class="p3-notice__title">此刻先照顾好安全，日常练习已为你暂停</text>
-      <text class="p3-notice__body">你不需要一个人扛着。现在可以直接进入安全求助页，或拨打 12356 心理援助、120 急救、110 报警、12338 妇联维权热线。</text>
-      <button class="p3-btn p3-btn--primary" bindtap="openEmergencyGuide">打开安全求助与官方热线</button>
-    </view>
-    <block wx:if="{{!isHighRisk}}">
-    <view wx:if="{{flow === 'card' && triageCollapsed}}" class="home-triage-summary" role="region" aria-label="当前选择摘要">
-      <view class="home-triage-summary__info">
-        <text class="home-triage-summary__tag">当前</text>
-        <text class="home-triage-summary__text">{{selectedClusterLabel}} / {{tempValue}} 分</text>
-      </view>
-      <button class="home-triage-summary__action" bindtap="expandTriage">重选</button>
-    </view>
-    <view wx:if="{{!(flow === 'card' && triageCollapsed)}}" class="home-step" role="region" aria-label="第一步，选一个画面">
-      <view class="home-step__head">
-        <text class="home-step__kicker">第 1 步</text>
-        <button wx:if="{{flow === 'card' && card}}" class="home-step__collapse" bindtap="collapseTriage">收起</button>
-      </view>
-      <view class="p3-segment" role="radiogroup" aria-label="按孩子学段切换常见画面">
-        <button wx:for="{{stageOptions}}" wx:key="id" class="p3-segment__item home-stage-seg {{activeStage === item.id ? 'p3-segment__item--active' : ''}}" role="radio" aria-checked="{{activeStage === item.id}}" data-stage="{{item.id}}" bindtap="selectStage">{{item.shortLabel}}</button>
-      </view>
-      <text class="home-step__title" role="heading" aria-level="2">{{step1Title}}</text>
-      <view class="home-clusters" role="radiogroup" aria-label="七个常见画面">
-        <button wx:for="{{clusters}}" wx:key="id" class="home-cluster {{item.selected ? 'home-cluster--on' : ''}}" role="radio" aria-checked="{{item.selected}}" aria-label="{{item.label}}" data-id="{{item.id}}" bindtap="selectCluster">
-          <text class="home-cluster__label">{{item.label}}</text>
-          <p3-icon wx:if="{{item.selected}}" name="check" size="18" tone="primary" />
-        </button>
-      </view>
-      <button class="home-more-btn {{moreScenesOpen ? 'home-more-btn--on' : ''}}" aria-expanded="{{moreScenesOpen}}" bindtap="toggleMoreScenes">
-        <text>{{moreScenesOpen ? '收起更多画面' : '更多或自写画面'}}</text>
-        <view class="home-more-btn__icon"><p3-icon name="chevron-down" size="20" tone="muted" /></view>
-      </button>
-      <view wx:if="{{moreScenesOpen}}" class="home-more-drawer">
-        <view wx:if="{{expandedScenes.length}}" class="home-more__group">
-          <text class="home-more__label">常见细分画面</text>
-          <view class="home-chip-wrap">
-            <button wx:for="{{expandedScenes}}" wx:key="id" class="p3-chip home-chip {{selectedExpandedId === item.id ? 'p3-chip--selected' : ''}}" aria-pressed="{{selectedExpandedId === item.id}}" data-id="{{item.id}}" bindtap="selectExpandedScene">{{item.label}}</button>
-          </view>
-        </view>
-        <view wx:if="{{customScenes.length}}" class="home-more__group">
-          <text class="home-more__label">我记下的画面</text>
-          <view class="home-chip-wrap">
-            <button wx:for="{{customScenes}}" wx:key="id" class="p3-chip home-chip {{activeCustomSceneText === item.label ? 'p3-chip--selected' : ''}}" aria-pressed="{{activeCustomSceneText === item.label}}" data-id="{{item.id}}" bindtap="selectCustomScene">{{item.label}}</button>
-          </view>
-        </view>
-        <view class="home-custom-row">
-          <input class="home-custom-input" type="text" maxlength="40" confirm-type="done" aria-label="写下此刻的画面" placeholder-class="p3-field__placeholder" value="{{customSceneInput}}" placeholder="或用一句话记下此刻画面（40 字内）" bindinput="onCustomSceneInput" bindconfirm="onUseCustomScene" />
-          <button class="home-custom-btn" bindtap="onUseCustomScene">用这句</button>
-        </view>
-      </view>
-    </view>
-    <view id="home-step-2" wx:if="{{flow !== 'pick' && !(flow === 'card' && triageCollapsed)}}" class="home-step" role="region" aria-label="第二步，滑一下紧绷分">
-      <text class="home-step__kicker">第 2 步</text>
-      <text class="home-step__title" role="heading" aria-level="2">{{step2Title}}</text>
-      <view wx:if="{{subScenes.length}}" class="home-chip-wrap" aria-label="可选更贴近的具体情形">
-        <button wx:for="{{subScenes}}" wx:key="*this" class="p3-chip home-chip {{selectedSubScene === item ? 'p3-chip--selected' : ''}}" aria-pressed="{{selectedSubScene === item}}" data-text="{{item}}" bindtap="selectSubScene">{{item}}</button>
-      </view>
-      <view class="journal-slip home-temp">
-        <view class="home-temp__head">
-          <text wx:if="{{tempSet}}" class="home-temp__score">{{tempValue}}</text>
-          <text class="home-temp__value">{{tempSet ? '分，松手就出今天的小动作' : '拖动滑条或点下方刻度，松手即出小动作'}}</text>
-        </view>
-        <view class="journal-slip__divider" aria-hidden="true"></view>
-        <p3-intensity-slider min="0" max="10" value="{{tempValue}}" unset="{{!tempSet}}" aria-label="此刻紧绷分，0 很平稳，10 快顶不住" bind:change="onTempChange" bind:commit="onTempCommit" />
-        <view class="home-temp__scale" aria-hidden="true"><text>0 很平稳</text><text>10 快顶不住</text></view>
-      </view>
-    </view>
-    <micro-action-card wx:if="{{flow === 'card' && card}}" card="{{card}}" grounding="{{grounding}}" peer="{{peer}}" progress="{{progress}}" logged-in="{{loggedIn}}" after-value="{{afterValue}}" after-set="{{afterSet}}" saving="{{saving}}" after-message="{{afterMessage}}" reminder-on="{{reminderOn}}" workshop-link="{{workshopLink}}" bind:swap="onCardSwap" bind:detail="onCardDetail" bind:workshop="onOpenWorkshop" bind:emergency="openEmergencyGuide" bind:resonate="onResonate" bind:afterchange="onAfterChange" bind:record="onRecordAfter" bind:loginclaim="onLoginClaim" bind:weekly="openWeeklyReport" bind:reminder="onReminderToggle" />
-    <page-state wx:if="{{homeOverviewError}}" kind="error" title="同行数据暂时没取到" description="{{homeOverviewError}}" action-label="重新加载" bind:action="retryHomeData" />
-    <button wx:if="{{homeProgressLink}}" class="home-specialty__all" bindtap="openWeeklyReport">{{homeProgressLink}}</button>
-    <button wx:if="{{homeAnchorEcho}}" class="home-anchor-line" bindtap="openAnchorPlan">{{homeAnchorEcho}}</button>
-    <view class="home-tools" role="navigation" aria-label="一般性日常工具">
-      <p3-section-header title="一般性日常工具" />
-      <view class="home-tools__grid">
-        <button wx:for="{{dailyTools}}" wx:key="id" class="journal-capsule-tile home-tool {{index === 0 || index === 3 ? 'journal-capsule-tile--celadon' : 'journal-capsule-tile--warm'}}" aria-label="{{item.title}}" data-url="{{item.url}}" bindtap="openDailyTool">
-          <view class="home-tool__inner"><text class="home-tool__title">{{item.title}}</text></view>
-        </button>
-      </view>
-    </view>
-    <view class="home-specialty" role="navigation" aria-label="特异性专题">
-      <p3-section-header title="特异性专题" />
-      <button wx:if="{{homeSpecialtyCard}}" class="home-specialty-card" aria-label="{{homeSpecialtyCard.title}}，{{homeSpecialtyCard.subtitle}}" data-url="{{homeSpecialtyCard.url}}" bindtap="openHomeSpecialty">
-        <view class="journal-action-plate home-specialty-card__plate">
-          <view class="journal-action-plate__copy home-specialty-card__copy">
-            <text class="home-specialty-card__kicker">{{homeSpecialtyCard.kicker}}</text>
-            <text class="home-specialty-card__title">{{homeSpecialtyCard.title}}</text>
-          </view>
-          <journal-stamp text="{{homeSpecialtyCard.stampText}}" size="sm" tone="{{homeSpecialtyCard.stampTone || 'celadon'}}" />
-        </view>
-      </button>
-      <button class="home-specialty__all" bindtap="openSpecialtyHall">查看全部特异性专题 ›</button>
-    </view>
-    </block>
-    <view class="home-footer">
-      <view class="home-footer__links">
-        <button class="home-footer__link home-footer__link--risk" bindtap="openEmergencyGuide">紧急求助</button>
-        <text class="home-footer__dot" aria-hidden="true">|</text>
-        <button class="home-footer__link" bindtap="openEmergencyResources">求助资源</button>
-      </view>
-      <text class="home-footer__note">{{disclaimer}}心安处不提供人工值班，遇到危险请点“紧急求助”拨打官方热线。</text>
-      <text class="journal-colophon">心安处  家庭情绪陪伴手账（日常参考，不替代专业诊疗）</text>
-    </view>
-  </view>
+<view class="home-page {{uiThemeClass}} {{quietLock || isHighRisk ? 'home-page--quiet' : ''}}" role="main" aria-label="此刻">
+<view wx:if="{{scrolled}}" class="p3-status-scrim" style="height:{{statusBarHeight}}px;" aria-hidden="true"></view>
+<view class="home-head {{isMinimalTheme ? 'home-head--minimal' : 'home-head--journal'}}" style="padding-top:{{heroTop}}px;">
+<image wx:if="{{isMinimalTheme && !quietLock && !isHighRisk}}" class="home-head__art" src="/assets/art/home-hero.svg" mode="aspectFill" aria-hidden="true" />
+<image wx:if="{{!isMinimalTheme && !quietLock && !isHighRisk}}" class="home-head__botanical" src="/assets/art/journal-botanical-corner.svg" style="top:{{heroBotanicalTop}}px;" mode="aspectFit" aria-hidden="true" />
+<view class="home-head__inner">
+<view wx:if="{{!isMinimalTheme}}" class="journal-folio-bar home-folio"><text class="journal-folio-bar__text">此刻手账 | {{dateText}}</text></view>
+<text class="p3-greeting" role="heading" aria-level="1">{{greeting}}</text>
+<text wx:if="{{isMinimalTheme}}" class="home-date">{{dateText}} 此刻</text>
+</view>
+</view>
+<view class="home-content">
+<view wx:if="{{recoveryVisible}}" class="p3-notice home-recovery" role="region" aria-label="回到日常轻练习">
+<text class="p3-notice__body">高紧绷阶段已缓和，按自己的节奏来，不急。</text>
+<button class="p3-btn p3-btn--secondary home-recovery__btn" disabled="{{recoveryBusy}}" bindtap="onResumeNormal">我现在稳住多了，回到日常轻练习</button>
+</view>
+<view wx:if="{{privacyNoticeVisible}}" class="home-privacy" aria-label="首次隐私说明">
+<text class="home-privacy__copy">不登录也能先练 3 分钟小动作；登录后记录仅用于个人复盘与图谱，随时可在「档案」导出或注销。</text>
+<view class="home-privacy__actions">
+<button class="p3-link home-privacy__link" bindtap="openPrivacyNotice">查看隐私说明</button>
+<button class="home-privacy__ok" bindtap="acknowledgePrivacyNotice"><text class="home-privacy__ok-pill">知道了</text></button>
+</view>
+</view>
+<view wx:if="{{reminderNoticeVisible}}" class="home-reminder" role="status">
+<text class="home-reminder__text">昨天你说想此时再练一次：选个画面、滑一下紧绷分就好。</text>
+<button class="p3-link home-reminder__btn" bindtap="dismissReminderNotice">知道了</button>
+</view>
+<view wx:if="{{isHighRisk}}" class="p3-notice p3-notice--risk" role="region" aria-label="安全求助优先">
+<text class="p3-notice__title">此刻先照顾好安全，日常练习已为你暂停</text>
+<text class="p3-notice__body">你不需要一个人扛着。现在可以直接进入安全求助页，或拨打 12356 心理援助、120 急救、110 报警、12338 妇联维权热线。</text>
+<button class="p3-btn p3-btn--primary" bindtap="openEmergencyGuide">打开安全求助与官方热线</button>
+</view>
+<block wx:if="{{!isHighRisk}}">
+<view wx:if="{{flow === 'card' && triageCollapsed}}" class="home-triage-summary" role="region" aria-label="当前选择摘要">
+<view class="home-triage-summary__info">
+<text class="home-triage-summary__tag">当前</text>
+<text class="home-triage-summary__text">{{selectedClusterLabel}} / {{tempValue}} 分</text>
+</view>
+<button class="home-triage-summary__action" bindtap="expandTriage">重选</button>
+</view>
+<view wx:if="{{!(flow === 'card' && triageCollapsed)}}" class="home-step" role="region" aria-label="第一步，选一个画面">
+<view class="home-step__head">
+<text class="home-step__kicker">第 1 步</text>
+<button wx:if="{{flow === 'card' && card}}" class="home-step__collapse" bindtap="collapseTriage">收起</button>
+</view>
+<view class="p3-segment" role="radiogroup" aria-label="按孩子学段切换常见画面">
+<button wx:for="{{stageOptions}}" wx:key="id" class="p3-segment__item home-stage-seg {{activeStage === item.id ? 'p3-segment__item--active' : ''}}" role="radio" aria-checked="{{activeStage === item.id}}" data-stage="{{item.id}}" bindtap="selectStage">{{item.shortLabel}}</button>
+</view>
+<text class="home-step__title" role="heading" aria-level="2">{{step1Title}}</text>
+<view class="home-clusters" role="radiogroup" aria-label="七个常见画面">
+<button wx:for="{{clusters}}" wx:key="id" class="home-cluster {{item.selected ? 'home-cluster--on' : ''}}" role="radio" aria-checked="{{item.selected}}" aria-label="{{item.label}}" data-id="{{item.id}}" bindtap="selectCluster">
+<text class="home-cluster__label">{{item.label}}</text>
+<p3-icon wx:if="{{item.selected}}" name="check" size="18" tone="primary" />
+</button>
+</view>
+<button class="home-more-btn {{moreScenesOpen ? 'home-more-btn--on' : ''}}" aria-expanded="{{moreScenesOpen}}" bindtap="toggleMoreScenes">
+<text>{{moreScenesOpen ? '收起更多画面' : '更多或自写画面'}}</text>
+<view class="home-more-btn__icon"><p3-icon name="chevron-down" size="20" tone="muted" /></view>
+</button>
+<view wx:if="{{moreScenesOpen}}" class="home-more-drawer">
+<view wx:if="{{expandedScenes.length}}" class="home-more__group">
+<text class="home-more__label">常见细分画面</text>
+<view class="home-chip-wrap">
+<button wx:for="{{expandedScenes}}" wx:key="id" class="p3-chip home-chip {{selectedExpandedId === item.id ? 'p3-chip--selected' : ''}}" aria-pressed="{{selectedExpandedId === item.id}}" data-id="{{item.id}}" bindtap="selectExpandedScene">{{item.label}}</button>
+</view>
+</view>
+<view wx:if="{{customScenes.length}}" class="home-more__group">
+<view class="home-more__head">
+<text class="home-more__label">我记下的画面</text>
+<text wx:if="{{savedCustomSeal && !quietLock}}" class="home-seal">已存手账</text>
+</view>
+<view class="home-chip-wrap">
+<button wx:for="{{customScenes}}" wx:key="id" class="p3-chip home-chip {{activeCustomSceneText === item.label ? 'p3-chip--selected' : ''}}" aria-pressed="{{activeCustomSceneText === item.label}}" data-id="{{item.id}}" bindtap="selectCustomScene">{{item.label}}</button>
+</view>
+</view>
+<view class="home-custom-row">
+<input class="home-custom-input" type="text" maxlength="40" confirm-type="done" aria-label="写下此刻的画面" placeholder-class="p3-field__placeholder" value="{{customSceneInput}}" placeholder="或用一句话记下此刻画面（40 字内）" bindinput="onCustomSceneInput" bindconfirm="onUseCustomScene" />
+<button class="home-custom-btn" bindtap="onUseCustomScene">用这句</button>
+</view>
+</view>
+</view>
+<view id="home-step-2" wx:if="{{flow !== 'pick' && !(flow === 'card' && triageCollapsed)}}" class="home-step" role="region" aria-label="第二步，滑一下紧绷分">
+<text class="home-step__kicker">第 2 步</text>
+<text class="home-step__title" role="heading" aria-level="2">{{step2Title}}</text>
+<view wx:if="{{subScenes.length}}" class="home-chip-wrap" aria-label="可选更贴近的具体情形">
+<button wx:for="{{subScenes}}" wx:key="*this" class="p3-chip home-chip {{selectedSubScene === item ? 'p3-chip--selected' : ''}}" aria-pressed="{{selectedSubScene === item}}" data-text="{{item}}" bindtap="selectSubScene">{{item}}</button>
+</view>
+<view class="journal-slip home-temp">
+<view class="home-temp__head">
+<text wx:if="{{tempSet}}" class="home-temp__score">{{tempValue}}</text>
+<text class="home-temp__value">{{!tempSet ? '拖动滑条或点下方刻度，松手即出小动作' : (tempValue >= 8 ? '分，已切纯白静默，优先稳住身体' : (tempValue === 0 ? '分平静，松手可挑轻练习' : '分，松手就出今天的小动作'))}}</text>
+</view>
+<view class="journal-slip__divider" aria-hidden="true"></view>
+<p3-intensity-slider min="0" max="10" value="{{tempValue}}" unset="{{!tempSet}}" aria-label="此刻紧绷分，0 很平稳，10 快顶不住" bind:change="onTempChange" bind:commit="onTempCommit" />
+<view class="home-temp__scale" aria-hidden="true"><text>0 很平稳</text><text>10 快顶不住</text></view>
+<view wx:if="{{tempSet && tempValue >= 8}}" class="home-quiet-help" role="region" aria-label="高紧绷安全支持">
+<text class="home-quiet-help__copy">压力较高时先不讲道理，需要帮助可直拨 12356 / 120 / 110 / 12338。</text>
+<button class="home-quiet-help__btn" bindtap="openEmergencyGuide">打开官方求助热线 ›</button>
+</view>
+</view>
+</view>
+<micro-action-card wx:if="{{flow === 'card' && card}}" card="{{card}}" grounding="{{grounding}}" peer="{{peer}}" progress="{{progress}}" logged-in="{{loggedIn}}" after-value="{{afterValue}}" after-set="{{afterSet}}" saving="{{saving}}" after-message="{{afterMessage}}" reminder-on="{{reminderOn}}" workshop-link="{{null}}" bind:swap="onCardSwap" bind:detail="onCardDetail" bind:workshop="onOpenWorkshop" bind:emergency="openEmergencyGuide" bind:resonate="onResonate" bind:afterchange="onAfterChange" bind:record="onRecordAfter" bind:loginclaim="onLoginClaim" bind:weekly="openWeeklyReport" bind:reminder="onReminderToggle" />
+<button wx:if="{{flow === 'card' && card && !grounding && !quietLock && tempValue < 8 && workshopLink && workshopLink.url}}" class="home-ws-card" aria-label="想再松动一步，去{{workshopLink.label}}花 3 分钟" bindtap="onOpenWorkshop">
+<view class="home-ws-card__copy">
+<text class="home-ws-card__kicker">延续这一步（约 3 分钟）</text>
+<text class="home-ws-card__title">想再松动一步：去「{{workshopLink.label}}」花 3 分钟</text>
+</view>
+<text class="home-seal">去工坊 ›</text>
+</button>
+<page-state wx:if="{{homeOverviewError}}" kind="error" title="同行数据暂时没取到" description="{{homeOverviewError}}" action-label="重新加载" bind:action="retryHomeData" />
+<button wx:if="{{homeProgressLink}}" class="home-specialty__all" bindtap="openWeeklyReport">{{homeProgressLink}}</button>
+<button wx:if="{{homeAnchorEcho}}" class="home-anchor-line" bindtap="openAnchorPlan">{{homeAnchorEcho}}</button>
+<view class="home-tools" role="navigation" aria-label="一般性日常工具">
+<p3-section-header title="一般性日常工具" />
+<view class="home-tools__grid">
+<button wx:for="{{dailyTools}}" wx:key="id" class="journal-capsule-tile home-tool {{index === 0 || index === 3 ? 'journal-capsule-tile--celadon' : 'journal-capsule-tile--warm'}}" aria-label="{{item.title}}" data-url="{{item.url}}" bindtap="openDailyTool">
+<view class="home-tool__inner"><text class="home-tool__title">{{item.title}}</text></view>
+</button>
+</view>
+</view>
+<view class="home-specialty" role="navigation" aria-label="特异性专题">
+<p3-section-header title="特异性专题" />
+<button wx:if="{{homeSpecialtyCard}}" class="home-specialty-card" aria-label="{{homeSpecialtyCard.title}}，{{homeSpecialtyCard.subtitle}}" data-url="{{homeSpecialtyCard.url}}" bindtap="openHomeSpecialty">
+<view class="journal-action-plate home-specialty-card__plate">
+<view class="journal-action-plate__copy home-specialty-card__copy">
+<text class="home-specialty-card__kicker">{{homeSpecialtyCard.kicker}}</text>
+<text class="home-specialty-card__title">{{homeSpecialtyCard.title}}</text>
+</view>
+<journal-stamp text="{{homeSpecialtyCard.stampText}}" size="sm" tone="{{homeSpecialtyCard.stampTone || 'celadon'}}" />
+</view>
+</button>
+<button class="home-specialty__all" bindtap="openSpecialtyHall">查看全部特异性专题 ›</button>
+</view>
+</block>
+<view class="home-footer">
+<view class="home-footer__links">
+<button class="home-footer__link home-footer__link--risk" bindtap="openEmergencyGuide">紧急求助</button>
+<text class="home-footer__dot" aria-hidden="true">|</text>
+<button class="home-footer__link" bindtap="openEmergencyResources">求助资源</button>
+</view>
+<text class="home-footer__note">{{disclaimer}}心安处不提供人工值班，遇到危险请点“紧急求助”拨打官方热线。</text>
+<text class="journal-colophon">心安处  家庭情绪陪伴手账（日常参考，不替代专业诊疗）</text>
+</view>
+</view>
 </view>
 <safety-confirm-card show="{{confirmShow}}" card="{{confirmCard}}" bind:resolve="onSafetyConfirmResolve" />

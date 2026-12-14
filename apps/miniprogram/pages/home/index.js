@@ -51,7 +51,7 @@ const GENERIC_STEPS = [
 ];
 const BASE_RESET_DATA = {
  selectedExpandedId: "", selectedSubScene: "", activeCustomSceneText: "",
- triageCollapsed: false, tempSet: false, tempValue: 0,
+ triageCollapsed: false, tempSet: false, tempValue: 0, quietLock: false,
  card: null, workshopLink: null, grounding: false, afterSet: false, afterMessage: "",
 };
 function readStorage(key, fallback) {
@@ -176,13 +176,17 @@ Page({
   stageOptions: CHILD_STAGE_OPTIONS, activeStage: "all",
   clusters: clusterOptions(triageBundle.scene_clusters, "", "all"),
   expandedScenes: filterExpanded(triageBundle.expanded_scenes, "all", ""),
-  moreScenesOpen: false, customScenes: [], customSceneInput: "",
+  moreScenesOpen: false, customScenes: [], customSceneInput: "", savedCustomSeal: "",
   selectedClusterId: "", selectedClusterLabel: "", subScenes: [],
   flow: "pick", ...BASE_RESET_DATA,
   peer: null, progress: null, loggedIn: false,
   afterValue: 0, saving: false, reminderOn: false, isHighRisk: false,
   confirmShow: false, confirmCard: null, homeOverviewError: "",
   disclaimer: triageBundle.non_medical_disclaimer,
+ },
+ tapLight() {
+  if (this.data.quietLock || this.isHighRiskState()) return;
+  try { if (typeof wx !== "undefined" && typeof wx.vibrateShort === "function") wx.vibrateShort({ type: "light" }); } catch (e) {}
  },
  stageLists(cid, eid, stage) {
   const c = cid ? (this._clusters || []).find((i) => i.cluster_id === cid) || null : null;
@@ -213,7 +217,7 @@ Page({
     ...BASE_RESET_DATA, flow: "pick", selectedClusterId: "", selectedClusterLabel: "", subScenes: [],
     peer: null, afterValue: 0, saving: false, reminderNoticeVisible: false, homeOverviewError: "",
     confirmShow: false, confirmCard: null, recoveryVisible: false, recoveryBusy: false,
-    customSceneInput: "", moreScenesOpen: false,
+    customSceneInput: "", savedCustomSeal: "", moreScenesOpen: false,
    });
   }
   this._session = captureAuthSession();
@@ -229,11 +233,12 @@ Page({
   const remDue = Boolean(rem && rem.enabled && now >= Number(rem.remind_after) && now <= Number(rem.remind_after) + 48 * HOUR_MS);
   if (remDue) writeStorage(scopedKey(REMINDER_KEY), { enabled: false, shown_at: now });
   const highRisk = this.isHighRiskState();
+  const quiet = Boolean(highRisk || d.grounding || d.confirmShow || (d.tempSet && d.tempValue >= HIGH_MIN));
   this.setData({
    ...buildGreeting(new Date()), uiThemeClass: getUiThemeClass(), isMinimalTheme: getUiTheme() === THEME_MINIMAL,
    homeSpecialtyCard: homeSpecialtyForNow(), loggedIn, activeStage: stage, ...lists,
    customScenes: loadCustomScenes(), selectedSubScene: nextSub, selectedClusterLabel: nextLabel,
-   workshopLink: highRisk ? null : nextWs, isHighRisk: highRisk,
+   workshopLink: quiet ? null : nextWs, isHighRisk: highRisk, quietLock: quiet,
    ...(highRisk ? { card: null, grounding: false } : {}),
    privacyNoticeVisible: readStorage(PRIVACY_NOTICE_KEY, "") !== PRIVACY_NOTICE_VERSION,
    reminderNoticeVisible: remDue || d.reminderNoticeVisible, reminderOn: Boolean(rem && rem.enabled && !remDue),
@@ -346,7 +351,7 @@ Page({
    homeProgressLink: highRisk ? "" : homeProgressLinkText(data.pattern_progress, d.loggedIn),
    homeAnchorEcho: highRisk ? "" : homeAnchorEchoText(),
    peer: cluster && d.peer ? { ...d.peer, text: peerText(data.peer_counts, cluster) } : d.peer,
-   isHighRisk: highRisk,
+   isHighRisk: highRisk, quietLock: Boolean(highRisk || d.grounding || d.confirmShow || (d.tempSet && d.tempValue >= HIGH_MIN)),
    ...(highRisk ? { card: null, workshopLink: null, grounding: false } : {}),
   });
   if (safety && safety.needs_confirmation === true && !d.confirmShow) this.openConfirm(safety.confirmation_card);
@@ -359,7 +364,7 @@ Page({
   return Boolean(this._highRiskActive || (eng && eng.current_tier === "high") || (sup && sup.scope === "global_72h_cooldown"));
  },
  resolveWorkshopLinkFor(cluster, grounding, stage = this.data.activeStage) {
-  if (!cluster || grounding || this.data.confirmShow || this.isHighRiskState()) return null;
+  if (!cluster || grounding || this.data.confirmShow || this.data.quietLock || this.data.tempValue >= HIGH_MIN || this.isHighRiskState()) return null;
   const rec = (this._activeExpanded && this._activeExpanded.recommended_workshop) || cluster.recommended_workshop || null;
   const url = resolveTriageWorkshopUrl(rec, stage);
   return url && rec && rec.label ? { label: rec.label, url } : null;
@@ -372,7 +377,7 @@ Page({
  redirectHighRisk(ra) {
   this._highRiskActive = true;
   this.resetTriageTransient();
-  this.setData({ isHighRisk: true, customSceneInput: "", activeCustomSceneText: "", card: null, workshopLink: null, grounding: false, confirmShow: false });
+  this.setData({ isHighRisk: true, quietLock: true, customSceneInput: "", activeCustomSceneText: "", card: null, workshopLink: null, grounding: false, confirmShow: false });
   const sub = ra && ra.risk_subtype && ra.risk_subtype !== "none" ? ra.risk_subtype : "";
   navigateSafe(`/pages/emergency-guide/index${sub ? `?subtype=${encodeURIComponent(sub)}` : ""}`, { fallbackRedirect: true });
  },
@@ -380,6 +385,7 @@ Page({
   const stage = e.currentTarget.dataset.stage;
   if (!stage || stage === this.data.activeStage) return;
   const next = saveChildStage(stage).id;
+  this.tapLight();
   this.resetTriageTransient();
   this.setData({ ...BASE_RESET_DATA, activeStage: next, flow: "pick", ...this.stageLists("", "", next), selectedClusterId: "", selectedClusterLabel: "" });
  },
@@ -457,6 +463,8 @@ Page({
   if (this.screenCustomRisk(check.text, cid, this.data.tempSet ? this.data.tempValue : 0) !== "ok") return;
   const nextList = saveCustomScene({ label: check.text, cluster_id: cid });
   if (!nextList) { wx.showToast({ title: "请用日常中文描述，不用填写编号", icon: "none" }); return; }
+  this.tapLight();
+  this.setData({ savedCustomSeal: check.text });
   this.activateCustomScene(check.text, cid, nextList);
   this.syncCustomScenesToCloud(nextList);
  },
@@ -493,10 +501,15 @@ Page({
  },
  expandTriage() { this.setData({ triageCollapsed: false }); },
  collapseTriage() { if (this.data.flow === "card" && this.data.card) this.setData({ triageCollapsed: true }); },
- onTempChange(e) { this.setData({ tempValue: Number(e.detail.value) || 0, tempSet: true }); },
+ onTempChange(e) {
+  const v = Math.max(0, Math.min(10, Math.round(Number(e.detail.value) || 0)));
+  const q = v >= HIGH_MIN || this.isHighRiskState();
+  this.setData({ tempValue: v, tempSet: true, quietLock: q, ...(q ? { workshopLink: null } : {}) });
+ },
  onTempCommit(e) {
   const v = Math.max(0, Math.min(10, Math.round(Number(e.detail.value) || 0)));
-  this.setData({ tempValue: v, tempSet: true });
+  const q = v >= HIGH_MIN || this.isHighRiskState();
+  this.setData({ tempValue: v, tempSet: true, quietLock: q, ...(q ? { workshopLink: null } : {}) });
   this.runTriage(v);
  },
  runTriage(temperature) {
@@ -558,7 +571,7 @@ Page({
    if (c) this.enterGrounding(c, false, this.data.afterSet);
   }
  },
- openConfirm(card) { this.setData({ confirmShow: true, confirmCard: card && Array.isArray(card.options) ? card : null, workshopLink: null }); },
+ openConfirm(card) { this.setData({ confirmShow: true, quietLock: true, confirmCard: card && Array.isArray(card.options) ? card : null, workshopLink: null }); },
  onSafetyConfirmResolve(e) {
   const detail = e.detail || {}, actionId = detail.action_id || "timeout_or_dismiss";
   this.setData({ confirmShow: false });
@@ -601,7 +614,7 @@ Page({
   this._cardCycle = this.buildCardCycle(id, this._route, grounding);
   const res = readStorage(scopedKey(RESONANCE_KEY), {});
   this.setData({
-   flow: "card", triageCollapsed: true,
+   flow: "card", triageCollapsed: true, quietLock: Boolean(grounding || this.data.tempValue >= HIGH_MIN || this.isHighRiskState()),
    selectedClusterLabel: this.data.selectedClusterLabel || stageLabel(cluster, this.data.activeStage),
    grounding, workshopLink: this.resolveWorkshopLinkFor(cluster, grounding, this.data.activeStage),
    peer: { text: peerText(this._bootstrap && this._bootstrap.peer_counts, cluster), resonated: Boolean(res && res[cluster.cluster_id] === todayKey()), busy: false },
@@ -627,7 +640,7 @@ Page({
   if (target && target !== cur) this.loadCard(target, c);
  },
  onOpenWorkshop(e) {
-  if (this.data.grounding || this.data.confirmShow || this.isHighRiskState()) return;
+  if (this.data.grounding || this.data.quietLock || this.data.tempValue >= HIGH_MIN || this.data.confirmShow || this.isHighRiskState()) return;
   const url = (e && e.detail && e.detail.url) || (this.data.workshopLink && this.data.workshopLink.url);
   if (url) navigateSafe(url);
  },
@@ -647,13 +660,18 @@ Page({
    wx.showToast({ title: lit > 1 ? `你已在 ${lit} 个画面点过“我也是”` : "收到，你不是一个人", icon: "none" });
   }).finally(() => { this._resonating = false; });
  },
- onAfterChange(e) { this.setData({ afterValue: Number(e.detail.value) || 0, afterSet: true }); },
+ onAfterChange(e) {
+  const v = Math.max(0, Math.min(10, Math.round(Number(e.detail.value) || 0)));
+  const q = v >= HIGH_MIN || this.data.grounding || this.isHighRiskState();
+  this.setData({ afterValue: v, afterSet: true, quietLock: q, ...(q ? { workshopLink: null } : {}) });
+ },
  onRecordAfter(e) {
   const d = this.data;
   if (d.saving) return;
   const after = Math.max(0, Math.min(10, Math.round(Number(e.detail.value) || 0))), before = d.tempValue, cluster = this.currentCluster();
-  const message = after < before ? `从 ${before} 分降到 ${after} 分，这 3 分钟没有白做。`
-   : after > before ? "比刚才更紧了一点，先别硬撑，可以再跟一轮呼吸，或点上方的紧急求助。" : "分数没变也没关系，你已经停下来照顾了自己。";
+  const afterLbl = after === 0 ? "0 分平静" : `${after} 分`;
+  const message = after < before ? `从 ${before} 分降到 ${afterLbl}，这 3 分钟没有白做。`
+   : after > before ? "比刚才更紧了一点，先别硬撑，可以再跟一轮呼吸，或点上方的紧急求助。" : (after === 0 ? "此刻保持 0 分平静，停下来照顾自己很好。" : "分数没变也没关系，你已经停下来照顾了自己。");
   const session = captureAuthSession(), loggedIn = isLoggedIn();
   const recLabel = (!loggedIn && d.activeCustomSceneText) ? sanitizedSceneLabel(cluster && cluster.button_label) : sanitizedSceneLabel(d.selectedClusterLabel);
   const cid = cluster ? cluster.cluster_id : "";

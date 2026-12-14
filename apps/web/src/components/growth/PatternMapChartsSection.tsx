@@ -1,7 +1,7 @@
 // Author: Antigravity | Date: 2026-12-14 | Tool created by Antigravity
-// 7 / 30 / 90 天可视化模式图谱区块（Stage 16 P16-03）：
+// 7 / 30 / 90 天可视化模式图谱区块（Stage 16 P16-03 · Stage 17 S17-02 触感升级）：
 // 严守高危/安全优先零图表硬锁；0 分平静合法保留；全中文白话零内部码；零硬编码 hex 色值。
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AppLink } from "../../router";
 import type {
   DeepReportPeriodDayItem,
@@ -10,6 +10,21 @@ import type {
   DeepReportWindowDays,
 } from "../../services/domains/growthCommerceApi";
 import { DK09_OFFICIAL_HOTLINES } from "../topic/workshopSeriesData";
+import {
+  InkCurtainCompare,
+  InkParticleCanvas,
+  InkStampSeal,
+  useQuietSafetyMotion,
+  type InkParticleCanvasHandle,
+  type InkParticleOrigin,
+} from "../topic/InkWashFx";
+
+export interface DrainSlotAnchorHandoff {
+  slotKey: string;
+  slotLabel: string;
+  hours: string;
+  scene: string;
+}
 
 export interface PatternMapChartsSectionProps {
   windowDays: DeepReportWindowDays;
@@ -25,6 +40,7 @@ export interface PatternMapChartsSectionProps {
   highRisk: boolean;
   onGenerate: () => void;
   onImportSeedCards: () => void;
+  onCreateAnchorFromSlot?: (payload: DrainSlotAnchorHandoff) => void;
   resolveCardTitle: (cardId?: string | null, explicitTitle?: string | null) => string;
 }
 
@@ -140,9 +156,10 @@ function formatTempLabel(value: number | null | undefined): string {
   return num === 0 ? "0 分平静" : `${num} / 10`;
 }
 
-function tempTone(value: number | null | undefined, hasRecord: boolean): "empty" | "calm" | "mid" | "high" {
+function tempTone(value: number | null | undefined, hasRecord: boolean): "empty" | "zero" | "calm" | "mid" | "high" {
   if (!hasRecord || !isFiniteNum(value)) return "empty";
   const num = Number(value);
+  if (num === 0) return "zero";
   if (num <= 3) return "calm";
   if (num <= 6) return "mid";
   return "high";
@@ -315,6 +332,7 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
     highRisk,
     onGenerate,
     onImportSeedCards,
+    onCreateAnchorFromSlot,
     resolveCardTitle,
   } = props;
 
@@ -328,6 +346,12 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
       report?.show_support_first ||
       report?.safety?.show_support_first,
   );
+  const { isQuietLocked: isMotionLocked } = useQuietSafetyMotion(isLockedHighRisk);
+
+  const heroCardRef = useRef<HTMLDivElement | null>(null);
+  const heroInkRef = useRef<InkParticleCanvasHandle | null>(null);
+  const periodSectionRef = useRef<HTMLElement | null>(null);
+  const periodInkRef = useRef<InkParticleCanvasHandle | null>(null);
 
   const periodSeries = report?.period_series || report?.calendar_heatmap || null;
   const periodDays = useMemo(() => (Array.isArray(periodSeries?.days) ? periodSeries.days : []), [periodSeries]);
@@ -341,10 +365,47 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
   }, [periodDays]);
 
   const [selectedDayIdx, setSelectedDayIdx] = useState<number>(defaultSelectedIdx);
+  const [daySlipRevealTick, setDaySlipRevealTick] = useState<number>(0);
+  const [activeSlotKey, setActiveSlotKey] = useState<string>("");
+  const [factorViewMode, setFactorViewMode] = useState<"overlay" | "curtain">("overlay");
 
   useEffect(() => {
     setSelectedDayIdx(defaultSelectedIdx);
   }, [defaultSelectedIdx, windowDays, report?.window?.start, report?.window?.end]);
+
+  const triggerInkAt = (
+    container: HTMLElement | null,
+    handle: InkParticleCanvasHandle | null,
+    targetEl?: Element | null,
+    fallback: InkParticleOrigin = { x: 0.5, y: 0.45 },
+  ) => {
+    if (isLockedHighRisk || isMotionLocked || !handle) return;
+    let origin: InkParticleOrigin = fallback;
+    if (container && targetEl) {
+      const cRect = container.getBoundingClientRect();
+      const tRect = targetEl.getBoundingClientRect();
+      if (cRect.width > 0 && cRect.height > 0) {
+        origin = {
+          x: Math.max(0.08, Math.min(0.92, (tRect.left + tRect.width / 2 - cRect.left) / cRect.width)),
+          y: Math.max(0.08, Math.min(0.92, (tRect.top + tRect.height / 2 - cRect.top) / cRect.height)),
+        };
+      }
+    }
+    handle.trigger({ kind: "ink-bloom", origin });
+  };
+
+  const handleSelectPeriodDay = (idx: number, targetEl?: Element | null) => {
+    setSelectedDayIdx(idx);
+    setDaySlipRevealTick((n) => n + 1);
+    triggerInkAt(periodSectionRef.current, periodInkRef.current, targetEl, { x: 0.5, y: 0.56 });
+  };
+
+  const handleWindowSwitch = (days: DeepReportWindowDays, targetEl?: Element | null) => {
+    if (days !== windowDays) {
+      triggerInkAt(heroCardRef.current, heroInkRef.current, targetEl, { x: 0.78, y: 0.28 });
+      onChangeWindowDays(days);
+    }
+  };
 
   const curveGeometry = useMemo(
     () => (periodDays.length > 0 ? buildCurveGeometry(periodDays, windowDays) : null),
@@ -395,6 +456,19 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
     });
   }, [report?.hourly_drain_profile]);
 
+  const defaultDrainSlotKey = useMemo(() => {
+    const peak = hourlySlots.find((s) => s.isPeak && s.count > 0);
+    if (peak) return peak.key;
+    const firstActive = hourlySlots.find((s) => s.count > 0);
+    return firstActive ? firstActive.key : "";
+  }, [hourlySlots]);
+
+  useEffect(() => {
+    setActiveSlotKey(defaultDrainSlotKey);
+  }, [defaultDrainSlotKey, windowDays, report?.window?.start, report?.window?.end]);
+
+  const effectiveSlotKey = activeSlotKey || defaultDrainSlotKey;
+
   const fiveFactorView = useMemo(() => {
     const pm = report?.pattern_map;
     const prevCmp = report?.previous_period_comparison;
@@ -402,7 +476,16 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
     const available = Boolean(
       pm && pm.five_factor_available !== false && rawProfile.length > 0 && rawProfile.some((item) => item.available !== false),
     );
-    const hasComparison = Boolean(prevCmp?.available && Array.isArray(prevCmp.factor_deltas) && prevCmp.factor_deltas.length > 0);
+    const prevCountOk =
+      prevCmp?.previous_record_count === undefined ||
+      (isFiniteNum(prevCmp.previous_record_count) && Number(prevCmp.previous_record_count) >= 3);
+    const hasComparison = Boolean(
+      prevCmp?.available &&
+        prevCountOk &&
+        Array.isArray(prevCmp.factor_deltas) &&
+        prevCmp.factor_deltas.length > 0,
+    );
+    const cmpDays = prevCmp?.window_days || windowDays;
     const deltaByCode = new Map(
       (prevCmp?.factor_deltas || []).map((d) => [d.code, d]),
     );
@@ -432,7 +515,6 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
 
     let summaryText = "";
     if (hasComparison && prevCmp) {
-      const cmpDays = prevCmp.window_days || windowDays;
       if (isFiniteNum(prevCmp.median_delta)) {
         const d = Number(prevCmp.median_delta);
         if (d === 0) summaryText = `与上一个 ${cmpDays} 天相比，整体情绪温度中位数持平`;
@@ -447,7 +529,8 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
       available,
       reason: sanitizeText(pm?.five_factor_reason) || "有效记录满 3 条后点亮五维压力分布，避免单次波动以偏概全。",
       hasComparison,
-      comparisonReason: sanitizeText(prevCmp?.reason) || `当前与上一个 ${windowDays} 天均满 3 条记录后，将叠加双期虚线对照。`,
+      cmpDays,
+      comparisonReason: sanitizeText(prevCmp?.reason) || `当前与上一个 ${windowDays} 天均满 3 条记录后，将解锁双期对照与前后拉幕。`,
       summaryText,
       items,
       boundaryNotice:
@@ -455,6 +538,12 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
         `本图谱基于近 ${windowDays} 天日常记录按透明权重生成，不合并不同量尺为单一总分，不划分父母类型，不构成心理评估结论。`,
     };
   }, [report?.pattern_map, report?.previous_period_comparison, windowDays]);
+
+  useEffect(() => {
+    if (!fiveFactorView.hasComparison && factorViewMode !== "overlay") {
+      setFactorViewMode("overlay");
+    }
+  }, [fiveFactorView.hasComparison, factorViewMode]);
 
   const reflectionView = useMemo(() => {
     const sum = report?.workshop_reflection_summary;
@@ -471,13 +560,22 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
       medianDrop: Number(item.median_drop || 0),
     }));
 
-    const workshops: Array<{ key: string; workshopParam: string; title: string; detail: string }> = [];
+    const workshops: Array<{
+      key: string;
+      workshopParam: string;
+      title: string;
+      sealLabel: string;
+      countBadge: string;
+      detail: string;
+    }> = [];
     if (sum?.pie_shift?.available) {
       const p = sum.pie_shift;
       workshops.push({
         key: "pie",
         workshopParam: "pie",
         title: "自我价值饼图",
+        sealLabel: "已留快照",
+        countBadge: `${Math.max(1, p.snapshot_count || 1)} 次快照`,
         detail:
           p.snapshot_count >= 2
             ? `已留存 ${p.snapshot_count} 次快照，从「${sanitizeText(p.earliest_summary)}」转向「${sanitizeText(p.latest_summary)}」`
@@ -497,6 +595,8 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
         key: "experiment",
         workshopParam: "experiment",
         title: "微瑕实验对照尺",
+        sealLabel: "实测留痕",
+        countBadge: `完成 ${e.completed_count} 次`,
         detail: `已完成 ${e.completed_count} 次${e.pending_count > 0 ? `，待补记 ${e.pending_count} 次` : ""}${dropStr}`,
       });
     }
@@ -509,6 +609,8 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
         key: "referee",
         workshopParam: "referee",
         title: "内在裁判调音台",
+        sealLabel: "已调音量",
+        countBadge: `改写 ${r.count} 次`,
         detail: `已改写 ${r.count} 次${volText}${avgText}${replyText}`,
       });
     }
@@ -519,6 +621,8 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
         key: "rule",
         workshopParam: "rule",
         title: "规则松动与三层拆解",
+        sealLabel: "已松规条",
+        countBadge: `记录 ${u.total_count} 次`,
         detail: `共记录 ${u.total_count} 次（弹性指引 ${u.guide_count} 次，失误拆解 ${u.error_layer_count} 次）${latestText}`,
       });
     }
@@ -529,6 +633,8 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
         key: "bedtime",
         workshopParam: "bedtime",
         title: "睡前 90 秒合上今天",
+        sealLabel: "已合今天",
+        countBadge: `收尾 ${b.total_count} 晚`,
         detail: `已收尾 ${b.total_count} 晚（收进明早抽屉 ${b.drawer_put_count} 次，次晨回看 ${b.morning_checked_count} 次）${steady}`,
       });
     }
@@ -539,6 +645,8 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
           key: "compare",
           workshopParam: "compare",
           title: "刷群 60 秒降温断比较",
+          sealLabel: "已断比较",
+          countBadge: `记录 ${pv.comparison_count} 次`,
           detail: `已记录 ${pv.comparison_count} 次${isFiniteNum(pv.comparison_avg_drop) ? `，平均降温 ${pv.comparison_avg_drop} 分` : ""}`,
         });
       }
@@ -547,6 +655,8 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
           key: "handoff",
           workshopParam: "handoff",
           title: "低风险放手分工小约定",
+          sealLabel: "已留分工",
+          countBadge: `约定 ${pv.handoff_count} 次`,
           detail: `已约定 ${pv.handoff_count} 次，守住底线或得空休息 ${pv.handoff_worked_count} 次`,
         });
       }
@@ -555,6 +665,8 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
           key: "compare",
           workshopParam: "compare",
           title: "刷群与分工预案",
+          sealLabel: "已沉淀",
+          countBadge: `${pv.total_count} 条记录`,
           detail: `已沉淀 ${pv.total_count} 条练习记录`,
         });
       }
@@ -566,6 +678,8 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
         key: "repair",
         workshopParam: "repair",
         title: "失控后 3 步去羞耻修复",
+        sealLabel: "已做修复",
+        countBadge: `修复 ${rp.total_count} 次`,
         detail: `已记录 ${rp.total_count} 次修复（暖意或止责 ${rp.warmth_count} 次）${sent}`,
       });
     }
@@ -630,7 +744,7 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
     };
   }, [report?.workshop_reflection_summary, report?.pattern_map, report?.sections?.worksheet_compare, resolveCardTitle]);
 
-  // P0 高危态严格零图表渲染：仅展示暖底安全支持与 DK-09 四官方热线
+  // P0 高危态严格纯白零图表零粒子硬锁：仅展示静默安全支持与 DK-09 四官方热线
   if (isLockedHighRisk) {
     const supportCopy =
       sanitizeText(report?.sections?.support?.message) ||
@@ -638,8 +752,12 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
       sanitizeText(preview?.support_message) ||
       "这份记录里有需要优先照顾自己的信号。此刻已自动收起全部模式图表、趋势曲线与常规练习推荐，请先联系身边可信赖的人、当地紧急服务或线下专业机构，其余内容等状态更安稳时再回看。";
     return (
-      <section className="cp-grw-section-stack" aria-label="安全优先支持提示">
-        <div className="cp-grw-safety-lock" role="alert">
+      <section
+        className="cp-grw-section-stack"
+        data-quiet-safety="true"
+        aria-label="安全优先支持提示"
+      >
+        <div className="cp-grw-safety-lock s17-pmap-quiet-lock" role="alert">
           <span className="cp-grw-safety-kicker">安全优先模式</span>
           <h3 className="cp-grw-safety-title">此刻先照顾好眼下的安全与休息</h3>
           <p className="cp-grw-safety-copy">{supportCopy}</p>
@@ -731,9 +849,16 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
   const calendarMode = windowDays === 7 ? "week" : windowDays === 90 ? "quarter" : "month";
 
   return (
-    <section className="cp-grw-section-stack" aria-label="个人养育压力模式图谱">
+    <section
+      className="cp-grw-section-stack"
+      data-quiet-safety={isMotionLocked ? "true" : undefined}
+      aria-label="个人养育压力模式图谱"
+    >
       {/* 顶部三周期切换胶囊与状态摘要 */}
-      <div className="cp-grw-card cp-grw-card--accent cp-pm-hero">
+      <div ref={heroCardRef} className="cp-grw-card cp-grw-card--accent cp-pm-hero s17-pmap-ink-host">
+        {!isMotionLocked ? (
+          <InkParticleCanvas ref={heroInkRef} quietSafetyMode={isLockedHighRisk} />
+        ) : null}
         <div className="cp-pm-header-row">
           <div className="cp-stack-xs">
             <h3>个人养育压力模式图谱</h3>
@@ -743,16 +868,16 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
                 : `近 ${windowDays} 天满 ${initialThreshold} 条记录点亮初版图谱，满 ${deepenedThreshold} 条升级深化版；仅作自我观察，不作心理诊断。`}
             </p>
           </div>
-          <div className="cp-pm-window-seg" role="group" aria-label="切换模式图谱统计周期">
+          <div className="cp-pm-window-seg s17-pmap-ribbon" role="group" aria-label="切换模式图谱统计周期">
             {WINDOW_OPTIONS.map((opt) => {
               const active = windowDays === opt.days;
               return (
                 <button
                   key={opt.days}
                   type="button"
-                  className={`cp-pm-window-btn${active ? " is-active" : ""}`}
+                  className={`cp-pm-window-btn s17-pmap-ribbon-btn${active ? " is-active" : ""}`}
                   aria-pressed={active}
-                  onClick={() => onChangeWindowDays(opt.days)}
+                  onClick={(event) => handleWindowSwitch(opt.days, event.currentTarget)}
                 >
                   <span className="cp-pm-window-main">{opt.label}</span>
                   <span className="cp-pm-window-sub">{opt.sub}</span>
@@ -883,19 +1008,30 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
             ) : null}
           </div>
 
-          {/* 图谱 1：period_series 情绪温度曲线（保留 0 分平静基线）+ 日历热力格点击下钻 */}
-          <section className="cp-grw-panel cp-pm-section" aria-label="情绪温度曲线与日历热力格">
+          {/* 图谱 1：period_series 情绪温度曲线（保留 0 分平静基线）+ 日历热力格点击墨晕下钻 */}
+          <section
+            ref={periodSectionRef}
+            className="cp-grw-panel cp-pm-section s17-pmap-ink-host"
+            aria-label="情绪温度曲线与日历热力格"
+          >
+            {!isMotionLocked ? (
+              <InkParticleCanvas ref={periodInkRef} quietSafetyMode={isLockedHighRisk} />
+            ) : null}
             <div className="cp-row-between">
               <div className="cp-stack-xs">
                 <h4>情绪温度曲线与每日留痕</h4>
                 <span className="cp-help">
-                  包含 0 分平静记录基线；轻点曲线圆点或下方日期格可下钻查看当日摘要
+                  0 分平静以青瓷实心小点单列，不与空白日混同；轻点曲线墨点或日期格可展开当日纸签
                 </span>
               </div>
               <div className="cp-pm-legend" aria-hidden="true">
                 <span className="cp-pm-legend-item">
+                  <i className="cp-pm-swatch s17-pmap-swatch--zero" />
+                  0 分平静
+                </span>
+                <span className="cp-pm-legend-item">
                   <i className="cp-pm-swatch cp-pm-swatch--calm" />
-                  0–3 平静
+                  1–3 平稳
                 </span>
                 <span className="cp-pm-legend-item">
                   <i className="cp-pm-swatch cp-pm-swatch--mid" />
@@ -975,29 +1111,48 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
 
                     {curveGeometry.nodes.map((node) => {
                       const active = node.primaryDayIndex === selectedDayIdx;
+                      const isZeroCalm = node.median === 0;
                       const strokeTone = node.median >= 7 ? "var(--cp-warm-ink)" : "var(--cp-primary)";
+                      const fillTone = isZeroCalm ? "var(--cp-teal-wash)" : "var(--cp-surface)";
                       return (
                         <g
                           key={`pt-${node.primaryDayIndex}`}
-                          className="cp-pm-node"
-                          onClick={() => setSelectedDayIdx(node.primaryDayIndex)}
+                          className={`cp-pm-node s17-pmap-node${active ? " is-selected" : ""}`}
+                          role="button"
+                          tabIndex={0}
+                          aria-label={`${node.label} ${isZeroCalm ? "0 分平静" : `${node.median} 分`}，点击展开当日摘要`}
+                          onClick={(event) => handleSelectPeriodDay(node.primaryDayIndex, event.currentTarget)}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter" || event.key === " ") {
+                              event.preventDefault();
+                              handleSelectPeriodDay(node.primaryDayIndex, event.currentTarget);
+                            }
+                          }}
                         >
-                          {active ? (
+                          <circle
+                            cx={node.x}
+                            cy={node.y}
+                            r="12"
+                            fill="transparent"
+                            className="s17-pmap-node-hit"
+                          />
+                          {active || isZeroCalm ? (
                             <circle
                               cx={node.x}
                               cy={node.y}
-                              r="10"
+                              r={active ? "10.5" : "7.5"}
                               fill="var(--cp-primary)"
-                              fillOpacity="0.14"
+                              fillOpacity={active ? "0.15" : "0.09"}
                             />
                           ) : null}
                           <circle
                             cx={node.x}
                             cy={node.y}
-                            r={active ? "5.2" : "4"}
-                            fill="var(--cp-surface)"
+                            r={active ? "5.4" : isZeroCalm ? "4.6" : "4"}
+                            fill={fillTone}
                             stroke={strokeTone}
                             strokeWidth={active ? "2.5" : "2"}
+                            className="s17-pmap-node-dot"
                           />
                         </g>
                       );
@@ -1035,10 +1190,10 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
                         role="option"
                         aria-selected={active}
                         disabled={!hasData}
-                        className={`cp-pm-cal-cell cp-pm-cal-cell--${tone}${active ? " is-selected" : ""}`}
+                        className={`cp-pm-cal-cell cp-pm-cal-cell--${tone} s17-pmap-cal-cell${active ? " is-selected" : ""}`}
                         title={`${day.date} ${formatTempLabel(day.median_intensity)}`}
-                        onClick={() => {
-                          if (hasData) setSelectedDayIdx(idx);
+                        onClick={(event) => {
+                          if (hasData) handleSelectPeriodDay(idx, event.currentTarget);
                         }}
                       >
                         {calendarMode !== "quarter" ? (
@@ -1046,7 +1201,9 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
                             {calendarMode === "week" ? formatSlashDate(day.date) : formatDayNum(day.date, idx)}
                           </span>
                         ) : null}
-                        {calendarMode === "week" && isFiniteNum(day.median_intensity) ? (
+                        {tone === "zero" ? (
+                          <span className="s17-pmap-zero-dot" aria-hidden="true" />
+                        ) : calendarMode === "week" && isFiniteNum(day.median_intensity) ? (
                           <span className="cp-pm-cal-score cp-tabular-nums">{day.median_intensity}</span>
                         ) : null}
                       </button>
@@ -1054,9 +1211,13 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
                   })}
                 </div>
 
-                {/* 点击下钻当日手账便签 */}
+                {/* 点击下钻当日宣纸便签 */}
                 {selectedDay && ((selectedDay.count || 0) > 0 || isFiniteNum(selectedDay.median_intensity)) ? (
-                  <div className="cp-pm-day-drawer" aria-live="polite">
+                  <div
+                    key={`day-slip-${selectedDay.date}-${daySlipRevealTick}`}
+                    className={`cp-pm-day-drawer s17-pmap-day-slip${!isMotionLocked ? " s17-pmap-slip-unfold" : ""}`}
+                    aria-live="polite"
+                  >
                     <div className="cp-row-between">
                       <div className="cp-row cp-row-tight">
                         <strong>{formatMonthDayCn(selectedDay.date)}</strong>
@@ -1065,11 +1226,23 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
                         </span>
                         <span className="cp-help cp-tabular-nums">共 {selectedDay.count} 条记录</span>
                       </div>
-                      {selectedDay.top_scene && isCleanScene(selectedDay.top_scene) ? (
-                        <span className="cp-grw-tag cp-grw-tag--warm">
-                          高频场景：{formatScene(selectedDay.top_scene)}
-                        </span>
-                      ) : null}
+                      <div className="cp-row cp-row-tight">
+                        {selectedDay.top_scene && isCleanScene(selectedDay.top_scene) ? (
+                          <span className="cp-grw-tag cp-grw-tag--warm">
+                            高频场景：{formatScene(selectedDay.top_scene)}
+                          </span>
+                        ) : null}
+                        <InkStampSeal
+                          label={
+                            isFiniteNum(selectedDay.median_intensity) && Number(selectedDay.median_intensity) === 0
+                              ? "0分平静"
+                              : "当日手账"
+                          }
+                          tone="celadon"
+                          size="sm"
+                          quietSafetyMode={isLockedHighRisk}
+                        />
+                      </div>
                     </div>
                     {Array.isArray(selectedDay.records_preview) && selectedDay.records_preview.length > 0 ? (
                       <div className="cp-pm-day-records">
@@ -1107,11 +1280,11 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
 
           {/* 图谱 2 & 图谱 3 双栏对照 */}
           <div className="cp-grw-grid-2">
-            {/* 图谱 2：hourly_drain_profile 24 小时 × 5 时段耗电轴 */}
+            {/* 图谱 2：hourly_drain_profile 24 小时 × 5 时段耗电轴（一键交接如果-就锚点） */}
             <section className="cp-grw-panel cp-pm-section" aria-label="24 小时五时段耗电分布">
               <div className="cp-stack-xs">
                 <h4>一日 5 时段耗电轴</h4>
-                <span className="cp-help">观察全天哪些时段更容易电量告急，提前安排微小缓冲</span>
+                <span className="cp-help">轻点任意有记录的时段，可直接去能力工具台预填一条如果-就锚点</span>
               </div>
 
               {hourlySlots.length > 0 ? (
@@ -1121,7 +1294,7 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
                     {hourlySlots.map((slot) => (
                       <div
                         key={`band-${slot.key}`}
-                        className={`cp-pm-dayband-seg cp-pm-dayband-seg--${slot.tone}${slot.isPeak ? " is-peak" : ""}`}
+                        className={`cp-pm-dayband-seg cp-pm-dayband-seg--${slot.tone}${slot.isPeak ? " is-peak" : ""}${effectiveSlotKey === slot.key ? " is-focused" : ""}`}
                         style={{ flexGrow: slot.spanHours }}
                         title={`${slot.label} ${slot.hours}`}
                       />
@@ -1135,33 +1308,78 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
                     <span>23:00</span>
                   </div>
 
-                  {/* 5 时段细刻耗电条 */}
+                  {/* 5 时段细刻耗电条 + 一键交接如果-就锚点 */}
                   <div className="cp-pm-slot-list">
-                    {hourlySlots.map((slot) => (
-                      <div key={slot.key} className="cp-pm-slot-row">
-                        <div className="cp-pm-slot-head">
-                          <div className="cp-row cp-row-tight">
-                            <strong>{slot.label}</strong>
-                            <span className="cp-help cp-tabular-nums">{slot.hours}</span>
-                            {slot.isPeak ? <span className="cp-grw-tag cp-grw-tag--warm">较耗电</span> : null}
-                          </div>
-                          <span className="cp-help cp-tabular-nums">
-                            {slot.count > 0
-                              ? `${slot.count} 次，${slot.median === null ? "未记分" : slot.median === 0 ? "中位 0 分平静" : `中位 ${slot.median} 分`}`
-                              : "暂无记录"}
-                          </span>
+                    {hourlySlots.map((slot) => {
+                      const hasCount = slot.count > 0;
+                      const isFocused = hasCount && effectiveSlotKey === slot.key;
+                      const handoffUrl = `/companion/growth?tab=plan&prefill_slot=${encodeURIComponent(slot.key)}${slot.scene ? `&prefill_scene=${encodeURIComponent(slot.scene.slice(0, 18))}` : ""}`;
+                      return (
+                        <div
+                          key={slot.key}
+                          className={`cp-pm-slot-row s17-pmap-slot-card${hasCount ? " is-clickable" : ""}${isFocused ? " is-focused" : ""}`}
+                        >
+                          <button
+                            type="button"
+                            className="s17-pmap-slot-trigger"
+                            disabled={!hasCount}
+                            aria-expanded={isFocused}
+                            onClick={() => {
+                              if (hasCount) setActiveSlotKey(slot.key);
+                            }}
+                          >
+                            <div className="cp-pm-slot-head">
+                              <div className="cp-row cp-row-tight">
+                                <strong>{slot.label}</strong>
+                                <span className="cp-help cp-tabular-nums">{slot.hours}</span>
+                                {slot.isPeak ? <span className="cp-grw-tag cp-grw-tag--warm">较耗电</span> : null}
+                              </div>
+                              <span className="cp-help cp-tabular-nums">
+                                {slot.count > 0
+                                  ? `${slot.count} 次，${slot.median === null ? "未记分" : slot.median === 0 ? "中位 0 分平静" : `中位 ${slot.median} 分`}`
+                                  : "暂无记录"}
+                              </span>
+                            </div>
+                            <div className="cp-pm-bar-track" aria-hidden="true">
+                              <span
+                                className={`cp-pm-bar-fill cp-pm-bar-fill--${slot.tone}`}
+                                style={{ width: `${slot.pct}%` }}
+                              />
+                            </div>
+                            {slot.scene ? (
+                              <span className="cp-help">常见画面：{slot.scene}</span>
+                            ) : null}
+                          </button>
+
+                          {isFocused ? (
+                            <div className="s17-pmap-slot-handoff">
+                              {onCreateAnchorFromSlot ? (
+                                <button
+                                  type="button"
+                                  className="s17-pmap-handoff-btn"
+                                  onClick={() =>
+                                    onCreateAnchorFromSlot({
+                                      slotKey: slot.key,
+                                      slotLabel: slot.label,
+                                      hours: slot.hours,
+                                      scene: slot.scene,
+                                    })
+                                  }
+                                >
+                                  <span>给「{slot.label}」设一条如果-就锚点</span>
+                                  <span aria-hidden="true">→</span>
+                                </button>
+                              ) : (
+                                <AppLink className="s17-pmap-handoff-btn" to={handoffUrl}>
+                                  <span>给「{slot.label}」设一条如果-就锚点</span>
+                                  <span aria-hidden="true">→</span>
+                                </AppLink>
+                              )}
+                            </div>
+                          ) : null}
                         </div>
-                        <div className="cp-pm-bar-track" aria-hidden="true">
-                          <span
-                            className={`cp-pm-bar-fill cp-pm-bar-fill--${slot.tone}`}
-                            style={{ width: `${slot.pct}%` }}
-                          />
-                        </div>
-                        {slot.scene ? (
-                          <span className="cp-help">常见画面：{slot.scene}</span>
-                        ) : null}
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               ) : (
@@ -1171,8 +1389,8 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
               )}
             </section>
 
-            {/* 图谱 3：previous_period_comparison 五维压力因子双期虚实对照 */}
-            <section className="cp-grw-panel cp-pm-section" aria-label="五维养育压力双期虚实对照">
+            {/* 图谱 3：previous_period_comparison 五维压力因子双期对照（叠层条形 / 拉幕前后对照） */}
+            <section className="cp-grw-panel cp-pm-section" aria-label="五维养育压力双期对照">
               <div className="cp-row-between">
                 <div className="cp-stack-xs">
                   <h4>五维压力结构与双期对照</h4>
@@ -1182,75 +1400,168 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
                       : fiveFactorView.comparisonReason}
                   </span>
                 </div>
-                {fiveFactorView.hasComparison ? (
-                  <div className="cp-pm-legend" aria-hidden="true">
-                    <span className="cp-pm-legend-item">
-                      <i className="cp-pm-swatch cp-pm-swatch--solid" />
-                      本周期
-                    </span>
-                    <span className="cp-pm-legend-item">
-                      <i className="cp-pm-swatch cp-pm-swatch--dashed" />
-                      上一周期
-                    </span>
+                {fiveFactorView.available && fiveFactorView.hasComparison ? (
+                  <div className="s17-pmap-mode-seg" role="group" aria-label="切换五维双期对照视图">
+                    <button
+                      type="button"
+                      className={`s17-pmap-mode-btn${factorViewMode === "overlay" ? " is-active" : ""}`}
+                      aria-pressed={factorViewMode === "overlay"}
+                      onClick={() => setFactorViewMode("overlay")}
+                    >
+                      叠层条形
+                    </button>
+                    <button
+                      type="button"
+                      className={`s17-pmap-mode-btn${factorViewMode === "curtain" ? " is-active" : ""}`}
+                      aria-pressed={factorViewMode === "curtain"}
+                      onClick={() => setFactorViewMode("curtain")}
+                    >
+                      拉幕对比
+                    </button>
                   </div>
                 ) : null}
               </div>
 
+              {fiveFactorView.available && fiveFactorView.hasComparison && factorViewMode === "overlay" ? (
+                <div className="cp-pm-legend" aria-hidden="true">
+                  <span className="cp-pm-legend-item">
+                    <i className="cp-pm-swatch cp-pm-swatch--solid" />
+                    本周期（青瓷实条）
+                  </span>
+                  <span className="cp-pm-legend-item">
+                    <i className="cp-pm-swatch cp-pm-swatch--dashed" />
+                    上一周期（浅墨虚标）
+                  </span>
+                </div>
+              ) : null}
+
               {fiveFactorView.available ? (
-                <div className="cp-pm-factor-list">
-                  {fiveFactorView.items.map((factor) => (
-                    <div key={factor.code} className="cp-pm-factor-row">
-                      <div className="cp-pm-factor-top">
-                        <strong>{factor.label}</strong>
-                        <div className="cp-row cp-row-tight cp-tabular-nums">
-                          <span className="cp-pm-factor-pct">{factor.currentPct}%</span>
-                          {factor.deltaPct !== null ? (
+                fiveFactorView.hasComparison && factorViewMode === "curtain" ? (
+                  <div className="cp-stack-sm">
+                    <InkCurtainCompare
+                      beforeLabel={`上一周期（${fiveFactorView.cmpDays}天）`}
+                      afterLabel={`本周期（${fiveFactorView.cmpDays}天）`}
+                      ariaLabel="五维养育压力上一周期与本周期拉幕对照"
+                      quietSafetyMode={isLockedHighRisk}
+                      before={
+                        <div className="s17-pmap-curtain-pane s17-pmap-curtain-pane--prev">
+                          <div className="s17-pmap-curtain-head">
+                            <span className="s17-pmap-curtain-kicker">上一周期参考占比</span>
+                            <span className="cp-help">浅墨底色，仅作个人纵向回看</span>
+                          </div>
+                          {fiveFactorView.items.map((factor) => {
+                            const prevVal = factor.previousPct ?? 0;
+                            return (
+                              <div key={`prev-${factor.code}`} className="s17-pmap-curtain-row">
+                                <div className="cp-pm-factor-top">
+                                  <strong className="s17-pmap-curtain-label">{factor.label}</strong>
+                                  <span className="s17-pmap-curtain-val cp-tabular-nums">{prevVal}%</span>
+                                </div>
+                                <div className="cp-pm-factor-track" aria-hidden="true">
+                                  <span
+                                    className="s17-pmap-curtain-bar s17-pmap-curtain-bar--prev"
+                                    style={{ width: `${prevVal === 0 ? 0 : Math.max(4, prevVal)}%` }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      }
+                      after={
+                        <div className="s17-pmap-curtain-pane s17-pmap-curtain-pane--curr">
+                          <div className="s17-pmap-curtain-head">
+                            <span className="s17-pmap-curtain-kicker">本周期结构占比</span>
+                            <span className="cp-help">青瓷色条，呈现近期重心变化</span>
+                          </div>
+                          {fiveFactorView.items.map((factor) => (
+                            <div key={`curr-${factor.code}`} className="s17-pmap-curtain-row">
+                              <div className="cp-pm-factor-top">
+                                <strong className="s17-pmap-curtain-label">{factor.label}</strong>
+                                <div className="cp-row cp-row-tight cp-tabular-nums">
+                                  <span className="s17-pmap-curtain-val s17-pmap-curtain-val--curr">
+                                    {factor.currentPct}%
+                                  </span>
+                                  {factor.deltaPct !== null ? (
+                                    <span className="s17-pmap-curtain-delta">
+                                      {factor.deltaPct === 0
+                                        ? "持平"
+                                        : factor.deltaPct < 0
+                                          ? `降 ${Math.abs(factor.deltaPct)}`
+                                          : `升 ${factor.deltaPct}`}
+                                    </span>
+                                  ) : null}
+                                </div>
+                              </div>
+                              <div className="cp-pm-factor-track" aria-hidden="true">
+                                <span
+                                  className="s17-pmap-curtain-bar s17-pmap-curtain-bar--curr"
+                                  style={{ width: `${factor.currentPct === 0 ? 0 : Math.max(4, factor.currentPct)}%` }}
+                                />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      }
+                    />
+                    <p className="cp-help cp-copy-flush">{fiveFactorView.boundaryNotice}</p>
+                  </div>
+                ) : (
+                  <div className="cp-pm-factor-list">
+                    {fiveFactorView.items.map((factor) => (
+                      <div key={factor.code} className="cp-pm-factor-row">
+                        <div className="cp-pm-factor-top">
+                          <strong>{factor.label}</strong>
+                          <div className="cp-row cp-row-tight cp-tabular-nums">
+                            <span className="cp-pm-factor-pct">{factor.currentPct}%</span>
+                            {factor.deltaPct !== null ? (
+                              <span
+                                className={`cp-pm-factor-delta${
+                                  factor.deltaPct < 0
+                                    ? " is-down"
+                                    : factor.deltaPct > 0
+                                      ? " is-up"
+                                      : ""
+                                }`}
+                              >
+                                {factor.deltaPct === 0
+                                  ? "持平"
+                                  : factor.deltaPct < 0
+                                    ? `降 ${Math.abs(factor.deltaPct)} 百分点`
+                                    : `升 ${factor.deltaPct} 百分点`}
+                              </span>
+                            ) : null}
+                          </div>
+                        </div>
+                        <div className="cp-pm-factor-track" aria-hidden="true">
+                          {factor.previousPct !== null ? (
                             <span
-                              className={`cp-pm-factor-delta${
-                                factor.deltaPct < 0
-                                  ? " is-down"
-                                  : factor.deltaPct > 0
-                                    ? " is-up"
-                                    : ""
-                              }`}
-                            >
-                              {factor.deltaPct === 0
-                                ? "持平"
-                                : factor.deltaPct < 0
-                                  ? `降 ${Math.abs(factor.deltaPct)} 百分点`
-                                  : `升 ${factor.deltaPct} 百分点`}
-                            </span>
+                              className="cp-pm-factor-prev-band"
+                              style={{ width: `${factor.previousPct}%` }}
+                            />
+                          ) : null}
+                          <span
+                            className={`cp-pm-factor-curr-bar cp-pm-factor-curr-bar--${factor.tone}`}
+                            style={{ width: `${factor.currentPct === 0 ? 0 : Math.max(4, factor.currentPct)}%` }}
+                          />
+                          {factor.previousPct !== null ? (
+                            <span
+                              className="cp-pm-factor-prev-marker"
+                              style={{ left: `${Math.min(98, Math.max(0, factor.previousPct))}%` }}
+                              title={`上一周期 ${factor.previousPct}%`}
+                            />
                           ) : null}
                         </div>
-                      </div>
-                      <div className="cp-pm-factor-track" aria-hidden="true">
                         {factor.previousPct !== null ? (
-                          <span
-                            className="cp-pm-factor-prev-band"
-                            style={{ width: `${factor.previousPct}%` }}
-                          />
-                        ) : null}
-                        <span
-                          className={`cp-pm-factor-curr-bar cp-pm-factor-curr-bar--${factor.tone}`}
-                          style={{ width: `${factor.currentPct === 0 ? 0 : Math.max(4, factor.currentPct)}%` }}
-                        />
-                        {factor.previousPct !== null ? (
-                          <span
-                            className="cp-pm-factor-prev-marker"
-                            style={{ left: `${Math.min(98, Math.max(0, factor.previousPct))}%` }}
-                            title={`上一周期 ${factor.previousPct}%`}
-                          />
+                          <span className="cp-help cp-tabular-nums">
+                            上一周期占比 {factor.previousPct}%
+                          </span>
                         ) : null}
                       </div>
-                      {factor.previousPct !== null ? (
-                        <span className="cp-help cp-tabular-nums">
-                          上一周期占比 {factor.previousPct}%
-                        </span>
-                      ) : null}
-                    </div>
-                  ))}
-                  <p className="cp-help cp-copy-flush">{fiveFactorView.boundaryNotice}</p>
-                </div>
+                    ))}
+                    <p className="cp-help cp-copy-flush">{fiveFactorView.boundaryNotice}</p>
+                  </div>
+                )
               ) : (
                 <p className="cp-help cp-copy-flush">{fiveFactorView.reason}</p>
               )}
@@ -1369,20 +1680,31 @@ export function PatternMapChartsSection(props: PatternMapChartsSectionProps) {
               {/* 右栏：10 工坊沉淀摘要 + 保护力量 + 未来 2 周极轻微调 */}
               <div className="cp-stack-sm">
                 <div className="cp-pm-subblock">
-                  <h5 className="cp-pm-subhead">10 套循证工坊沉淀摘要</h5>
+                  <h5 className="cp-pm-subhead">10 套循证工坊沉淀手账</h5>
                   {reflectionView.workshops.length > 0 ? (
-                    <div className="cp-pm-workshop-list">
+                    <div className="cp-pm-workshop-list s17-pmap-ws-gallery">
                       {reflectionView.workshops.map((ws) => (
                         <AppLink
                           key={ws.key}
-                          to={`/companion/topic?workshop=${encodeURIComponent(ws.workshopParam)}`}
-                          className="cp-pm-workshop-card"
+                          to={`/companion/topic?workshop=${encodeURIComponent(ws.workshopParam)}&tier=l3`}
+                          className="cp-pm-workshop-card s17-pmap-ws-slip"
                         >
-                          <div className="cp-row-between">
-                            <strong>{ws.title}</strong>
-                            <span className="cp-pm-workshop-go">继续微调 →</span>
+                          <div className="s17-pmap-ws-top">
+                            <div className="s17-pmap-ws-title-group">
+                              <strong>{ws.title}</strong>
+                              <span className="cp-grw-tag cp-grw-tag--muted cp-tabular-nums">
+                                {ws.countBadge}
+                              </span>
+                            </div>
+                            <InkStampSeal
+                              label={ws.sealLabel}
+                              tone="celadon"
+                              size="sm"
+                              quietSafetyMode={isLockedHighRisk}
+                            />
                           </div>
                           <p className="cp-copy-soft cp-copy-flush">{ws.detail}</p>
+                          <span className="cp-pm-workshop-go s17-pmap-ws-go">回看沉淀与微调 →</span>
                         </AppLink>
                       ))}
                     </div>

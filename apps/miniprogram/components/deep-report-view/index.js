@@ -47,7 +47,7 @@ function buildPeriod(ps, fb) {
     return {
       idx: i, date: String(d.date || ""), dLbl: md(d.date),
       sLbl: mode === "week" ? sd(d.date) : String(+String(d.date || "").slice(8, 10) || i + 1),
-      count: cnt, median: m, has, tone: !has || m === null ? "empty" : m <= 3 ? "calm" : m <= 6 ? "mid" : "high",
+      count: cnt, median: m, has, tone: !has || m === null ? "empty" : m === 0 ? "zero" : m <= 3 ? "calm" : m <= 6 ? "mid" : "high",
       iTxt: m === null ? "未记录" : m === 0 ? "0 分平静" : `中位 ${m} / 10`,
       scene: d.top_scene ? cScene(d.top_scene, "") : "",
       previews: (Array.isArray(d.records_preview) ? d.records_preview : []).slice(0, 3).map((p, k) => ({
@@ -73,8 +73,10 @@ function buildHourly(prof) {
     return { k, lbl, cnt: n0(r.count), score: isN(r.drain_score) ? Math.max(0, +r.drain_score) : 0, med: isN(r.median_intensity) ? +r.median_intensity : null, scene: r.top_scene ? cScene(r.top_scene, "") : "" };
   });
   const mx = Math.max(1, ...rows.map((r) => r.score));
+  const peak = Math.max(0, ...rows.map((r) => r.score));
+  const topKey = (rows.find((r) => r.cnt > 0 && peak > 0 && r.score === peak) || rows.find((r) => r.cnt > 0) || {}).k || "";
   return rows.map((r) => ({
-    k: r.k, lbl: r.lbl, cnt: r.cnt, scene: r.scene,
+    k: r.k, lbl: r.lbl, shortLbl: r.lbl.split(" ")[0], cnt: r.cnt, scene: r.scene, safeScene: r.scene.slice(0, 16), isTop: Boolean(topKey && r.k === topKey),
     tone: !r.cnt ? "empty" : r.med !== null && r.med >= 7 ? "high" : r.med !== null && r.med >= 4 ? "mid" : "calm",
     bw: !r.cnt ? 0 : !r.score ? 4 : Math.max(6, Math.min(100, Math.round((r.score / mx) * 100))),
     meta: r.cnt ? `${r.cnt} 次，${r.med === null ? "暂无记录" : r.med === 0 ? "中位 0 分平静" : `中位 ${r.med} 分`}` : "暂无记录",
@@ -113,36 +115,36 @@ function buildReflection(sum, pm) {
   const s = sum && typeof sum === "object" ? sum : {};
   const rawC = Array.isArray(s.top_effective_cards) && s.top_effective_cards.length ? s.top_effective_cards : ((pm && pm.protective_strengths && pm.protective_strengths.top_cooling_cards) || []);
   const cards = rawC.slice(0, 3).map((it, i) => ({ k: `c-${it.card_id || i}`, id: String(it.card_id || ""), title: clean(it.title || "降温微动作卡"), drop: dropTxt(it) }));
-  const ws = [], add = (k, title, txt, w = k) => ws.push({ k, w, title, txt });
+  const ws = [], add = (k, title, txt, tag = "已沉淀", w = k) => ws.push({ k, w, title, tag, txt });
   if (s.pie_shift && s.pie_shift.available) {
     const p = s.pie_shift;
-    add("pie", "自我价值饼图", p.snapshot_count >= 2 ? `已存 ${p.snapshot_count} 次快照，从「${clean(p.earliest_summary)}」转向「${clean(p.latest_summary)}」` : `当前与理想重心：${clean(p.earliest_summary)} → ${clean(p.latest_summary)}`);
+    add("pie", "自我价值饼图", p.snapshot_count >= 2 ? `已存 ${p.snapshot_count} 次快照，从「${clean(p.earliest_summary)}」转向「${clean(p.latest_summary)}」` : `当前与理想重心：${clean(p.earliest_summary)} → ${clean(p.latest_summary)}`, "已留快照");
   }
   if (s.experiment_evidence && s.experiment_evidence.available) {
     const e = s.experiment_evidence, d = isN(e.avg_severity_drop) ? (+e.avg_severity_drop > 0 ? `，担忧度平均降 ${e.avg_severity_drop} 分` : +e.avg_severity_drop < 0 ? `，担忧度平均升 ${Math.abs(e.avg_severity_drop)} 分` : "，担忧度整体持平") : "";
-    add("experiment", "微瑕小实验", `已完成 ${n0(e.completed_count)} 次${n0(e.pending_count) ? `，待补记 ${e.pending_count} 次` : ""}${d}`);
+    add("experiment", "微瑕小实验", `已完成 ${n0(e.completed_count)} 次${n0(e.pending_count) ? `，待补记 ${e.pending_count} 次` : ""}${d}`, "实测留痕");
   }
   if (s.referee_volume_trend && s.referee_volume_trend.available) {
     const r = s.referee_volume_trend;
-    add("referee", "内在裁判调音台", `已改写 ${n0(r.count)} 次${isN(r.latest_volume) ? `，最近音量 ${r.latest_volume} / 10` : ""}${isN(r.avg_volume) ? `（均值 ${r.avg_volume}）` : ""}${r.latest_reply ? `。最近回应：${clean(r.latest_reply)}` : ""}`);
+    add("referee", "内在裁判调音台", `已改写 ${n0(r.count)} 次${isN(r.latest_volume) ? `，最近音量 ${r.latest_volume} / 10` : ""}${isN(r.avg_volume) ? `（均值 ${r.avg_volume}）` : ""}${r.latest_reply ? `。最近回应：${clean(r.latest_reply)}` : ""}`, "已调音量");
   }
   if (s.rule_summary && s.rule_summary.available) {
     const u = s.rule_summary;
-    add("rule", "规则松动与三层拆解", `共记录 ${n0(u.total_count)} 次（弹性指引 ${n0(u.guide_count)} 次，三层拆解 ${n0(u.error_layer_count)} 次）${u.latest_guide ? `。最近指引：${clean(u.latest_guide)}` : ""}`);
+    add("rule", "规则松动与三层拆解", `共记录 ${n0(u.total_count)} 次（弹性指引 ${n0(u.guide_count)} 次，三层拆解 ${n0(u.error_layer_count)} 次）${u.latest_guide ? `。最近指引：${clean(u.latest_guide)}` : ""}`, "已松规条");
   }
   if (s.bedtime_summary && s.bedtime_summary.available) {
     const b = s.bedtime_summary, st = Array.isArray(b.recent_steady_things) && b.recent_steady_things.length ? `。近晚稳住的事：${clean(b.recent_steady_things[0])}` : "";
-    add("bedtime", "睡前合上今天", `已合上 ${n0(b.total_count)} 晚（收进抽屉 ${n0(b.drawer_put_count)} 次，次晨核对 ${n0(b.morning_checked_count)} 次）${st}`);
+    add("bedtime", "睡前合上今天", `已合上 ${n0(b.total_count)} 晚（收进抽屉 ${n0(b.drawer_put_count)} 次，次晨核对 ${n0(b.morning_checked_count)} 次）${st}`, "已合今天");
   }
   if (s.prevention_summary && s.prevention_summary.available) {
     const pv = s.prevention_summary;
-    if (n0(pv.comparison_count)) add("compare", "刷群降温断比较", `已记录 ${pv.comparison_count} 次${isN(pv.comparison_avg_drop) ? `，平均降温 ${pv.comparison_avg_drop} 分` : ""}`);
-    if (n0(pv.handoff_count)) add("handoff", "低风险放手分工", `已约定 ${pv.handoff_count} 次，守住底线或得空休息 ${n0(pv.handoff_worked_count)} 次`);
-    if (!n0(pv.comparison_count) && !n0(pv.handoff_count) && n0(pv.total_count)) add("compare", "刷群降温断比较", `已记录 ${pv.total_count} 次`);
+    if (n0(pv.comparison_count)) add("compare", "刷群降温断比较", `已记录 ${pv.comparison_count} 次${isN(pv.comparison_avg_drop) ? `，平均降温 ${pv.comparison_avg_drop} 分` : ""}`, "已断比较");
+    if (n0(pv.handoff_count)) add("handoff", "低风险放手分工", `已约定 ${pv.handoff_count} 次，守住底线或得空休息 ${n0(pv.handoff_worked_count)} 次`, "已留分工");
+    if (!n0(pv.comparison_count) && !n0(pv.handoff_count) && n0(pv.total_count)) add("compare", "刷群降温断比较", `已记录 ${pv.total_count} 次`, "已沉淀");
   }
   if (s.repair_summary && s.repair_summary.available) {
     const rp = s.repair_summary;
-    add("repair", "失控后温和修复", `已记录 ${n0(rp.total_count)} 次修复（暖意或止责 ${n0(rp.warmth_count)} 次）${rp.latest_sentence ? `。最近一句：${clean(rp.latest_sentence)}` : ""}`);
+    add("repair", "失控后温和修复", `已记录 ${n0(rp.total_count)} 次修复（暖意或止责 ${n0(rp.warmth_count)} 次）${rp.latest_sentence ? `。最近一句：${clean(rp.latest_sentence)}` : ""}`, "已做修复");
   }
   const sc0 = s.self_check_diff, ea = sc0 && sc0.available ? (sc0.eased_tiles || []).map(clean).filter(Boolean) : [];
   const nw = sc0 && sc0.available ? (sc0.new_tiles || []).map(clean).filter(Boolean) : [];
@@ -272,10 +274,19 @@ Component({
     onGenerate() { if (!this.data.isSupportFirst) this.triggerEvent("generate"); },
     onSelectSnapshot(e) { if (!this.data.isSupportFirst && !this.data.historyBlocked && e.currentTarget.dataset.id) this.triggerEvent("selectsnapshot", { id: e.currentTarget.dataset.id }); },
     onOpenPlan() { if (!this.data.isSupportFirst) { this.triggerEvent("openplan"); nav("/subpackages/tools/pages/personalized-plan/index?tab=rhythm"); } },
+    onPrefillSlotAnchor(e) {
+      if (this.data.isSupportFirst) return;
+      const ds = (e && e.currentTarget && e.currentTarget.dataset) || {};
+      const slot = SMAP[ds.slot] ? ds.slot : "", scene = clean(ds.scene || "").slice(0, 16);
+      if (!slot) { this.onOpenPlan(); return; }
+      const qs = [`prefill_slot=${encodeURIComponent(slot)}`];
+      if (scene) qs.push(`prefill_scene=${encodeURIComponent(scene)}`);
+      nav(`/subpackages/tools/pages/personalized-plan/index?${qs.join("&")}`);
+    },
     onOpenDiary() { if (!this.data.isSupportFirst) nav("/pages/diary-form/index"); },
     onOpenThermometer() { if (!this.data.isSupportFirst) nav("/pages/thermometer/index"); },
     onOpenCard(e) { const id = String((e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.cardId) || ""); if (!this.data.isSupportFirst && id) nav(`/pages/task-detail/index?card_id=${encodeURIComponent(id)}`); },
-    onOpenWorkshop(e) { if (!this.data.isSupportFirst) { const w = String((e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.workshop) || ""); nav(`/subpackages/workshops/pages/workshop-hub/index${w ? `?workshop=${encodeURIComponent(w)}` : ""}`); } },
+    onOpenWorkshop(e) { if (!this.data.isSupportFirst) { const w = String((e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.workshop) || ""); nav(`/subpackages/workshops/pages/workshop-hub/index${w ? `?workshop=${encodeURIComponent(w)}&tier=l3` : ""}`); } },
     onOpenSelfCheck() { if (!this.data.isSupportFirst) nav("/subpackages/ta/pages/therapeutic-assessment-issue/index?mode=self_check"); },
     onOpenAssessmentHistory() { if (!this.data.isSupportFirst) nav("/subpackages/tools/pages/assessment-history/index"); },
     onExportImage() {

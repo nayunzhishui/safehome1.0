@@ -22139,3 +22139,549 @@ h2.cp-card-title {
     grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
   }
 }
+
+/* ==========================================================================
+   Stage 17 S17-02: 4-Stage 5-Second Triage (.s17-triage-*) &
+   7/30/90 Pattern Map (.s17-pmap-*) Tactile Rice-Paper & Celadon Upgrades
+   ========================================================================== */
+
+@keyframes s17-paper-shift {
+  from {
+    opacity: 0.72;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes s17-paper-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.s17-triage-ink-host,
+.s17-pmap-ink-host {
+  position: relative;
+  overflow: hidden;
+}
+
+.s17-triage-paper-shift {
+  animation: s17-paper-shift 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.s17-triage-reveal {
+  animation: s17-paper-reveal 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.s17-triage-stage-pill {
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 140ms ease;
+}
+
+.s17-triage-stage-pill:active,
+.s17-triage-cluster-btn:active {
+  transform: scale(0.985);
+}
+
+.s17-triage-chip-seal {
+  margin-left: 2px;
+  flex-shrink: 0;
+}
+
+.s17-triage-custom-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.s17-triage-custom-notice .h5-status-note {
+  margin: 0;
+}
+
+.s17-triage-done-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.s17-triage-done-head h2 {
+  margin: 0;
+}
+
+.s17-triage-receipt-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.s17-triage-workshop-slip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px solid var(--cp-teal-line);
+  background: var(--cp-mist);
+  color: var(--cp-ink);
+  text-decoration: none;
+  transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease;
+}
+
+.s17-triage-workshop-slip:hover {
+  border-color: var(--cp-primary);
+  background: var(--cp-soft);
+  transform: translateY(-1px);
+}
+
+.s17-triage-workshop-slip:focus-visible {
+  outline: 2px solid var(--cp-primary);
+  outline-offset: 2px;
+}
+
+.s17-triage-workshop-main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.s17-triage-workshop-kicker {
+  font-size: 12.5px;
+  font-weight: var(--cp-fw-medium);
+  color: var(--cp-primary);
+}
+
+.s17-triage-workshop-title {
+  font-family: var(--cp-font-serif);
+  font-size: 16px;
+  line-height: 1.45;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-ink);
+}
+
+.s17-triage-workshop-hint {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--cp-ink-soft);
+}
+
+.s17-triage-workshop-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.s17-triage-workshop-go {
+  font-size: 13px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-primary-deep);
+  white-space: nowrap;
+}
+
+.s17-triage-safety-strip {
+  background: var(--cp-surface-pure);
+  border: 1px solid var(--cp-danger-border);
+  box-shadow: none;
+}
+
+.s17-triage-hotline-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.s17-triage-hotline-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface-pure);
+  color: var(--cp-ink);
+  font-size: 12.5px;
+  font-weight: var(--cp-fw-medium);
+}
+
+/* Pure-White Zero-Decoration Crisis Lock (P0-03) */
+.s17-triage-quiet-lock {
+  background: var(--cp-surface-pure);
+  background-image: none;
+}
+
+.s17-triage-quiet-lock .h5-card,
+.s17-triage-quiet-lock .h5-result-card,
+.s17-triage-quiet-lock .h5-summary-bar,
+.s17-triage-quiet-lock .h5-confirm-card,
+.s17-pmap-quiet-lock {
+  background: var(--cp-surface-pure);
+  box-shadow: none;
+}
+
+.s17-triage-quiet-lock .s17-triage-paper-shift,
+.s17-triage-quiet-lock .s17-triage-reveal {
+  animation: none;
+}
+
+/* Pattern Map Tactile Ribbon, 0-Calm Dot & Single-Day Slip */
+.s17-pmap-ribbon-btn {
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, transform 140ms ease;
+}
+
+.s17-pmap-ribbon-btn:active {
+  transform: scale(0.985);
+}
+
+.s17-pmap-swatch--zero {
+  border-radius: 999px;
+  background: var(--cp-teal-wash);
+  border: 1.5px solid var(--cp-primary);
+}
+
+.cp-pm-cal-cell--zero {
+  background: var(--cp-surface);
+  border-color: var(--cp-teal-line);
+  color: var(--cp-primary-deep);
+}
+
+.s17-pmap-zero-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--cp-primary);
+  opacity: 0.72;
+}
+
+.cp-pm-cal-grid--quarter .s17-pmap-zero-dot {
+  width: 5px;
+  height: 5px;
+}
+
+.s17-pmap-cal-cell:not(:disabled):hover {
+  border-color: var(--cp-primary);
+  transform: translateY(-1px);
+}
+
+.s17-pmap-node {
+  outline: none;
+}
+
+.s17-pmap-node .s17-pmap-node-dot {
+  transition: r 150ms ease, stroke-width 150ms ease;
+}
+
+.s17-pmap-node:hover .s17-pmap-node-dot,
+.s17-pmap-node:focus-visible .s17-pmap-node-dot {
+  stroke-width: 2.8;
+}
+
+.s17-pmap-slip-unfold {
+  animation: s17-paper-reveal 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.s17-pmap-day-slip {
+  background: var(--cp-surface);
+  border-color: var(--cp-teal-line);
+}
+
+/* 24h Drain Axis Interactive Slot & One-Click Anchor Handoff */
+.cp-pm-dayband-seg.is-focused {
+  outline: 1.5px solid var(--cp-primary-deep);
+  outline-offset: -1px;
+}
+
+.s17-pmap-slot-card {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.s17-pmap-slot-card.is-clickable:hover {
+  border-color: var(--cp-teal-line);
+}
+
+.s17-pmap-slot-card.is-focused {
+  border-color: var(--cp-primary);
+  background: var(--cp-mist);
+}
+
+.s17-pmap-slot-trigger {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  display: grid;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.s17-pmap-slot-trigger:disabled {
+  cursor: default;
+  opacity: 0.72;
+}
+
+.s17-pmap-slot-trigger:focus-visible {
+  outline: 2px solid var(--cp-primary);
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+
+.s17-pmap-slot-handoff {
+  padding-top: 8px;
+  border-top: 1px dashed var(--cp-teal-line);
+}
+
+.s17-pmap-handoff-btn {
+  appearance: none;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--cp-teal-line);
+  background: var(--cp-surface);
+  color: var(--cp-primary-deep);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: var(--cp-fw-semibold);
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.s17-pmap-handoff-btn:hover {
+  border-color: var(--cp-primary);
+  background: var(--cp-soft);
+}
+
+.s17-pmap-handoff-btn:focus-visible {
+  outline: 2px solid var(--cp-primary);
+  outline-offset: 2px;
+}
+
+/* 5-Dimension Dual-Period Toggle & Curtain Compare Panes */
+.s17-pmap-mode-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface-soft);
+}
+
+.s17-pmap-mode-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--cp-muted);
+  border-radius: 8px;
+  min-height: 36px;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: var(--cp-fw-medium);
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.s17-pmap-mode-btn.is-active {
+  background: var(--cp-surface);
+  border-color: var(--cp-teal-line);
+  color: var(--cp-primary-deep);
+  font-weight: var(--cp-fw-semibold);
+}
+
+.s17-pmap-mode-btn:focus-visible {
+  outline: 2px solid var(--cp-primary);
+  outline-offset: 2px;
+}
+
+.s17-pmap-curtain-pane {
+  display: grid;
+  gap: 11px;
+  padding: 14px 16px;
+  min-height: 248px;
+}
+
+.s17-pmap-curtain-pane--prev {
+  background: var(--cp-surface-soft);
+}
+
+.s17-pmap-curtain-pane--curr {
+  background: var(--cp-surface);
+}
+
+.s17-pmap-curtain-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.s17-pmap-curtain-kicker {
+  font-size: 12.5px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-ink-soft);
+}
+
+.s17-pmap-curtain-pane--curr .s17-pmap-curtain-kicker {
+  color: var(--cp-primary);
+}
+
+.s17-pmap-curtain-row {
+  display: grid;
+  gap: 5px;
+}
+
+.s17-pmap-curtain-label {
+  font-size: 13.5px;
+  line-height: 1.35;
+  color: var(--cp-ink);
+}
+
+.s17-pmap-curtain-val {
+  font-size: 13.5px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-muted);
+}
+
+.s17-pmap-curtain-val--curr {
+  color: var(--cp-primary-deep);
+}
+
+.s17-pmap-curtain-delta {
+  font-size: 12px;
+  color: var(--cp-ink-soft);
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--cp-mist);
+}
+
+.s17-pmap-curtain-bar {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.s17-pmap-curtain-bar--prev {
+  background: var(--cp-muted);
+  opacity: 0.45;
+}
+
+.s17-pmap-curtain-bar--curr {
+  background: var(--cp-primary);
+}
+
+/* Workshop Reflection Ink-Seal Slip Gallery */
+.s17-pmap-ws-slip {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+  transition: border-color 160ms ease, background-color 160ms ease, transform 150ms ease;
+}
+
+.s17-pmap-ws-slip:hover {
+  border-color: var(--cp-teal-line);
+  background: var(--cp-mist);
+  transform: translateY(-1px);
+}
+
+.s17-pmap-ws-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.s17-pmap-ws-title-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.s17-pmap-ws-go {
+  justify-self: end;
+}
+
+/* Drain Slot -> Capability Workbench Anchor Handoff Slip */
+.s17-pmap-anchor-handoff {
+  border-color: var(--cp-teal-line);
+  background: var(--cp-mist);
+}
+
+[data-quiet-safety="true"] .s17-triage-paper-shift,
+[data-quiet-safety="true"] .s17-triage-reveal,
+[data-quiet-safety="true"] .s17-pmap-slip-unfold,
+[data-quiet-safety="true"] .s17-triage-workshop-slip,
+[data-quiet-safety="true"] .s17-pmap-ws-slip,
+[data-quiet-safety="true"] .s17-pmap-cal-cell,
+[data-quiet-safety="true"] .s17-pmap-ribbon-btn {
+  animation: none !important;
+  transition: none !important;
+  transform: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .s17-triage-paper-shift,
+  .s17-triage-reveal,
+  .s17-pmap-slip-unfold,
+  .s17-triage-stage-pill,
+  .s17-triage-cluster-btn,
+  .s17-triage-workshop-slip,
+  .s17-pmap-ws-slip,
+  .s17-pmap-cal-cell,
+  .s17-pmap-ribbon-btn,
+  .s17-pmap-slot-card,
+  .s17-pmap-handoff-btn {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .s17-triage-workshop-slip {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .s17-triage-workshop-side {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
