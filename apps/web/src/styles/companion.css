@@ -22685,3 +22685,442 @@ h2.cp-card-title {
   }
 }
 
+/* ==========================================================================
+   Stage 17 S17-03: Personal Capability Workbench (.s17-cap-*) &
+   4 Daily Companion Foundations (.s17-daily-*) Tactile Rice-Paper Upgrades
+   ========================================================================== */
+
+@keyframes s17-daily-chip-pulse {
+  0% {
+    transform: scale(0.97);
+  }
+  55% {
+    transform: scale(1.02);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.s17-cap-ink-host,
+.s17-daily-ink-host {
+  position: relative;
+  overflow: hidden;
+}
+
+.s17-cap-budget-alert {
+  border-color: var(--cp-warm-line);
+  background: var(--cp-warm-bg);
+  color: var(--cp-warm-ink);
+}
+
+.s17-cap-sync-warn {
+  color: var(--cp-warm-ink);
+  font-weight: var(--cp-fw-medium);
+}
+
+.s17-cap-cap-card,
+.s17-cap-cadence-btn,
+.s17-cap-review-pill,
+.s17-daily-scene-chip,
+.s17-daily-prompt-chip {
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 140ms ease;
+}
+
+.s17-cap-cap-card:active,
+.s17-cap-cadence-btn:active,
+.s17-cap-review-pill:active,
+.s17-daily-scene-chip:active,
+.s17-daily-prompt-chip:active {
+  transform: scale(0.985);
+}
+
+.s17-cap-paper-shift {
+  animation: s17-paper-shift 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.s17-cap-ws-card {
+  gap: 10px;
+}
+
+.s17-cap-ws-main-link {
+  color: var(--cp-ink);
+  text-decoration: none;
+  min-width: 0;
+}
+
+.s17-cap-ws-main-link:hover {
+  color: var(--cp-primary);
+}
+
+.s17-cap-ws-main-link:focus-visible {
+  outline: 2px solid var(--cp-primary);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.s17-cap-ws-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+.s17-cap-tier-pips {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.s17-cap-tier-pip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface-soft);
+  color: var(--cp-ink-soft);
+  font-size: 12px;
+  font-weight: var(--cp-fw-medium);
+  text-decoration: none;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+
+.s17-cap-tier-pip:hover {
+  border-color: var(--cp-primary);
+  background: var(--cp-mist);
+  color: var(--cp-primary-deep);
+}
+
+.s17-cap-tier-pip:focus-visible {
+  outline: 2px solid var(--cp-primary);
+  outline-offset: 2px;
+}
+
+.s17-cap-tier-pip.is-filled {
+  border-color: var(--cp-teal-line);
+  background: var(--cp-soft);
+  color: var(--cp-primary-deep);
+}
+
+.s17-cap-ink-drop {
+  width: 7px;
+  height: 7px;
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  border: 1.5px solid var(--cp-control);
+  background: transparent;
+  flex-shrink: 0;
+}
+
+.s17-cap-tier-pip.is-filled .s17-cap-ink-drop {
+  border-color: var(--cp-primary);
+  background: var(--cp-primary);
+}
+
+.s17-cap-tier-num {
+  color: var(--cp-primary);
+  font-weight: var(--cp-fw-semibold);
+}
+
+.s17-cap-anchor-card {
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.s17-cap-anchor-card.is-worked {
+  border-color: var(--cp-teal-line);
+  background: var(--cp-mist);
+}
+
+.s17-cap-anchor-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.s17-cap-anchor-top .cp-cw-anchor-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.s17-cap-anchor-seal {
+  flex-shrink: 0;
+}
+
+/* Thermometer 0-Calm Halo & Quiet Lock */
+.s17-daily-zero-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--cp-teal-line);
+  background: var(--cp-soft);
+  color: var(--cp-primary-deep);
+  font-size: 13px;
+  font-weight: var(--cp-fw-semibold);
+}
+
+.s17-daily-zero-halo {
+  box-shadow: 0 0 0 4px var(--cp-teal-wash), 0 4px 14px rgba(35, 102, 110, 0.1);
+}
+
+.s17-daily-zero-tile {
+  box-shadow: 0 0 0 3px var(--cp-teal-wash);
+}
+
+/* Diary Post-Submit Tactile Rice-Paper Workshop Slip */
+.s17-daily-workshop-slip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px solid var(--cp-teal-line);
+  background: var(--cp-mist);
+  color: var(--cp-ink);
+  text-decoration: none;
+  transition: border-color 160ms ease, background-color 160ms ease, transform 150ms ease;
+}
+
+.s17-daily-workshop-slip:hover {
+  border-color: var(--cp-primary);
+  background: var(--cp-soft);
+  transform: translateY(-1px);
+}
+
+.s17-daily-workshop-slip:focus-visible {
+  outline: 2px solid var(--cp-primary);
+  outline-offset: 2px;
+}
+
+.s17-daily-workshop-main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.s17-daily-workshop-kicker {
+  font-size: 12.5px;
+  font-weight: var(--cp-fw-medium);
+  color: var(--cp-primary);
+}
+
+.s17-daily-workshop-title {
+  font-family: var(--cp-font-serif);
+  font-size: 16px;
+  line-height: 1.45;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-ink);
+}
+
+.s17-daily-workshop-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.s17-daily-workshop-go {
+  font-size: 13px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-primary-deep);
+  white-space: nowrap;
+}
+
+/* Library Collectible Cards (Effective Phrases & Tonight Collection) */
+.s17-daily-collect-card {
+  position: relative;
+  border-color: var(--cp-teal-line);
+  transition: border-color 160ms ease, background-color 160ms ease, transform 150ms ease;
+}
+
+.s17-daily-collect-card--effective {
+  background: var(--cp-mist);
+  box-shadow: inset 0 0 0 1px rgba(35, 102, 110, 0.08);
+}
+
+.s17-daily-collect-card--tonight {
+  background: var(--cp-surface);
+  border-color: var(--cp-teal-line);
+  box-shadow: inset 0 0 0 1px rgba(35, 102, 110, 0.08);
+}
+
+.s17-daily-collect-card.is-collected {
+  border-color: var(--cp-primary);
+  background: var(--cp-mist);
+}
+
+.s17-daily-collect-card:hover {
+  border-color: var(--cp-primary);
+}
+
+.s17-daily-collect-meta {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+
+.s17-daily-tonight-box {
+  border-top: 0;
+  padding-top: 4px;
+}
+
+/* Training Effective Cards Seal, Reflection Chip Pulse & Check-in Stamp */
+.s17-daily-eff-card {
+  gap: 6px;
+  border-color: var(--cp-teal-line);
+  background: var(--cp-surface);
+  transition: border-color 150ms ease, background-color 150ms ease, transform 140ms ease;
+}
+
+.s17-daily-eff-card:hover,
+.s17-daily-eff-card.is-selected {
+  border-color: var(--cp-primary);
+  background: var(--cp-mist);
+}
+
+.s17-daily-eff-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+
+.s17-daily-prompt-chip.is-pulsing {
+  animation: s17-daily-chip-pulse 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.s17-daily-checkin-done {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* AssessmentCenter W18c Disconnected Longitudinal Comparison Version Break */
+.s17-daily-history-chart {
+  gap: 10px;
+}
+
+.s17-daily-version-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--cp-warm-line);
+  background: var(--cp-surface-soft);
+}
+
+.s17-daily-version-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--cp-warm-line);
+  background: var(--cp-warm-bg);
+  color: var(--cp-warm-ink);
+  font-size: 12px;
+  font-weight: var(--cp-fw-semibold);
+  white-space: nowrap;
+}
+
+.s17-daily-chart-vbreak {
+  stroke: var(--cp-warm-line);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 4;
+  opacity: 0.9;
+}
+
+.s17-daily-version-divider-row td {
+  background: var(--cp-surface-soft);
+  padding: 9px 14px;
+  white-space: normal;
+}
+
+.s17-daily-version-divider {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+/* Pure-White Zero-Decoration Crisis Lock (P0-03) */
+.s17-daily-quiet-lock,
+.s17-daily-quiet-card {
+  background: var(--cp-surface-pure);
+  background-image: none;
+  box-shadow: none;
+}
+
+.s17-daily-quiet-lock .cp-card,
+.s17-daily-quiet-lock .cp-grw-card,
+.s17-daily-quiet-lock .cp-trn-focus-sheet {
+  background: var(--cp-surface-pure);
+  box-shadow: none;
+}
+
+[data-quiet-safety="true"] .s17-cap-paper-shift,
+[data-quiet-safety="true"] .s17-cap-cap-card,
+[data-quiet-safety="true"] .s17-cap-cadence-btn,
+[data-quiet-safety="true"] .s17-cap-review-pill,
+[data-quiet-safety="true"] .s17-daily-scene-chip,
+[data-quiet-safety="true"] .s17-daily-prompt-chip,
+[data-quiet-safety="true"] .s17-daily-workshop-slip,
+[data-quiet-safety="true"] .s17-daily-collect-card,
+[data-quiet-safety="true"] .s17-daily-eff-card,
+[data-quiet-safety="true"] .s17-daily-zero-halo,
+[data-quiet-safety="true"] .s17-daily-zero-tile {
+  animation: none !important;
+  transition: none !important;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .s17-cap-paper-shift,
+  .s17-cap-cap-card,
+  .s17-cap-cadence-btn,
+  .s17-cap-review-pill,
+  .s17-cap-tier-pip,
+  .s17-daily-scene-chip,
+  .s17-daily-prompt-chip,
+  .s17-daily-workshop-slip,
+  .s17-daily-collect-card,
+  .s17-daily-eff-card {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .s17-daily-workshop-slip {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .s17-daily-workshop-side {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .s17-cap-anchor-top {
+    flex-direction: column;
+  }
+}
+
+

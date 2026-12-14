@@ -40,6 +40,12 @@ import { SpringCardDeck } from "../../components/SpringCardDeck";
 import { WritingFeedbackPanel } from "../../components/topic/WritingFeedbackPanel";
 import { useGentleSpeech } from "../../components/topic/voiceSpeech";
 import {
+  InkParticleCanvas,
+  InkStampSeal,
+  useQuietSafetyMotion,
+  type InkParticleCanvasHandle,
+} from "../../components/topic/InkWashFx";
+import {
   requestWritingFeedback,
   type WritingFeedbackResponse,
 } from "../../services/domains/contentLibraryApi";
@@ -290,6 +296,7 @@ export function CompanionTrainingPage() {
   const [checkedSteps, setCheckedSteps] = useState<number[]>([]);
   const [copiedKey, setCopiedKey] = useState<string>("");
   const [checkinOpen, setCheckinOpen] = useState<boolean>(false);
+  const [justAppliedPrompt, setJustAppliedPrompt] = useState<string>("");
 
   // Built-in 15s Breathing Countdown state
   const [anchorStatus, setAnchorStatus] = useState<"idle" | "running" | "paused" | "done">("idle");
@@ -320,7 +327,9 @@ export function CompanionTrainingPage() {
   const cardsReqSeqRef = useRef(0);
   const checkinsReqSeqRef = useRef(0);
   const copyTimerRef = useRef<number | null>(null);
+  const promptPulseTimerRef = useRef<number | null>(null);
   const focusStageRef = useRef<HTMLElement | null>(null);
+  const focusInkRef = useRef<InkParticleCanvasHandle | null>(null);
   const prevAnchorStatusRef = useRef<"idle" | "running" | "paused" | "done">("idle");
 
   useEffect(() => {
@@ -328,6 +337,7 @@ export function CompanionTrainingPage() {
     return () => {
       mountedRef.current = false;
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      if (promptPulseTimerRef.current !== null) window.clearTimeout(promptPulseTimerRef.current);
     };
   }, []);
 
@@ -339,7 +349,12 @@ export function CompanionTrainingPage() {
           isHighRiskTriggered(checkinRiskReceipt) ||
           Boolean(checkinRiskReceipt.safe_response))),
   );
-  const allowGentleEffects = !highRiskCheckin && !currentAfterHighTension && !postPracticeHighTension;
+  const quietSafetyMode = highRiskCheckin || currentAfterHighTension || postPracticeHighTension;
+  const { motionAllowed, isQuietLocked } = useQuietSafetyMotion(
+    quietSafetyMode,
+    checkinForm.afterSet ? checkinForm.emotionAfter : undefined,
+  );
+  const allowGentleEffects = !isQuietLocked;
   const effectiveSoundEnabled = soundEnabled && allowGentleEffects;
 
   // Stop speech when entering high-risk state
@@ -551,6 +566,19 @@ export function CompanionTrainingPage() {
     [practiceCountByCardId],
   );
 
+  const effectiveCoolingByCardId = useMemo(() => {
+    const map = new Map<string, EffectiveCardItem>();
+    for (const entry of effectiveCards) {
+      if (!entry?.card_id) continue;
+      const delta = typeof entry.avg_cooling_delta === "number" ? entry.avg_cooling_delta : null;
+      const improved = typeof entry.improved_count === "number" ? entry.improved_count : 0;
+      if ((delta !== null && Number.isFinite(delta) && delta > 0) || improved > 0) {
+        map.set(entry.card_id, entry);
+      }
+    }
+    return map;
+  }, [effectiveCards]);
+
   const cardById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
   const selectedCard = useMemo(
     () => (selectedCardId ? cardById.get(selectedCardId) || cards[0] || null : cards[0] || null),
@@ -669,15 +697,28 @@ export function CompanionTrainingPage() {
   const handleApplyReflectionPrompt = (promptText: string) => {
     const clean = promptText.trim();
     if (!clean) return;
+    let appended = false;
     setCheckinForm((prev) => {
       const existing = prev.reflection.trim();
       if (existing.includes(clean)) return prev;
+      appended = true;
       const starter = `${clean} `;
       return {
         ...prev,
         reflection: existing ? `${existing}\n${starter}` : starter,
       };
     });
+    setJustAppliedPrompt(clean);
+    if (promptPulseTimerRef.current !== null) {
+      window.clearTimeout(promptPulseTimerRef.current);
+    }
+    promptPulseTimerRef.current = window.setTimeout(() => {
+      if (mountedRef.current) setJustAppliedPrompt("");
+      promptPulseTimerRef.current = null;
+    }, 520);
+    if (appended && motionAllowed) {
+      focusInkRef.current?.trigger({ kind: "ink-bloom", origin: { x: 0.44, y: 0.72 } });
+    }
   };
 
   const stages = useMemo(() => groupTrainingCardsByStage(cards), [cards]);
@@ -848,7 +889,12 @@ export function CompanionTrainingPage() {
       }
       if (!isHighAfter) {
         setReleaseSeq((prev) => prev + 1);
+        if (motionAllowed) {
+          focusInkRef.current?.trigger({ kind: "warm-seal", origin: { x: 0.5, y: 0.8 } });
+        }
         playCeladonChime(soundEnabled);
+      } else {
+        focusInkRef.current?.clear();
       }
     } catch (err: unknown) {
       if (!mountedRef.current) return;
@@ -1250,13 +1296,15 @@ export function CompanionTrainingPage() {
             max={10}
             step={1}
             value={checkinForm.emotionAfter}
-            onChange={(e) =>
+            onChange={(e) => {
+              const nextVal = Number(e.target.value);
+              if (nextVal >= 8) focusInkRef.current?.clear();
               setCheckinForm((prev) => ({
                 ...prev,
-                emotionAfter: Number(e.target.value),
+                emotionAfter: nextVal,
                 afterSet: true,
-              }))
-            }
+              }));
+            }}
             className={`cp-range${checkinForm.afterSet ? "" : " is-unset"}`}
           />
           <div className="cp-trn-score-grid" role="group" aria-label="练习后情绪强度点选">
@@ -1268,13 +1316,14 @@ export function CompanionTrainingPage() {
                   checkinForm.afterSet && checkinForm.emotionAfter === s ? " is-active" : ""
                 }`}
                 aria-pressed={checkinForm.afterSet && checkinForm.emotionAfter === s}
-                onClick={() =>
+                onClick={() => {
+                  if (s >= 8) focusInkRef.current?.clear();
                   setCheckinForm((prev) => ({
                     ...prev,
                     emotionAfter: s,
                     afterSet: true,
-                  }))
-                }
+                  }));
+                }}
               >
                 {s}
                 {s === 0 ? <small>平静</small> : null}
@@ -1341,11 +1390,14 @@ export function CompanionTrainingPage() {
               <div className="cp-trn-prompt-chips" role="group" aria-label="本卡反思引导题">
                 {reflectionQuestions.map((question, idx) => {
                   const applied = checkinForm.reflection.includes(question);
+                  const pulsing = justAppliedPrompt === question && !isQuietLocked;
                   return (
                     <button
                       key={idx}
                       type="button"
-                      className={`cp-trn-prompt-chip${applied ? " is-applied" : ""}`}
+                      className={`cp-trn-prompt-chip s17-daily-prompt-chip${applied ? " is-applied" : ""}${
+                        pulsing ? " is-pulsing" : ""
+                      }`}
                       aria-pressed={applied}
                       onClick={() => handleApplyReflectionPrompt(question)}
                     >
@@ -1373,8 +1425,17 @@ export function CompanionTrainingPage() {
           </div>
         ) : null}
         {checkinSuccess ? (
-          <div className="cp-banner cp-banner-info" role="status">
-            {checkinSuccess}
+          <div className="cp-banner cp-banner-info s17-daily-checkin-done" role="status">
+            <span>{checkinSuccess}</span>
+            {!isQuietLocked ? (
+              <InkStampSeal
+                label="已打卡"
+                tone="celadon"
+                size="sm"
+                quietSafetyMode={quietSafetyMode}
+                currentTension={checkinForm.afterSet ? checkinForm.emotionAfter : undefined}
+              />
+            ) : null}
           </div>
         ) : null}
 
@@ -1399,7 +1460,7 @@ export function CompanionTrainingPage() {
   };
 
   return (
-    <CompanionShell title="练习卡库" disableEffects={highRiskCheckin || postPracticeHighTension}>
+    <CompanionShell title="练习卡库" disableEffects={quietSafetyMode}>
       {/* High-risk safety intercept pinned at top */}
       {highRiskCheckin ? (
         <section className="cp-banner-safety" role="alert" aria-live="assertive">
@@ -1698,18 +1759,26 @@ export function CompanionTrainingPage() {
           {/* Right: Editorial Focused Journal Stage */}
           <article
             ref={focusStageRef}
-            className="cp-trn-focus"
+            className={`cp-trn-focus${isQuietLocked ? " s17-daily-quiet-lock" : ""}`}
+            data-quiet-safety={isQuietLocked ? "true" : undefined}
             aria-labelledby="selected-card-title"
           >
             {selectedCard ? (
-              <div className="cp-trn-focus-sheet">
+              <div className={`cp-trn-focus-sheet s17-daily-ink-host${isQuietLocked ? " s17-daily-quiet-card" : ""}`}>
                 {allowGentleEffects ? (
-                  <GentleReleaseParticles
-                    triggerSeq={releaseSeq}
-                    tone={selectedStageLevel === 1 ? "warm" : "celadon"}
-                  />
+                  <>
+                    <InkParticleCanvas
+                      ref={focusInkRef}
+                      quietSafetyMode={quietSafetyMode}
+                      currentTension={checkinForm.afterSet ? checkinForm.emotionAfter : undefined}
+                    />
+                    <GentleReleaseParticles
+                      triggerSeq={releaseSeq}
+                      tone={selectedStageLevel === 1 ? "warm" : "celadon"}
+                    />
+                  </>
                 ) : null}
-                {!highRiskCheckin ? <StageCornerEmblem stageLevel={selectedStageLevel} /> : null}
+                {!quietSafetyMode ? <StageCornerEmblem stageLevel={selectedStageLevel} /> : null}
 
                 {/* 1. Editorial Masthead + Mode Switch + Optional Sound Cue */}
                 <header className="cp-trn-focus-head">
@@ -1725,6 +1794,22 @@ export function CompanionTrainingPage() {
                         <span className="cp-trn-meta-practiced cp-tabular">
                           你已练过 {selectedPracticeCount} 次
                         </span>
+                      ) : null}
+                      {!isQuietLocked && effectiveCoolingByCardId.has(selectedCard.id) ? (
+                        <InkStampSeal
+                          label="实测降温管用"
+                          tone="celadon"
+                          size="sm"
+                          quietSafetyMode={quietSafetyMode}
+                        />
+                      ) : null}
+                      {!isQuietLocked && checkinSuccess ? (
+                        <InkStampSeal
+                          label="已打卡"
+                          tone="celadon"
+                          size="sm"
+                          quietSafetyMode={quietSafetyMode}
+                        />
                       ) : null}
                     </div>
 
@@ -2005,18 +2090,35 @@ export function CompanionTrainingPage() {
               <div className="cp-trn-effective-list">
                 {effectiveCards.slice(0, 5).map((entry) => {
                   const title = resolveCheckinCardTitle(entry.card_id, entry.card_title, cardById);
+                  const hasCooling =
+                    (typeof entry.avg_cooling_delta === "number" && entry.avg_cooling_delta > 0) ||
+                    (typeof entry.improved_count === "number" && entry.improved_count > 0);
                   const coolingText =
                     typeof entry.avg_cooling_delta === "number" && entry.avg_cooling_delta > 0
                       ? `平均降温 ${entry.avg_cooling_delta.toFixed(1)} 分`
-                      : null;
+                      : entry.improved_count && entry.improved_count > 0
+                        ? `稳住 ${entry.improved_count} 次`
+                        : null;
                   return (
                     <button
                       key={entry.card_id}
                       type="button"
-                      className="cp-trn-effective-pill"
+                      className={`cp-trn-effective-pill s17-daily-eff-card${
+                        selectedCard?.id === entry.card_id ? " is-selected" : ""
+                      }`}
                       onClick={() => handleSelectCard(entry.card_id, true)}
                     >
-                      <strong className="cp-trn-effective-title">{title}</strong>
+                      <div className="s17-daily-eff-top">
+                        <strong className="cp-trn-effective-title">{title}</strong>
+                        {hasCooling ? (
+                          <InkStampSeal
+                            label="实测降温管用"
+                            tone="celadon"
+                            size="sm"
+                            quietSafetyMode={quietSafetyMode}
+                          />
+                        ) : null}
+                      </div>
                       <span className="cp-trn-effective-meta cp-tabular">
                         <span>练过 {entry.completed_count} 次</span>
                         {coolingText ? (

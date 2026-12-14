@@ -37,6 +37,12 @@ import {
   updateOpticalSurface,
 } from "../../components/CompanionMotionFx";
 import { SpringNumberTicker } from "../../components/SpringNumberTicker";
+import {
+  InkParticleCanvas,
+  InkStampSeal,
+  useQuietSafetyMotion,
+  type InkParticleCanvasHandle,
+} from "../../components/topic/InkWashFx";
 import { playCeladonChime } from "../../utils/gentleAudioCue";
 
 const QUICK_EMOTION_LABELS = ["着急", "烦躁", "生气", "委屈", "疲惫", "担心", "平静", "欣慰"] as const;
@@ -314,6 +320,7 @@ export function CompanionThermometerPage() {
   const anchorsReqSeqRef = useRef(0);
   const trendReqSeqRef = useRef(0);
   const cardsLoadedRef = useRef(false);
+  const thermoInkRef = useRef<InkParticleCanvasHandle | null>(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -478,6 +485,7 @@ export function CompanionThermometerPage() {
   const savedHighRisk = Boolean(isHighRiskTriggered(latestSaved) || latestSaved?.risk_level === "high");
   const receiptPracticeBlocked = latestSaved?.receipt?.practice_available === false;
   const quietSafetyMode = savedHighRisk || receiptPracticeBlocked || Boolean(anchorSafeResponse) || intensityLevel >= 8;
+  const { motionAllowed, isQuietLocked } = useQuietSafetyMotion(quietSafetyMode, intensityLevel);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -527,9 +535,14 @@ export function CompanionThermometerPage() {
       );
       if (!isRecordHighRisk && record.intensity_level < 8) {
         setReleaseSeq((seq) => seq + 1);
+        if (motionAllowed) {
+          thermoInkRef.current?.trigger({ kind: "celadon-spark", origin: { x: 0.5, y: 0.82 } });
+        }
         if (soundEnabled) {
           playCeladonChime(true);
         }
+      } else {
+        thermoInkRef.current?.clear();
       }
       const today = formatLocalDateKey();
       if (date !== today) {
@@ -684,31 +697,51 @@ export function CompanionThermometerPage() {
       ) : null}
 
       {/* Above-the-fold Primary Split: Left 10-Second Capture | Right Live Silk-Ribbon Curve */}
-      <div className="cp-thermo-main-grid">
+      <div
+        className={`cp-thermo-main-grid${isQuietLocked ? " s17-daily-quiet-lock" : ""}`}
+        data-quiet-safety={isQuietLocked ? "true" : undefined}
+      >
         {/* Left: Streamlined 10-Second Fast Capture Card */}
         <form
-          className={`cp-card cp-stack cp-thermo-capture-card${quietSafetyMode ? "" : " cp-optical-card"}`}
+          className={`cp-card cp-stack cp-thermo-capture-card s17-daily-ink-host${isQuietLocked ? " s17-daily-quiet-card" : " cp-optical-card"}`}
           onSubmit={handleSubmit}
           onPointerMove={(e) => {
-            if (!quietSafetyMode) updateOpticalSurface(e, 1.2);
+            if (!isQuietLocked) updateOpticalSurface(e, 1.2);
           }}
           onPointerLeave={(e) => resetOpticalSurface(e)}
         >
-          {!quietSafetyMode ? <GentleReleaseParticles triggerSeq={releaseSeq} tone="celadon" /> : null}
+          {!isQuietLocked ? (
+            <>
+              <InkParticleCanvas
+                ref={thermoInkRef}
+                quietSafetyMode={quietSafetyMode}
+                currentTension={intensityLevel}
+              />
+              <GentleReleaseParticles triggerSeq={releaseSeq} tone="celadon" />
+            </>
+          ) : null}
 
           <div className="cp-thermo-score-head">
             <div className="cp-stack-xs">
               <div className="cp-thermo-title-wrap">
                 <h2 className="cp-card-title">当前情绪强度</h2>
-                {!quietSafetyMode ? <InkBrushUnderline tone="celadon" className="cp-thermo-underline" /> : null}
+                {!isQuietLocked ? <InkBrushUnderline tone="celadon" className="cp-thermo-underline" /> : null}
               </div>
               <p className="cp-card-subtitle">
-                <strong className="cp-thermo-feel-word">{feelLabel}</strong>
+                {intensityLevel === 0 && !isQuietLocked ? (
+                  <span className="s17-daily-zero-pill">0 分 平静松弛</span>
+                ) : (
+                  <strong className="cp-thermo-feel-word">{feelLabel}</strong>
+                )}
                 {activeBand ? `，${activeBand.label}` : ""}
                 {matchingPersonalAnchor ? `（你的刻度：${matchingPersonalAnchor.text}）` : ""}
               </p>
             </div>
-            <div className={`cp-thermo-score-badge ${intensityZoneClass(intensityLevel)} cp-tabular-nums`}>
+            <div
+              className={`cp-thermo-score-badge ${intensityZoneClass(intensityLevel)}${
+                intensityLevel === 0 && !isQuietLocked ? " s17-daily-zero-halo" : ""
+              } cp-tabular-nums`}
+            >
               <span className="cp-thermo-score-num">
                 <SpringNumberTicker value={intensityLevel} />
               </span>
@@ -725,13 +758,23 @@ export function CompanionThermometerPage() {
                   <button
                     key={lv}
                     type="button"
-                    className={`cp-temp-tile ${intensityZoneClass(lv)}${isActive ? " is-active" : ""}${lv === 0 ? " is-zero" : ""}`}
+                    className={`cp-temp-tile ${intensityZoneClass(lv)}${isActive ? " is-active" : ""}${lv === 0 ? " is-zero" : ""}${
+                      lv === 0 && isActive && !isQuietLocked ? " s17-daily-zero-tile" : ""
+                    }`}
                     aria-pressed={isActive}
                     aria-label={`${lv} 分，${SCORE_FEEL_LABELS[lv]}`}
                     onClick={(event) => {
                       setIntensityLevel(lv);
-                      if (!quietSafetyMode && lv < 8) {
+                      if (lv >= 8) {
+                        thermoInkRef.current?.clear();
+                        return;
+                      }
+                      if (motionAllowed) {
                         spawnWatercolorRipple(event, lv >= 6 ? "warm" : "celadon");
+                        thermoInkRef.current?.trigger({
+                          kind: lv === 0 ? "mist-clear" : lv <= 5 ? "ink-bloom" : "celadon-spark",
+                          origin: { x: 0.08 + (lv / 10) * 0.84, y: 0.24 },
+                        });
                       }
                     }}
                   >
@@ -805,15 +848,22 @@ export function CompanionThermometerPage() {
               多半发生在什么场景（可选）
             </label>
             <div className="cp-pills" role="group" aria-label="轻场景标签">
-              {QUICK_SCENE_LABELS.map((scene) => (
+              {QUICK_SCENE_LABELS.map((scene, idx) => (
                 <button
                   key={scene}
                   type="button"
-                  className={`cp-pill cp-pill--compact${sceneLabel === scene ? " is-active" : ""}`}
+                  className={`cp-pill cp-pill--compact s17-daily-scene-chip${sceneLabel === scene ? " is-active" : ""}`}
                   aria-pressed={sceneLabel === scene}
                   onClick={() => {
-                    setSceneLabel(sceneLabel === scene ? "" : scene);
+                    const selecting = sceneLabel !== scene;
+                    setSceneLabel(selecting ? scene : "");
                     if (saveError) setSaveError("");
+                    if (selecting && motionAllowed && intensityLevel < 8) {
+                      thermoInkRef.current?.trigger({
+                        kind: "ink-bloom",
+                        origin: { x: 0.16 + (idx / Math.max(1, QUICK_SCENE_LABELS.length - 1)) * 0.68, y: 0.56 },
+                      });
+                    }
                   }}
                 >
                   {scene}
@@ -978,10 +1028,23 @@ export function CompanionThermometerPage() {
                 transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
               >
                 <div className="cp-row-between">
-                  <strong className="cp-tabular-nums">
-                    已记下今天第 {latestSaved.receipt.sequence_today} 次温度（{latestSaved.intensity_level} / 10
-                    {latestSaved.emotion_label ? `，${latestSaved.emotion_label}` : ""}）
-                  </strong>
+                  <div className="cp-row cp-row-tight">
+                    <strong className="cp-tabular-nums">
+                      已记下今天第 {latestSaved.receipt.sequence_today} 次温度（{latestSaved.intensity_level} / 10
+                      {latestSaved.emotion_label ? `，${latestSaved.emotion_label}` : ""}）
+                    </strong>
+                    {!isQuietLocked &&
+                    latestSaved.intensity_level < 8 &&
+                    latestSaved.receipt.practice_available !== false ? (
+                      <InkStampSeal
+                        label="已入温度笺"
+                        tone="celadon"
+                        size="sm"
+                        quietSafetyMode={quietSafetyMode}
+                        currentTension={intensityLevel}
+                      />
+                    ) : null}
+                  </div>
                   <button
                     type="button"
                     className="cp-btn cp-btn-ghost cp-btn-sm"

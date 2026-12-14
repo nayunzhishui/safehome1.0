@@ -59,11 +59,44 @@ page {
   font-weight: 500;
 }
 
+.checkin-slider__prompt-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 12rpx;
+  padding: 14rpx 20rpx;
+  border: none;
+  border-radius: 16rpx;
+  background: var(--p3-journal-paper);
+}
+
+.checkin-slider__prompt-box--after {
+  background: var(--p3-journal-celadon-card);
+}
+
+.checkin-slider__prompt-dot {
+  flex: 0 0 auto;
+  width: 10rpx;
+  height: 10rpx;
+  margin-top: 15rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-journal-warm-ink);
+}
+
+.checkin-slider__prompt-dot--after {
+  background: var(--p3-primary);
+}
+
 .checkin-slider__prompt {
+  flex: 1 0 0;
+  min-width: 0;
   display: block;
-  color: var(--p3-journal-ink-soft);
+  color: var(--p3-ink);
   font-size: 26rpx;
   line-height: 40rpx;
+}
+
+.checkin-slider__prompt-box--after .checkin-slider__prompt {
+  color: var(--p3-journal-celadon-ink);
 }
 
 /* 无边框实时降温水彩徽章 */
@@ -197,6 +230,7 @@ page {
 .checkin-prompt-chip {
   display: inline-flex;
   align-items: center;
+  gap: 10rpx;
   width: auto;
   max-width: 100%;
   min-height: 88rpx;
@@ -210,6 +244,45 @@ page {
   text-align: left;
   white-space: normal;
   word-break: break-word;
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
+}
+
+.checkin-prompt-chip--hover {
+  background: var(--p3-secondary-bg);
+  color: var(--p3-primary);
+  transform: scale(0.98);
+}
+
+.checkin-prompt-chip--applied {
+  background: var(--p3-journal-celadon-card);
+  color: var(--p3-primary);
+  font-weight: 500;
+}
+
+.checkin-prompt-chip--pulse {
+  transform: scale(1.02);
+}
+
+.checkin-prompt-chip__mark {
+  flex: 0 0 auto;
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+}
+
+.checkin-prompt-chip__text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .checkin-prompt-chip,
+  .checkin-prompt-chip--hover,
+  .checkin-prompt-chip--pulse {
+    transition: none;
+    transform: none;
+  }
 }
 
 .checkin-save {

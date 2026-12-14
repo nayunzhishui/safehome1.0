@@ -75,6 +75,15 @@ function parseHandoffPayload(cardId, options = {}) {
 
 const REFLECTION_PROMPTS = ["这次做到哪一步？", "练习前后情绪有什么变化？", "下次想轻一点尝试什么？"];
 
+function buildPromptItems(prompts = [], reflectionText = "", pulsingPrompt = "") {
+  const current = String(reflectionText || "");
+  return (Array.isArray(prompts) ? prompts : []).map((text) => ({
+    text,
+    applied: Boolean(text && current.includes(text)),
+    pulsing: Boolean(text && pulsingPrompt && text === pulsingPrompt),
+  }));
+}
+
 function sanitizePromptText(raw) {
   return String(raw || "")
     .replace(/\s*\u00b7\s*/g, "、")
@@ -194,6 +203,7 @@ Page({
     beforeNotePrompt: "",
     afterNotePrompt: "",
     reflectionPrompts: REFLECTION_PROMPTS,
+    reflectionPromptItems: buildPromptItems(REFLECTION_PROMPTS, "", ""),
     reflectionPromptsText: REFLECTION_PROMPTS.join(" / "),
     submitting: false,
     successMessage: "",
@@ -292,6 +302,7 @@ Page({
       beforeNotePrompt: cachedPrompts.beforeNotePrompt,
       afterNotePrompt: cachedPrompts.afterNotePrompt,
       reflectionPrompts: initialReflectionPrompts,
+      reflectionPromptItems: buildPromptItems(initialReflectionPrompts, values.reflection || "", ""),
       reflectionPromptsText: initialReflectionPrompts.join(" / "),
       sourceRecommendationId: matchedSelectedCard ? matchedSelectedCard.sourceRecommendationId || "" : "",
       ...values,
@@ -345,6 +356,7 @@ Page({
         }
         if (parsed.reflectionQuestions.length) {
           patch.reflectionPrompts = parsed.reflectionQuestions;
+          patch.reflectionPromptItems = buildPromptItems(parsed.reflectionQuestions, this.data.reflection || "", "");
           patch.reflectionPromptsText = parsed.reflectionQuestions.join(" / ");
         }
         if (Object.keys(patch).length) {
@@ -362,6 +374,10 @@ Page({
     if (this.slowTimer) {
       clearTimeout(this.slowTimer);
       this.slowTimer = null;
+    }
+    if (this._promptPulseTimer) {
+      clearTimeout(this._promptPulseTimer);
+      this._promptPulseTimer = null;
     }
     finishServiceConsent(this, false);
     if (this.draftController && !this.data.submitting && !this.data.submitted) this.draftController.flush(this.data);
@@ -403,12 +419,19 @@ Page({
   },
 
   onReflectionInput(event) {
-    this.setData({ reflection: event.detail.value, successMessage: "", errorMessage: "" }, () => this.scheduleDraftSave());
+    const nextVal = event.detail.value;
+    this.setData({
+      reflection: nextVal,
+      reflectionPromptItems: buildPromptItems(this.data.reflectionPrompts, nextVal, ""),
+      successMessage: "",
+      errorMessage: "",
+    }, () => this.scheduleDraftSave());
   },
 
   tapReflectionPrompt(event) {
     const prompt = sanitizePromptText((event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.prompt) || "");
     if (!prompt) return;
+    vibrateLight();
     const current = String(this.data.reflection || "");
     if (current.includes(prompt)) {
       if (!this.data.notesOpen) {
@@ -419,15 +442,30 @@ Page({
       }
       return;
     }
-    vibrateLight();
     const trimmed = current.trimEnd();
     const nextReflection = trimmed ? `${trimmed}\n${prompt}` : prompt;
+    const isHighTension = Boolean(this.data.afterSet && Number(this.data.emotionAfter) >= 8);
+    const pulseKey = isHighTension ? "" : prompt;
+    if (this._promptPulseTimer) {
+      clearTimeout(this._promptPulseTimer);
+      this._promptPulseTimer = null;
+    }
     this.setData({
       reflection: nextReflection,
+      reflectionPromptItems: buildPromptItems(this.data.reflectionPrompts, nextReflection, pulseKey),
       notesOpen: true,
       successMessage: "",
       errorMessage: "",
     }, () => this.scheduleDraftSave());
+    if (pulseKey) {
+      this._promptPulseTimer = setTimeout(() => {
+        this._promptPulseTimer = null;
+        if (this._consentDisposed) return;
+        this.setData({
+          reflectionPromptItems: buildPromptItems(this.data.reflectionPrompts, this.data.reflection, ""),
+        });
+      }, 420);
+    }
   },
 
   chooseHelpfulness(event) {

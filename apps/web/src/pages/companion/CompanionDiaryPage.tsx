@@ -63,6 +63,11 @@ import {
   JournalQuoteBlock,
   WritingFeedbackPanel,
 } from "../../components/topic/WritingFeedbackPanel";
+import {
+  InkParticleCanvas,
+  InkStampSeal,
+  useQuietSafetyMotion,
+} from "../../components/topic/InkWashFx";
 
 type DiaryEntryMode = "free" | "six_step";
 
@@ -1071,6 +1076,7 @@ export function CompanionDiaryPage() {
     typeof activeDiary?.parent_emotion_intensity === "number" &&
     activeDiary.parent_emotion_intensity >= 8;
   const quietSafetyMode = highRiskActive || formHighTension || activeHighTension;
+  const { isQuietLocked } = useQuietSafetyMotion(quietSafetyMode);
 
   const precisionWorkshopBridge = useMemo(() => {
     if (highRiskActive || quietSafetyMode || !activeDiary || !feedback) return null;
@@ -1745,15 +1751,32 @@ export function CompanionDiaryPage() {
           <motion.section
             ref={responseSheetRef}
             key={activeDiary?.id || "diary-response"}
-            className="cp-card cp-diary-response-sheet cp-stack"
+            className={`cp-card cp-diary-response-sheet s17-daily-ink-host cp-stack${
+              isQuietLocked ? " s17-daily-quiet-card" : ""
+            }`}
+            data-quiet-safety={isQuietLocked ? "true" : undefined}
             aria-live="polite"
             aria-labelledby="diary-feedback-heading"
-            initial={{ opacity: 0, y: 10 }}
+            initial={isQuietLocked ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6, transition: { duration: 0.18, ease: [0.22, 1, 0.36, 1] } }}
-            transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+            exit={
+              isQuietLocked
+                ? { opacity: 0 }
+                : { opacity: 0, y: -6, transition: { duration: 0.18, ease: [0.22, 1, 0.36, 1] } }
+            }
+            transition={{ duration: isQuietLocked ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] }}
           >
-            {!quietSafetyMode ? <GentleReleaseParticles triggerSeq={releaseSeq} tone="celadon" /> : null}
+            {!isQuietLocked ? (
+              <>
+                <InkParticleCanvas
+                  triggerKey={releaseSeq}
+                  kind="celadon-spark"
+                  origin={{ x: 0.5, y: 0.24 }}
+                  quietSafetyMode={quietSafetyMode}
+                />
+                <GentleReleaseParticles triggerSeq={releaseSeq} tone="celadon" />
+              </>
+            ) : null}
 
             <div className="cp-row-between">
               <div className="cp-row cp-row-tight">
@@ -1910,20 +1933,30 @@ export function CompanionDiaryPage() {
                   </div>
                 ) : null}
 
-                {/* Precision Workshop Bridge (Single clean non-high-risk entry; hidden on high risk or >=8 tension) */}
+                {/* Precision Workshop Bridge (Single clean non-high-risk rice-paper seal slip; hidden on high risk or >=8 tension) */}
                 {precisionWorkshopBridge ? (
-                  <div className="cp-diary-workshop-bridge" aria-label="匹配松动完美工坊">
-                    <div className="cp-stack-xs">
-                      <span className="cp-help">想顺手把这一幕再松动一点：</span>
+                  <AppLink
+                    to={`/companion/topic?workshop=${encodeURIComponent(precisionWorkshopBridge.workshopKey)}`}
+                    className="cp-diary-workshop-bridge s17-daily-workshop-slip"
+                    aria-label={`带入「${precisionWorkshopBridge.title}」深练 3 分钟`}
+                  >
+                    <div className="s17-daily-workshop-main">
+                      <span className="s17-daily-workshop-kicker">想顺手把这一幕再松动一点</span>
+                      <strong className="s17-daily-workshop-title">{precisionWorkshopBridge.title}</strong>
                       <p className="cp-copy-soft cp-copy-flush">{precisionWorkshopBridge.hint}</p>
                     </div>
-                    <AppLink
-                      to={`/companion/topic?workshop=${encodeURIComponent(precisionWorkshopBridge.workshopKey)}`}
-                      className="cp-btn cp-btn-outline cp-btn-sm"
-                    >
-                      带入「{precisionWorkshopBridge.title}」深练 3 分钟 →
-                    </AppLink>
-                  </div>
+                    <div className="s17-daily-workshop-side">
+                      <InkStampSeal
+                        label="去深练 3 分钟"
+                        tone="celadon"
+                        size="sm"
+                        quietSafetyMode={quietSafetyMode}
+                      />
+                      <span className="s17-daily-workshop-go" aria-hidden="true">
+                        带入工坊 →
+                      </span>
+                    </div>
+                  </AppLink>
                 ) : null}
 
                 {/* Content Map Next Step (Resolved cleanly via resolveContentRoute) */}
@@ -1947,9 +1980,12 @@ export function CompanionDiaryPage() {
         ) : null}
       </AnimatePresence>
 
-      <div className="cp-split-main-aside">
+      <div
+        className={`cp-split-main-aside${isQuietLocked ? " s17-daily-quiet-lock" : ""}`}
+        data-quiet-safety={isQuietLocked ? "true" : undefined}
+      >
         {/* Left: Dual-Mode Journal Diary Form (随手写 ↔ 按六步拆开) */}
-        <form className="cp-card cp-stack cp-diary-form-card" onSubmit={handleSubmitDiary}>
+        <form className={`cp-card cp-stack cp-diary-form-card${isQuietLocked ? " s17-daily-quiet-card" : ""}`} onSubmit={handleSubmitDiary}>
           <div className="cp-diary-form-head">
             <div className="cp-stack-xs">
               <div className="cp-thermo-title-wrap">

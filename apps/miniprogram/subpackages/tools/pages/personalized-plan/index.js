@@ -32,6 +32,7 @@ const {
   DEFAULT_PLAN_B_CHIPS,
   DEFAULT_CARD_TITLES,
   DEFAULT_SLOT_CATALOG,
+  sanitizeVisibleText,
   normalizeCapabilityKey,
   buildCapabilityWorkshops,
   normalizeAnchorItem,
@@ -112,6 +113,95 @@ const VALID_CADENCES = new Set(CADENCE_OPTIONS.map((item) => item.value));
 const VALID_STATUSES = new Set(STATUS_OPTIONS.map((item) => item.value));
 const VALID_CAPABILITIES = new Set(["", ...CAPABILITY_CATALOG.map((item) => item.key)]);
 const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+const PREFILL_SLOT_META = {
+  morning: { label: "早晨", hours: "6–9 点" },
+  daytime: { label: "白天", hours: "9–17 点" },
+  evening: { label: "傍晚", hours: "17–20 点" },
+  night: { label: "晚上", hours: "20–23 点" },
+  late_night: { label: "深夜", hours: "23–6 点" },
+};
+
+const DIRTY_PREFILL_SCENES = new Set(["情绪温度计记录", "日常温度快记", "首页分诊记录", "其他"]);
+
+function safeDecodeQuery(raw) {
+  if (!raw) return "";
+  try {
+    return decodeURIComponent(String(raw));
+  } catch (error) {
+    return String(raw);
+  }
+}
+
+function sanitizePrefillScene(raw) {
+  const decoded = safeDecodeQuery(raw).replace(/[\r\n\t]+/g, " ").trim();
+  const clean = sanitizeVisibleText(decoded)
+    .replace(/[，。！？；：、,.!?;:"'“”‘’<>《》【】\[\]()（）]/g, "")
+    .trim()
+    .slice(0, 16);
+  if (!clean) return "";
+  if (DIRTY_PREFILL_SCENES.has(clean)) return "";
+  if (/^[\d\s._\-/]+$/.test(clean)) return "";
+  if (/^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/i.test(clean)) return "";
+  return clean;
+}
+
+function parsePrefillOptions(options = {}) {
+  const rawSlot = safeDecodeQuery(options && options.prefill_slot).trim().toLowerCase();
+  const meta = PREFILL_SLOT_META[rawSlot];
+  if (!meta) return null;
+  const scene = sanitizePrefillScene(options && options.prefill_scene);
+  const trigger = scene
+    ? `${meta.label}（${meta.hours}）遇到「${scene}」开始拉紧时`
+    : `${meta.label}（${meta.hours}）觉得精力开始告急时`;
+  const bannerText = scene
+    ? `已按模式图谱「${meta.label} ${scene}」预填锚点草稿，改顺口后即可存下`
+    : `已按模式图谱「${meta.label}」高耗电时段预填草稿，改顺口后即可存下`;
+  return {
+    slotKey: rawSlot,
+    slotLabel: meta.label,
+    scene,
+    trigger: trigger.slice(0, 120),
+    action: DEFAULT_ACTION_CHIPS[0] || "开口前先停三秒",
+    bannerText,
+  };
+}
+
+function decorateWorkshopsWithPips(workshops = [], masteryMap = {}) {
+  const map = masteryMap && typeof masteryMap === "object" && !Array.isArray(masteryMap) ? masteryMap : {};
+  return (Array.isArray(workshops) ? workshops : []).map((ws) => {
+    const entry = map[ws.key] && typeof map[ws.key] === "object" ? map[ws.key] : {};
+    const l1 = Math.max(0, Math.floor(Number(entry.l1) || 0));
+    const l2 = Math.max(0, Math.floor(Number(entry.l2) || 0));
+    const l3 = Math.max(0, Math.floor(Number(entry.l3) || 0));
+    return {
+      ...ws,
+      masteryPips: [
+        { key: "l1", label: "入门", count: l1, filled: l1 > 0 },
+        { key: "l2", label: "深化", count: l2, filled: l2 > 0 },
+        { key: "l3", label: "沉淀", count: l3, filled: l3 > 0 },
+      ],
+    };
+  });
+}
+
+function buildCoolingBadgeMap(effectiveCards = []) {
+  const map = {};
+  (Array.isArray(effectiveCards) ? effectiveCards : []).forEach((entry) => {
+    if (!entry || !entry.card_id) return;
+    const cid = String(entry.card_id).trim();
+    if (!cid) return;
+    const hasDelta = entry.avg_cooling_delta !== null && entry.avg_cooling_delta !== undefined && entry.avg_cooling_delta !== "";
+    const delta = hasDelta ? Number(entry.avg_cooling_delta) : null;
+    const improved = Math.max(0, Math.floor(Number(entry.improved_count) || 0));
+    if (delta !== null && Number.isFinite(delta) && delta > 0) {
+      map[cid] = `实测降 ${Number(delta.toFixed(1))} 分`;
+    } else if (improved > 0 && (!hasDelta || (Number.isFinite(delta) && delta >= 0))) {
+      map[cid] = `实测稳住 ${improved} 次`;
+    }
+  });
+  return map;
+}
 
 function defaultAssignment() {
   return {
@@ -203,7 +293,7 @@ function writeLocalAnchors(userId, data) {
   } catch (error) {}
 }
 
-function buildSlotViews(selectedCardIds = [], titleMap = {}) {
+function buildSlotViews(selectedCardIds = [], titleMap = {}, coolingMap = {}) {
   return [0, 1, 2].map((idx) => {
     const cardId = selectedCardIds[idx] || "";
     return {
@@ -211,6 +301,7 @@ function buildSlotViews(selectedCardIds = [], titleMap = {}) {
       cardId,
       filled: Boolean(cardId),
       title: cardId ? (titleMap[cardId] || DEFAULT_CARD_TITLES[cardId] || "已选微练卡") : `第 ${idx + 1} 格顺手卡位`,
+      coolingBadge: cardId ? (coolingMap[cardId] || "") : "",
     };
   });
 }
@@ -287,7 +378,7 @@ Page({
     })),
     activeCapability: initialCapabilityView.capability.key,
     activeCapabilityTitle: initialCapabilityView.capability.title,
-    capabilityWorkshops: initialCapabilityView.workshops,
+    capabilityWorkshops: decorateWorkshopsWithPips(initialCapabilityView.workshops, {}),
     workshopMastery: {},
     savingQuickAssignment: false,
     antiStreakNote: ANTI_STREAK_NOTE,
@@ -298,6 +389,7 @@ Page({
     actionChips: DEFAULT_ACTION_CHIPS,
     planBChips: DEFAULT_PLAN_B_CHIPS,
     anchorFormOpen: false,
+    anchorPrefillBanner: "",
     editingAnchorId: "",
     anchorTriggerInput: "",
     anchorActionInput: "",
@@ -353,8 +445,10 @@ Page({
         this.setData({ commerceSuppressed: Boolean(snap && snap.suppressed) });
       }
     });
+    const parsedPrefill = parsePrefillOptions(options);
+    this._pendingPrefill = parsedPrefill;
     const rawTab = String((options && options.tab) || "").trim().toLowerCase();
-    const initialTab = rawTab === "review" ? "review" : "rhythm";
+    const initialTab = parsedPrefill ? "rhythm" : (rawTab === "review" ? "review" : "rhythm");
     this.setData({ viewTab: initialTab });
     this.syncNavTitle(initialTab);
   },
@@ -438,12 +532,13 @@ Page({
         workshopMastery: {},
         activeCapability: guestCap.capability.key,
         activeCapabilityTitle: guestCap.capability.title,
-        capabilityWorkshops: guestCap.workshops,
+        capabilityWorkshops: decorateWorkshopsWithPips(guestCap.workshops, {}),
         planAnchors: { selectedCardIds: [], anchors: [], updatedAt: "" },
-        weekSlots: buildSlotViews([], this._cardTitleMap),
+        weekSlots: buildSlotViews([], this._cardTitleMap, {}),
         slotGroups: guestSlots.groups,
         slotPickerOpen: false,
         anchorFormOpen: false,
+        anchorPrefillBanner: "",
         editingAnchorId: "",
         safetyNotice: null,
         commerceAvailable: false,
@@ -478,6 +573,7 @@ Page({
         activeCapabilityTitle: "稳住身体",
         slotPickerOpen: false,
         anchorFormOpen: false,
+        anchorPrefillBanner: "",
         editingAnchorId: "",
         anchorTriggerInput: "",
         anchorActionInput: "",
@@ -505,8 +601,10 @@ Page({
     const { anchors: mergedLocalAnchors } = migrateAndMergeAnchors([], localSlotState.anchors, localIfThen);
     const activeCapKey = sessionSwitched ? "body" : normalizeCapabilityKey(this.data.activeCapability);
     const capView = buildCapabilityWorkshops(activeCapKey, localMastery);
+    const activeEffective = sessionSwitched ? [] : this.data.effectiveCards;
+    const coolingMap = buildCoolingBadgeMap(activeEffective);
     const grouped = buildGroupedSlotPicker(
-      sessionSwitched ? [] : this.data.effectiveCards,
+      activeEffective,
       capView.capability.key,
       sessionSwitched ? [] : this.data.planItems,
       DEFAULT_SLOT_CATALOG,
@@ -514,16 +612,34 @@ Page({
     );
     Object.assign(this._cardTitleMap, grouped.titleMap);
 
+    let prefillPatch = {};
+    if (this._pendingPrefill && !suppressed) {
+      const prefill = this._pendingPrefill;
+      this._pendingPrefill = null;
+      prefillPatch = {
+        viewTab: "rhythm",
+        anchorFormOpen: true,
+        editingAnchorId: "",
+        anchorTriggerInput: prefill.trigger,
+        anchorActionInput: this.data.anchorActionInput || prefill.action,
+        anchorPlanBInput: "",
+        anchorPrefillBanner: prefill.bannerText,
+      };
+    } else if (suppressed) {
+      this._pendingPrefill = null;
+    }
+
     this.setData({
       planAnchors: { ...localSlotState, anchors: [] },
       ifThenAnchors: mergedLocalAnchors,
       workshopMastery: localMastery,
       activeCapability: capView.capability.key,
       activeCapabilityTitle: capView.capability.title,
-      capabilityWorkshops: capView.workshops,
-      weekSlots: buildSlotViews(localSlotState.selectedCardIds, this._cardTitleMap),
+      capabilityWorkshops: decorateWorkshopsWithPips(capView.workshops, localMastery),
+      weekSlots: buildSlotViews(localSlotState.selectedCardIds, this._cardTitleMap, coolingMap),
       slotGroups: grouped.groups,
       triggerSuggestions: extractTriggerChipsFromDeepReport(null, childStageId, stageProfile),
+      ...prefillPatch,
     });
 
     this.loadPlan();
@@ -571,9 +687,10 @@ Page({
       : (this.data.planAnchors && this.data.planAnchors.selectedCardIds) || [];
     const grouped = buildGroupedSlotPicker(effectiveCards, focusCapability, planItems, DEFAULT_SLOT_CATALOG, selectedCardIds);
     Object.assign(this._cardTitleMap, grouped.titleMap);
+    const coolingMap = buildCoolingBadgeMap(effectiveCards);
     return {
       slotGroups: grouped.groups,
-      weekSlots: buildSlotViews(selectedCardIds, this._cardTitleMap),
+      weekSlots: buildSlotViews(selectedCardIds, this._cardTitleMap, coolingMap),
     };
   },
 
@@ -625,7 +742,7 @@ Page({
           workshopMastery: nextMastery,
           activeCapability: capView.capability.key,
           activeCapabilityTitle: capView.capability.title,
-          capabilityWorkshops: capView.workshops,
+          capabilityWorkshops: decorateWorkshopsWithPips(capView.workshops, nextMastery),
           ...slotViews,
           anchorsSyncLabel: "网页与小程序互通",
           bedtimeClosures,
@@ -793,7 +910,7 @@ Page({
     this.setData({
       activeCapability: capView.capability.key,
       activeCapabilityTitle: capView.capability.title,
-      capabilityWorkshops: capView.workshops,
+      capabilityWorkshops: decorateWorkshopsWithPips(capView.workshops, this.data.workshopMastery),
       ...assignmentView(nextAssignment),
       ...slotViews,
     });
@@ -869,7 +986,7 @@ Page({
           ...assignmentView(saved || payload),
           activeCapability: capView.capability.key,
           activeCapabilityTitle: capView.capability.title,
-          capabilityWorkshops: capView.workshops,
+          capabilityWorkshops: decorateWorkshopsWithPips(capView.workshops, this.data.workshopMastery),
           ...slotViews,
           savingQuickAssignment: false,
         });
@@ -963,6 +1080,7 @@ Page({
         anchorTriggerInput: "",
         anchorActionInput: "",
         anchorPlanBInput: "",
+        anchorPrefillBanner: "",
       }),
     });
   },
@@ -975,6 +1093,7 @@ Page({
       anchorTriggerInput: "",
       anchorActionInput: "",
       anchorPlanBInput: "",
+      anchorPrefillBanner: "",
     });
   },
 
@@ -1098,6 +1217,7 @@ Page({
       anchorPlanBInput: "",
       editingAnchorId: "",
       anchorFormOpen: false,
+      anchorPrefillBanner: "",
     });
     this.persistIfThenAnchors(nextList);
     if (typeof api.trackProductEvent === "function") {
@@ -1356,7 +1476,7 @@ Page({
           effectiveCards,
           activeCapability: capView.capability.key,
           activeCapabilityTitle: capView.capability.title,
-          capabilityWorkshops: capView.workshops,
+          capabilityWorkshops: decorateWorkshopsWithPips(capView.workshops, this.data.workshopMastery),
           ...slotViews,
           ...(firstCard
             ? {
@@ -1520,8 +1640,15 @@ Page({
   },
 
   goRhythmLogin() {
+    const qs = ["tab=rhythm"];
+    if (this._pendingPrefill && this._pendingPrefill.slotKey) {
+      qs.push(`prefill_slot=${encodeURIComponent(this._pendingPrefill.slotKey)}`);
+      if (this._pendingPrefill.scene) {
+        qs.push(`prefill_scene=${encodeURIComponent(this._pendingPrefill.scene)}`);
+      }
+    }
     requireLogin({
-      redirectUrl: "/subpackages/tools/pages/personalized-plan/index?tab=rhythm",
+      redirectUrl: `/subpackages/tools/pages/personalized-plan/index?${qs.join("&")}`,
       message: "请先登录后查看训练方案。",
     });
   },

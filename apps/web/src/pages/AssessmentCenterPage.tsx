@@ -1514,6 +1514,11 @@ function AssessmentHistorySection({
     });
   }, [activePoint, dimensionLabelMap]);
 
+  const hasVersionBreak = useMemo(
+    () => points.some((pt, i) => i > 0 && !pt.comparable_to_previous),
+    [points],
+  );
+
   const tableRows = useMemo(() => {
     return points
       .map((pt, chronologicalIndex) => ({ pt, chronologicalIndex }))
@@ -1551,7 +1556,15 @@ function AssessmentHistorySection({
       ) : (
         <div className="ac-history-body">
           {chartPoints ? (
-            <div className="ac-history-chart-wrap">
+            <div className="ac-history-chart-wrap s17-daily-history-chart">
+              {hasVersionBreak ? (
+                <div className="s17-daily-version-bar" role="note">
+                  <span className="s17-daily-version-chip">跨版本并列参考</span>
+                  <span className="cp-help">
+                    量表题项或计分版本调整处保持断线留白，不跨版本连线或加减比较。
+                  </span>
+                </div>
+              ) : null}
               <svg
                 className="ac-history-svg"
                 viewBox={`0 0 ${chartPoints.width} ${chartPoints.height}`}
@@ -1572,10 +1585,24 @@ function AssessmentHistorySection({
                   y2={chartPoints.height - chartPoints.padBottom}
                   className="ac-chart-grid"
                 />
+                {/* 仅在同版本相邻点之间连线；跨版本保持完全断开，并列纵线留白分隔 */}
                 {chartPoints.coords.map((curr, i) => {
                   if (i === 0) return null;
-                  if (!curr.point.comparable_to_previous) return null;
                   const prev = chartPoints.coords[i - 1];
+                  if (!curr.point.comparable_to_previous) {
+                    const midX = Math.round(((prev.x + curr.x) / 2) * 10) / 10;
+                    return (
+                      <g key={`vbreak-${curr.point.id}`} aria-hidden="true">
+                        <line
+                          x1={midX}
+                          y1={chartPoints.padTop - 4}
+                          x2={midX}
+                          y2={chartPoints.height - chartPoints.padBottom + 4}
+                          className="s17-daily-chart-vbreak"
+                        />
+                      </g>
+                    );
+                  }
                   return (
                     <line
                       key={`seg-${curr.point.id}`}
@@ -1620,9 +1647,9 @@ function AssessmentHistorySection({
                   );
                 })}
               </svg>
-              {points.some((pt, i) => i > 0 && !pt.comparable_to_previous) ? (
+              {hasVersionBreak ? (
                 <p className="cp-help ac-chart-footnote">
-                  折线断开处表示量表题项或计分版本有调整，不跨版本连线或直接做加减比较。
+                  纵线留白处表示量表题项或计分版本有调整，新旧版本并列留存，不跨版本连线或直接做加减比较。
                 </p>
               ) : null}
             </div>
@@ -1658,41 +1685,54 @@ function AssessmentHistorySection({
                 {tableRows.map(({ pt, chronologicalIndex }) => {
                   const isCurrent = pt.id === currentResultId;
                   const isBaseline = chronologicalIndex === 0;
+                  const showBreakBelow = chronologicalIndex > 0 && !pt.comparable_to_previous;
                   return (
-                    <tr key={pt.id} className={isCurrent ? "is-current" : undefined}>
-                      <td className="cp-tabular">
-                        <span>{formatDate(pt.created_at)}</span>
-                        {isCurrent ? <span className="ac-history-current-tag">当前</span> : null}
-                      </td>
-                      <td className="cp-tabular ac-history-score-cell">
-                        {formatNumericValue(pt.total_score)}
-                      </td>
-                      <td className="cp-tabular">
-                        {isBaseline ? (
-                          <span className="ac-history-muted">首次基线</span>
-                        ) : !pt.comparable_to_previous ? (
-                          <span className="ac-history-version-tag">版本变更，不跨版比较</span>
-                        ) : typeof pt.total_delta === "number" ? (
-                          <span className="ac-history-delta-inline">
-                            {formatSignedDelta(pt.total_delta)}
-                          </span>
-                        ) : (
-                          <span className="ac-history-muted">已记录</span>
-                        )}
-                      </td>
-                      <td>
-                        {isCurrent ? (
-                          <span className="ac-history-muted">正在查看</span>
-                        ) : (
-                          <AppLink
-                            to={`/assessment/results/${encodeURIComponent(pt.id)}`}
-                            className="ac-history-link"
-                          >
-                            查看该次
-                          </AppLink>
-                        )}
-                      </td>
-                    </tr>
+                    <React.Fragment key={pt.id}>
+                      <tr className={isCurrent ? "is-current" : undefined}>
+                        <td className="cp-tabular">
+                          <span>{formatDate(pt.created_at)}</span>
+                          {isCurrent ? <span className="ac-history-current-tag">当前</span> : null}
+                        </td>
+                        <td className="cp-tabular ac-history-score-cell">
+                          {formatNumericValue(pt.total_score)}
+                        </td>
+                        <td className="cp-tabular">
+                          {isBaseline ? (
+                            <span className="ac-history-muted">首次基线</span>
+                          ) : !pt.comparable_to_previous ? (
+                            <span className="ac-history-version-tag">版本变更，不跨版比较</span>
+                          ) : typeof pt.total_delta === "number" ? (
+                            <span className="ac-history-delta-inline">
+                              {formatSignedDelta(pt.total_delta)}
+                            </span>
+                          ) : (
+                            <span className="ac-history-muted">已记录</span>
+                          )}
+                        </td>
+                        <td>
+                          {isCurrent ? (
+                            <span className="ac-history-muted">正在查看</span>
+                          ) : (
+                            <AppLink
+                              to={`/assessment/results/${encodeURIComponent(pt.id)}`}
+                              className="ac-history-link"
+                            >
+                              查看该次
+                            </AppLink>
+                          )}
+                        </td>
+                      </tr>
+                      {showBreakBelow ? (
+                        <tr className="s17-daily-version-divider-row">
+                          <td colSpan={4}>
+                            <div className="s17-daily-version-divider">
+                              <span className="s17-daily-version-chip">跨版本并列参考</span>
+                              <span className="cp-help">以下为调整前版本记录，仅并列参考，不做跨版加减比较</span>
+                            </div>
+                          </td>
+                        </tr>
+                      ) : null}
+                    </React.Fragment>
                   );
                 })}
               </tbody>
@@ -1843,6 +1883,7 @@ function AssessmentResultView({
       title={result?.worksheet_title || "支持性自评解读"}
       subtitle={result?.created_at ? `完成于 ${formatDate(result.created_at)}` : undefined}
       requireAuth
+      disableEffects={isHighRisk}
       authPromptTitle="登录后查看你的专属自评报告"
       headerActions={
         <AppLink to="/assessment" className="cp-btn cp-btn-outline cp-btn-sm">

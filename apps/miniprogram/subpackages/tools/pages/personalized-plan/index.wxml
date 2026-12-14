@@ -223,7 +223,18 @@
               </view>
               <view class="plan-ws-row__meta-row">
                 <text class="plan-ws-row__duration plan-nums">{{item.durationText}}</text>
-                <text class="plan-ws-row__tier plan-nums">{{item.tierText}}</text>
+                <view wx:if="{{item.masteryPips && item.masteryPips.length}}" class="plan-ws-pips" aria-label="{{item.tierText}}">
+                  <view
+                    wx:for="{{item.masteryPips}}"
+                    wx:for-item="pip"
+                    wx:key="key"
+                    class="plan-ws-pip {{pip.filled ? 'plan-ws-pip--filled' : ''}}"
+                  >
+                    <view class="plan-ws-pip__dot" aria-hidden="true"></view>
+                    <text class="plan-ws-pip__label plan-nums">{{pip.label}}{{pip.filled ? ' ' + pip.count : ''}}</text>
+                  </view>
+                </view>
+                <text wx:else class="plan-ws-row__tier plan-nums">{{item.tierText}}</text>
               </view>
             </view>
             <p3-icon name="chevron-right" size="18" tone="muted" />
@@ -267,8 +278,18 @@
         </view>
 
         <view wx:if="{{ifThenAnchors.length}}" class="plan-anchor-list">
-          <view wx:for="{{ifThenAnchors}}" wx:key="id" class="plan-anchor-item {{index > 0 ? 'plan-anchor-item--divided' : ''}}">
-            <text class="plan-anchor-item__text">如果「{{item.trigger}}」，我就先「{{item.action}}」。</text>
+          <view wx:for="{{ifThenAnchors}}" wx:key="id" class="plan-anchor-item {{index > 0 ? 'plan-anchor-item--divided' : ''}} {{item.review_status === 'worked' ? 'plan-anchor-item--worked' : ''}}">
+            <view class="plan-anchor-item__head">
+              <text class="plan-anchor-item__text">如果「{{item.trigger}}」，我就先「{{item.action}}」。</text>
+              <text
+                wx:if="{{item.review_status === 'worked'}}"
+                class="plan-anchor-seal plan-anchor-seal--worked"
+              >用上了</text>
+              <text
+                wx:elif="{{item.review_status === 'adjusted'}}"
+                class="plan-anchor-seal plan-anchor-seal--adjusted"
+              >改顺口点</text>
+            </view>
             <text wx:if="{{item.plan_b}}" class="plan-anchor-item__planb">忙乱时备选 Plan B：{{item.plan_b}}</text>
             <view class="plan-anchor-item__controls">
               <view class="plan-review-pills" role="group" aria-label="回顾这条情境锚点">
@@ -295,6 +316,9 @@
         </view>
 
         <view wx:if="{{anchorFormOpen}}" class="plan-anchor-form">
+          <view wx:if="{{anchorPrefillBanner}}" class="plan-prefill-slip" role="status">
+            <text class="plan-prefill-slip__text">{{anchorPrefillBanner}}</text>
+          </view>
           <view class="plan-chip-block">
             <text class="p3-meta">{{triggerSuggestions.sourceLabel}}</text>
             <view class="plan-chips">
@@ -387,7 +411,10 @@
             bindtap="onSlotTap"
           >
             <text class="plan-slot__num">0{{item.slotNo}}</text>
-            <text class="plan-slot__title">{{item.title}}</text>
+            <view class="plan-slot__body">
+              <text class="plan-slot__title">{{item.title}}</text>
+              <text wx:if="{{item.coolingBadge}}" class="plan-cool-seal plan-nums">{{item.coolingBadge}}</text>
+            </view>
             <p3-icon name="chevron-right" size="18" tone="muted" />
           </button>
         </view>
@@ -410,7 +437,7 @@
                 bindtap="toggleSlotCard"
               >
                 <text class="plan-slot-chip__title">{{item.title}}</text>
-                <text wx:if="{{item.badge}}" class="plan-slot-chip__badge plan-nums">{{item.badge}}</text>
+                <text wx:if="{{item.badge}}" class="plan-slot-chip__badge {{group.id === 'effective' ? 'plan-slot-chip__badge--cool' : ''}} plan-nums">{{item.badge}}</text>
               </button>
             </view>
           </view>

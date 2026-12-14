@@ -72,29 +72,37 @@
       </button>
     </view>
 
-    <!-- 跨次非评判对照：仅在已有历史基准或实时改动时柔和呈现 -->
-    <view wx:if="{{selfCheckDiff.hasDiff}}" class="journal-slip self-check-diff" role="region" aria-label="较上次自查变化">
+    <!-- 跨次非评判对照：青瓷与暖赭印章胶囊（只照见去向，不打分不评判） -->
+    <view wx:if="{{selfCheckDiff.hasDiff}}" class="journal-slip self-check-diff" role="region" aria-label="较上次自查变化对照">
       <view class="self-check-diff__head">
-        <text class="self-check-diff__title">较上次自查变化（基准 {{selfCheckDiff.baselineLabel}}）</text>
+        <text class="self-check-diff__title">较上次自查对照</text>
+        <text class="self-check-diff__baseline">{{selfCheckDiff.comparisonCue || ('基准 ' + selfCheckDiff.baselineLabel)}}</text>
       </view>
       <view wx:if="{{selfCheckDiff.easedTitles.length}}" class="self-check-diff__group">
-        <text class="self-check-diff__label">松动了哪些格</text>
+        <view class="self-check-diff__label-row">
+          <text class="self-check-diff__seal self-check-diff__seal--celadon">较上次松动了哪些格</text>
+        </view>
         <view class="self-check-diff__tags">
           <text wx:for="{{selfCheckDiff.easedTitles}}" wx:key="*this" class="self-check-diff__tag self-check-diff__tag--eased">{{item}}</text>
         </view>
       </view>
-      <view wx:if="{{selfCheckDiff.newTitles.length}}" class="self-check-diff__group">
-        <text class="self-check-diff__label">新增留意哪些格</text>
+      <view wx:if="{{selfCheckDiff.newTitles.length}}" class="self-check-diff__group {{selfCheckDiff.easedTitles.length ? 'self-check-diff__group--divided' : ''}}">
+        <view class="self-check-diff__label-row">
+          <text class="self-check-diff__seal self-check-diff__seal--ochre">新增留意哪些格</text>
+        </view>
         <view class="self-check-diff__tags">
           <text wx:for="{{selfCheckDiff.newTitles}}" wx:key="*this" class="self-check-diff__tag self-check-diff__tag--new">{{item}}</text>
         </view>
       </view>
-      <view wx:if="{{selfCheckDiff.steadyTitles.length}}" class="self-check-diff__group">
-        <text class="self-check-diff__label">仍在留意的格</text>
+      <view wx:if="{{selfCheckDiff.steadyTitles.length}}" class="self-check-diff__group {{(selfCheckDiff.easedTitles.length || selfCheckDiff.newTitles.length) ? 'self-check-diff__group--divided' : ''}}">
+        <view class="self-check-diff__label-row">
+          <text class="self-check-diff__seal self-check-diff__seal--ink">仍在留意的格</text>
+        </view>
         <view class="self-check-diff__tags">
           <text wx:for="{{selfCheckDiff.steadyTitles}}" wx:key="*this" class="self-check-diff__tag self-check-diff__tag--steady">{{item}}</text>
         </view>
       </view>
+      <text class="self-check-diff__note">只照见近期松动与留意的去向，不打分也不评判好坏。</text>
     </view>
     <text wx:elif="{{selfCheckDiff.singleSnapshotHint}}" class="self-check-diff-hint" role="status">{{selfCheckDiff.singleSnapshotHint}}</text>
 

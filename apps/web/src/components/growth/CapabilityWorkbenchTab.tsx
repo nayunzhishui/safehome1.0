@@ -2,8 +2,14 @@
 // 个人能力与情境工具台（Stage 16 P16-06 + Astra W08b）：
 // 4 大核心能力自选 + 10 工坊中文沉淀度 + 5 档反断签节奏 + 多条 If-Then / Plan B 锚点与三态非惩罚回访 +
 // 联动实测管用卡的 1-3 张顺手卡槽 + 轻提醒三态诚实状态条 + 本周陪伴小目标。
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AppLink } from "../../router";
+import {
+  getAuthSessionRevision,
+  getToken,
+  getUser,
+  subscribeAuthSession,
+} from "../../services/authState";
 import type {
   CommerceSku,
   NotificationConfigResponse,
@@ -21,7 +27,19 @@ import {
   type TrainingCardItem,
 } from "../../services/domains/parentCompanionApi";
 import { GentleReleaseParticles } from "../CompanionMotionFx";
-import type { CloudSyncStatus, WorkshopMasteryMap } from "../topic/perfectionismCloudSync";
+import {
+  InkParticleCanvas,
+  InkStampSeal,
+  useQuietSafetyMotion,
+  type InkParticleCanvasHandle,
+} from "../topic/InkWashFx";
+import {
+  getSyncBudgetNotice,
+  STATE_BUDGET_EXCEEDED_MESSAGE,
+  subscribeSyncBudgetNotice,
+  type CloudSyncStatus,
+  type WorkshopMasteryMap,
+} from "../topic/perfectionismCloudSync";
 import { DK09_OFFICIAL_HOTLINES } from "../topic/workshopSeriesData";
 import type {
   AnchorReviewStatus,
@@ -54,6 +72,8 @@ export interface CapabilityWorkbenchTabProps {
   selectedCardIds: string[];
   workshopMastery: WorkshopMasteryMap;
   syncStatus: CloudSyncStatus;
+  budgetExceeded?: boolean;
+  budgetMessage?: string;
   onUpsertAnchor: (input: UpsertAnchorInput) => { ok: boolean; message?: string };
   onSetAnchorReview: (id: string, status: AnchorReviewStatus) => void;
   onRemoveAnchor: (id: string) => void;
@@ -218,8 +238,36 @@ function safeNonNeg(val: unknown): number {
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
 }
 
+const MASTERY_TIER_PIPS = [
+  { key: "l1", label: "入门" },
+  { key: "l2", label: "深化" },
+  { key: "l3", label: "沉淀" },
+] as const;
+
+function readStoredBudgetExceededNotice(userId: string): string {
+  if (!userId || typeof window === "undefined") return "";
+  try {
+    const raw = window.localStorage.getItem(
+      `safehome:perfectionism:sync:user:${encodeURIComponent(userId)}`,
+    );
+    if (!raw) return "";
+    const parsed = JSON.parse(raw) as {
+      owner_user_id?: string;
+      budget_exceeded?: boolean;
+      budget_message?: string;
+    };
+    if (parsed.owner_user_id !== userId || !parsed.budget_exceeded) return "";
+    return String(parsed.budget_message || "").trim() || STATE_BUDGET_EXCEEDED_MESSAGE;
+  } catch {
+    return "";
+  }
+}
+
 function formatMasteryChinese(map: WorkshopMasteryMap, workshopKey: string): {
   total: number;
+  l1: number;
+  l2: number;
+  l3: number;
   badgeText: string;
   tierText: string;
 } {
@@ -234,6 +282,9 @@ function formatMasteryChinese(map: WorkshopMasteryMap, workshopKey: string): {
   if (l3 > 0) segs.push(`沉淀 ${l3}`);
   return {
     total,
+    l1,
+    l2,
+    l3,
     badgeText: total > 0 ? `已练 ${total} 次` : "轻起步",
     tierText: segs.length > 0 ? segs.join(" / ") : "入门、深化与沉淀均可直接进入",
   };
@@ -324,6 +375,8 @@ export function CapabilityWorkbenchTab(props: CapabilityWorkbenchTabProps) {
     selectedCardIds,
     workshopMastery,
     syncStatus,
+    budgetExceeded,
+    budgetMessage,
     onUpsertAnchor,
     onSetAnchorReview,
     onRemoveAnchor,
@@ -358,6 +411,39 @@ export function CapabilityWorkbenchTab(props: CapabilityWorkbenchTabProps) {
   const [showScheduleConfig, setShowScheduleConfig] = useState(false);
   const [showCardPicker, setShowCardPicker] = useState(false);
   const [cardSearch, setCardSearch] = useState("");
+  const [rhythmStamped, setRhythmStamped] = useState(false);
+
+  const stageInkRef = useRef<InkParticleCanvasHandle | null>(null);
+  const anchorInkRef = useRef<InkParticleCanvasHandle | null>(null);
+
+  const authRevision = useSyncExternalStore(
+    subscribeAuthSession,
+    getAuthSessionRevision,
+    getAuthSessionRevision,
+  );
+  const activeUserId = useMemo(
+    () => (getToken() ? getUser()?.id || "" : ""),
+    [authRevision],
+  );
+  const liveBudgetNotice = useSyncExternalStore(
+    subscribeSyncBudgetNotice,
+    () => getSyncBudgetNotice(activeUserId),
+    () => "",
+  );
+  const storedBudgetNotice = useMemo(
+    () => (syncStatus === "offline" ? readStoredBudgetExceededNotice(activeUserId) : ""),
+    [activeUserId, syncStatus, liveBudgetNotice],
+  );
+  const resolvedBudgetMessage = useMemo(() => {
+    if (budgetExceeded) {
+      return String(budgetMessage || "").trim() || STATE_BUDGET_EXCEEDED_MESSAGE;
+    }
+    if (liveBudgetNotice) return liveBudgetNotice;
+    return storedBudgetNotice;
+  }, [budgetExceeded, budgetMessage, liveBudgetNotice, storedBudgetNotice]);
+  const isBudgetExceeded = Boolean(resolvedBudgetMessage);
+
+  const { motionAllowed, isQuietLocked } = useQuietSafetyMotion(highRiskSupportFirst);
 
   const activeCapSpec = useMemo(
     () => CAPABILITY_SPECS.find((c) => c.key === focusCapability) || CAPABILITY_SPECS[0],
@@ -503,6 +589,53 @@ export function CapabilityWorkbenchTab(props: CapabilityWorkbenchTabProps) {
     setAnchorPlanB("");
     setAnchorCardId("");
     setAnchorNotice(res.message || "已保存这条情境锚点。");
+    if (motionAllowed) {
+      anchorInkRef.current?.trigger({ kind: "celadon-spark", origin: { x: 0.5, y: 0.35 } });
+    }
+  };
+
+  const handleSelectCapabilityWithFx = (capKey: TrainingFocusCapability, idx: number) => {
+    onSelectFocusCapability(capKey);
+    setRhythmStamped(false);
+    if (motionAllowed) {
+      stageInkRef.current?.trigger({
+        kind: "ink-bloom",
+        origin: { x: 0.14 + idx * 0.24, y: 0.32 },
+      });
+    }
+  };
+
+  const handleSelectCadenceWithFx = (nextCadence: TrainingPlanCadence, idx: number) => {
+    onChangeCadence(nextCadence);
+    setRhythmStamped(false);
+    if (motionAllowed) {
+      stageInkRef.current?.trigger({
+        kind: "celadon-spark",
+        origin: { x: 0.12 + idx * 0.19, y: 0.72 },
+      });
+    }
+  };
+
+  const handleSaveAssignmentWithSeal = (e?: React.FormEvent) => {
+    onSaveAssignment(e);
+    setRhythmStamped(true);
+    if (motionAllowed) {
+      stageInkRef.current?.trigger({ kind: "warm-seal", origin: { x: 0.84, y: 0.84 } });
+    }
+  };
+
+  const handleSetAnchorReviewWithSeal = (
+    item: WorkbenchAnchorItem,
+    status: Exclude<AnchorReviewStatus, "">,
+  ) => {
+    const turningOn = item.review_status !== status;
+    onSetAnchorReview(item.id, status);
+    if (motionAllowed && turningOn && (status === "worked" || status === "adjusted")) {
+      anchorInkRef.current?.trigger({
+        kind: status === "worked" ? "warm-seal" : "celadon-spark",
+        origin: { x: 0.52, y: 0.72 },
+      });
+    }
   };
 
   const handleStartEditAnchor = (item: WorkbenchAnchorItem) => {
@@ -524,9 +657,26 @@ export function CapabilityWorkbenchTab(props: CapabilityWorkbenchTabProps) {
   };
 
   return (
-    <section className="cp-grw-section-stack" aria-label="个人能力与情境工具台">
+    <section
+      className={`cp-grw-section-stack${isQuietLocked ? " s17-daily-quiet-lock" : ""}`}
+      data-quiet-safety={isQuietLocked ? "true" : undefined}
+      aria-label="个人能力与情境工具台"
+    >
+      {/* 413 云端容量上限提示（保留本机脏态不截断） */}
+      {isBudgetExceeded ? (
+        <div className="cp-banner cp-banner-warn s17-cap-budget-alert" role="alert">
+          <div className="cp-stack-xs">
+            <strong>云端同步容量已达上限（新改动已稳妥保存在本机）</strong>
+            <p className="cp-copy-soft cp-copy-flush">{resolvedBudgetMessage}</p>
+          </div>
+        </div>
+      ) : null}
+
       {/* 顶部工具台主面板：4 大核心能力自选 + 实时中文工坊沉淀度 + 5 档反断签节奏 */}
-      <div className="cp-grw-card cp-cw-stage-card">
+      <div className="cp-grw-card cp-cw-stage-card s17-cap-ink-host">
+        {!isQuietLocked ? (
+          <InkParticleCanvas ref={stageInkRef} quietSafetyMode={highRiskSupportFirst} />
+        ) : null}
         <div className="cp-row-between">
           <div className="cp-stack-xs">
             <h3>个人能力与情境工具台</h3>
@@ -539,12 +689,14 @@ export function CapabilityWorkbenchTab(props: CapabilityWorkbenchTabProps) {
             <span className="cp-grw-tag cp-grw-tag--muted">
               本周记录 {thisWeekStats.weekDiaries + thisWeekStats.weekThermos} 条
             </span>
-            <span className="cp-help">
-              {syncStatus === "saving"
-                ? "正在同步…"
-                : syncStatus === "offline"
-                  ? "已存本机"
-                  : "已同步"}
+            <span className={`cp-help${isBudgetExceeded ? " s17-cap-sync-warn" : ""}`}>
+              {isBudgetExceeded
+                ? "本机暂存（待清理同步）"
+                : syncStatus === "saving"
+                  ? "正在同步…"
+                  : syncStatus === "offline"
+                    ? "已存本机"
+                    : "已同步"}
             </span>
           </div>
         </div>
@@ -553,7 +705,7 @@ export function CapabilityWorkbenchTab(props: CapabilityWorkbenchTabProps) {
         <div className="cp-stack-xs">
           <span className="cp-label">1. 选一个眼下最想照顾的能力方向</span>
           <div className="cp-cw-cap-grid" role="radiogroup" aria-label="选择个人重点练习能力">
-            {CAPABILITY_SPECS.map((cap) => {
+            {CAPABILITY_SPECS.map((cap, capIdx) => {
               const active = focusCapability === cap.key;
               return (
                 <button
@@ -561,8 +713,8 @@ export function CapabilityWorkbenchTab(props: CapabilityWorkbenchTabProps) {
                   type="button"
                   role="radio"
                   aria-checked={active}
-                  className={`cp-cw-cap-card${active ? " is-active" : ""}`}
-                  onClick={() => onSelectFocusCapability(cap.key)}
+                  className={`cp-cw-cap-card s17-cap-cap-card${active ? " is-active" : ""}`}
+                  onClick={() => handleSelectCapabilityWithFx(cap.key, capIdx)}
                 >
                   <div className="cp-row-between">
                     <strong className="cp-cw-cap-title">{cap.title}</strong>
@@ -575,12 +727,12 @@ export function CapabilityWorkbenchTab(props: CapabilityWorkbenchTabProps) {
           </div>
         </div>
 
-        {/* 关联的 2-4 个工坊及其实时直白中文沉淀度 */}
+        {/* 关联的 2-4 个工坊及其实时直白中文沉淀度（入门 / 深化 / 沉淀 墨滴直达） */}
         {!highRiskSupportFirst ? (
-          <div className="cp-cw-ws-strip">
+          <div key={focusCapability} className="cp-cw-ws-strip s17-cap-paper-shift">
             <div className="cp-row-between">
               <span className="cp-cw-ws-kicker">
-                「{activeCapSpec.title}」关联工坊（点开即练，沉淀度与松动完美专题实时互通）
+                「{activeCapSpec.title}」关联工坊（点任意阶梯直接进入，进度与松动完美专题实时互通）
               </span>
               <AppLink className="cp-text-link" to="/companion/topic">
                 全部 10 套工坊 →
@@ -589,25 +741,44 @@ export function CapabilityWorkbenchTab(props: CapabilityWorkbenchTabProps) {
             <div className="cp-cw-ws-grid">
               {activeCapSpec.workshops.map((ws) => {
                 const mastery = formatMasteryChinese(workshopMastery, ws.key);
+                const tierCounts = { l1: mastery.l1, l2: mastery.l2, l3: mastery.l3 };
                 return (
-                  <AppLink
-                    key={ws.key}
-                    to={`/companion/topic?workshop=${encodeURIComponent(ws.key)}`}
-                    className="cp-cw-ws-card"
-                  >
+                  <article key={ws.key} className="cp-cw-ws-card s17-cap-ws-card">
                     <div className="cp-row-between">
-                      <strong>{ws.title}</strong>
+                      <AppLink
+                        to={`/companion/topic?workshop=${encodeURIComponent(ws.key)}`}
+                        className="s17-cap-ws-main-link"
+                      >
+                        <strong>{ws.title}</strong>
+                      </AppLink>
                       <span
                         className={`cp-grw-tag cp-tabular-nums${mastery.total > 0 ? "" : " cp-grw-tag--muted"}`}
                       >
                         {mastery.badgeText}
                       </span>
                     </div>
-                    <div className="cp-row-between">
+                    <div className="s17-cap-ws-foot">
                       <span className="cp-help cp-tabular-nums">约 {ws.durationMinutes} 分钟</span>
-                      <span className="cp-help cp-tabular-nums">{mastery.tierText}</span>
+                      <div className="s17-cap-tier-pips" aria-label={`${ws.title}进阶沉淀入口`}>
+                        {MASTERY_TIER_PIPS.map((tier) => {
+                          const count = tierCounts[tier.key];
+                          const filled = count > 0;
+                          return (
+                            <AppLink
+                              key={tier.key}
+                              to={`/companion/topic?workshop=${encodeURIComponent(ws.key)}&tier=${tier.key}`}
+                              className={`s17-cap-tier-pip${filled ? " is-filled" : ""}`}
+                              aria-label={`进入「${ws.title}」${tier.label}${filled ? `，已练 ${count} 次` : ""}`}
+                            >
+                              <span className="s17-cap-ink-drop" aria-hidden="true" />
+                              <span>{tier.label}</span>
+                              {filled ? <span className="s17-cap-tier-num cp-tabular-nums">{count}</span> : null}
+                            </AppLink>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </AppLink>
+                  </article>
                 );
               })}
             </div>
@@ -621,7 +792,7 @@ export function CapabilityWorkbenchTab(props: CapabilityWorkbenchTabProps) {
             <span className="cp-help">偶尔停几天，之前攒下的手感也都还在（不设连胜与断签惩罚）</span>
           </div>
           <div className="cp-cw-cadence-pills" role="radiogroup" aria-label="选择练习节奏">
-            {CADENCE_OPTIONS.map((opt) => {
+            {CADENCE_OPTIONS.map((opt, optIdx) => {
               const active = cadence === opt.value;
               return (
                 <button
@@ -629,8 +800,8 @@ export function CapabilityWorkbenchTab(props: CapabilityWorkbenchTabProps) {
                   type="button"
                   role="radio"
                   aria-checked={active}
-                  className={`cp-cw-cadence-btn${active ? " is-active" : ""}`}
-                  onClick={() => onChangeCadence(opt.value)}
+                  className={`cp-cw-cadence-btn s17-cap-cadence-btn${active ? " is-active" : ""}`}
+                  onClick={() => handleSelectCadenceWithFx(opt.value, optIdx)}
                 >
                   <strong>{opt.label}</strong>
                   <span>{opt.hint}</span>
@@ -645,14 +816,24 @@ export function CapabilityWorkbenchTab(props: CapabilityWorkbenchTabProps) {
                 ? `当前排期：${trainingPlan.assignment.due_reason}`
                 : `已选「${activeCapSpec.title}」与「${CADENCE_OPTIONS.find((c) => c.value === cadence)?.label || "按需随时"}」`}
             </div>
-            <button
-              type="button"
-              className="cp-btn cp-btn-primary cp-btn-sm"
-              disabled={savingAssignment}
-              onClick={() => onSaveAssignment()}
-            >
-              {savingAssignment ? "正在保存…" : "保存能力与节奏"}
-            </button>
+            <div className="cp-row cp-row-tight">
+              {(rhythmStamped || Boolean(planMessage)) && !savingAssignment && !highRiskSupportFirst ? (
+                <InkStampSeal
+                  label="已存节奏"
+                  tone="celadon"
+                  size="sm"
+                  quietSafetyMode={highRiskSupportFirst}
+                />
+              ) : null}
+              <button
+                type="button"
+                className="cp-btn cp-btn-primary cp-btn-sm"
+                disabled={savingAssignment}
+                onClick={() => handleSaveAssignmentWithSeal()}
+              >
+                {savingAssignment ? "正在保存…" : "保存能力与节奏"}
+              </button>
+            </div>
           </div>
 
           {planMessage ? (
@@ -677,7 +858,10 @@ export function CapabilityWorkbenchTab(props: CapabilityWorkbenchTabProps) {
         {/* 左栏 */}
         <div className="cp-stack">
           {/* 3. 多条 If-Then + Plan B 情境锚点工具箱 */}
-          <section className="cp-grw-card" aria-labelledby="cw-ifthen-heading">
+          <section className="cp-grw-card s17-cap-ink-host" aria-labelledby="cw-ifthen-heading">
+            {!isQuietLocked ? (
+              <InkParticleCanvas ref={anchorInkRef} quietSafetyMode={highRiskSupportFirst} />
+            ) : null}
             <div className="cp-row-between">
               <div className="cp-stack-xs">
                 <h3 id="cw-ifthen-heading">情境锚点工具箱（如果 / 就先做 / 忙乱备选）</h3>
@@ -824,22 +1008,45 @@ export function CapabilityWorkbenchTab(props: CapabilityWorkbenchTabProps) {
 
             {anchors.length > 0 ? (
               <div className="cp-cw-anchor-list">
-                {anchors.map((item) => (
-                  <article key={item.id} className="cp-cw-anchor-card">
-                    <div className="cp-cw-anchor-body">
-                      <p className="cp-copy-body cp-copy-flush">
-                        <span className="cp-grw-anchor-tag">如果</span>
-                        {item.trigger}
-                      </p>
-                      <p className="cp-copy-soft cp-copy-flush">
-                        <span className="cp-grw-anchor-tag cp-grw-anchor-tag--calm">就先做</span>
-                        {item.action}
-                      </p>
-                      {item.plan_b ? (
-                        <p className="cp-help cp-copy-flush">
-                          <span className="cp-grw-anchor-tag cp-grw-anchor-tag--muted">备选</span>
-                          {item.plan_b}
+                {anchors.map((item) => {
+                  const reviewSeal =
+                    item.review_status === "worked"
+                      ? { label: "用上了", tone: "celadon" as const }
+                      : item.review_status === "adjusted"
+                        ? { label: "改顺口点", tone: "ink" as const }
+                        : null;
+                  return (
+                  <article
+                    key={item.id}
+                    className={`cp-cw-anchor-card s17-cap-anchor-card${
+                      item.review_status === "worked" ? " is-worked" : ""
+                    }`}
+                  >
+                    <div className="s17-cap-anchor-top">
+                      <div className="cp-cw-anchor-body">
+                        <p className="cp-copy-body cp-copy-flush">
+                          <span className="cp-grw-anchor-tag">如果</span>
+                          {item.trigger}
                         </p>
+                        <p className="cp-copy-soft cp-copy-flush">
+                          <span className="cp-grw-anchor-tag cp-grw-anchor-tag--calm">就先做</span>
+                          {item.action}
+                        </p>
+                        {item.plan_b ? (
+                          <p className="cp-help cp-copy-flush">
+                            <span className="cp-grw-anchor-tag cp-grw-anchor-tag--muted">备选</span>
+                            {item.plan_b}
+                          </p>
+                        ) : null}
+                      </div>
+                      {reviewSeal ? (
+                        <InkStampSeal
+                          label={reviewSeal.label}
+                          tone={reviewSeal.tone}
+                          size="sm"
+                          quietSafetyMode={highRiskSupportFirst}
+                          className="s17-cap-anchor-seal"
+                        />
                       ) : null}
                     </div>
 
@@ -852,9 +1059,9 @@ export function CapabilityWorkbenchTab(props: CapabilityWorkbenchTabProps) {
                             <button
                               key={opt.value}
                               type="button"
-                              className={`cp-cw-review-pill${active ? " is-active" : ""}`}
+                              className={`cp-cw-review-pill s17-cap-review-pill${active ? " is-active" : ""}`}
                               aria-pressed={active}
-                              onClick={() => onSetAnchorReview(item.id, opt.value)}
+                              onClick={() => handleSetAnchorReviewWithSeal(item, opt.value)}
                             >
                               {opt.label}
                             </button>
@@ -887,7 +1094,8 @@ export function CapabilityWorkbenchTab(props: CapabilityWorkbenchTabProps) {
                       </div>
                     </div>
                   </article>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <p className="cp-help cp-copy-flush">
@@ -1160,7 +1368,7 @@ export function CapabilityWorkbenchTab(props: CapabilityWorkbenchTabProps) {
                 className="cp-grw-card cp-grw-goals-card cp-stack-sm"
                 aria-labelledby="cw-goals-heading"
               >
-                <GentleReleaseParticles triggerSeq={goalReleaseSeq} tone="celadon" />
+                {!isQuietLocked ? <GentleReleaseParticles triggerSeq={goalReleaseSeq} tone="celadon" /> : null}
                 <div className="cp-row-between">
                   <div className="cp-stack-xs">
                     <h3 id="cw-goals-heading">近期陪伴小目标</h3>

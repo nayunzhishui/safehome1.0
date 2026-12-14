@@ -33,7 +33,10 @@
     <view class="checkin-slider">
       <text class="checkin-slider__label checkin-nums">练习前情绪强度 {{beforeText}}</text>
       <p3-intensity-slider min="0" max="10" value="{{emotionBefore}}" unset="{{!beforeSet}}" aria-label="练习前情绪强度" bind:change="onEmotionBeforeChange" />
-      <text wx:if="{{beforeNotePrompt}}" class="checkin-slider__prompt">{{beforeNotePrompt}}</text>
+      <view wx:if="{{beforeNotePrompt}}" class="checkin-slider__prompt-box">
+        <view class="checkin-slider__prompt-dot" aria-hidden="true"></view>
+        <text class="checkin-slider__prompt">{{beforeNotePrompt}}</text>
+      </view>
     </view>
 
     <view class="journal-slip__divider" aria-hidden="true"></view>
@@ -41,7 +44,10 @@
     <view class="checkin-slider">
       <text class="checkin-slider__label checkin-nums">练习后情绪强度 {{afterText}}</text>
       <p3-intensity-slider min="0" max="10" value="{{emotionAfter}}" unset="{{!afterSet}}" aria-label="练习后情绪强度" bind:change="onEmotionAfterChange" />
-      <text wx:if="{{afterNotePrompt}}" class="checkin-slider__prompt">{{afterNotePrompt}}</text>
+      <view wx:if="{{afterNotePrompt}}" class="checkin-slider__prompt-box checkin-slider__prompt-box--after">
+        <view class="checkin-slider__prompt-dot checkin-slider__prompt-dot--after" aria-hidden="true"></view>
+        <text class="checkin-slider__prompt">{{afterNotePrompt}}</text>
+      </view>
     </view>
 
     <!-- 实时降温徽章（无 middot，等宽数字） -->
@@ -87,15 +93,21 @@
     <view wx:if="{{notesOpen}}" class="checkin-notes-fold__body">
       <view class="p3-field">
         <text class="p3-field__label">练习复盘（可选）</text>
-        <view wx:if="{{reflectionPrompts.length}}" class="checkin-prompt-chips" role="group" aria-label="反思引导提示，点按补充到下方">
+        <view wx:if="{{reflectionPromptItems.length}}" class="checkin-prompt-chips" role="group" aria-label="反思引导提示，点按补充到下方">
           <button
-            wx:for="{{reflectionPrompts}}"
-            wx:key="*this"
-            class="checkin-prompt-chip"
-            data-prompt="{{item}}"
-            aria-label="补充反思提示：{{item}}"
+            wx:for="{{reflectionPromptItems}}"
+            wx:key="text"
+            class="checkin-prompt-chip {{item.applied ? 'checkin-prompt-chip--applied' : ''}} {{item.pulsing ? 'checkin-prompt-chip--pulse' : ''}}"
+            hover-class="checkin-prompt-chip--hover"
+            hover-stay-time="120"
+            data-prompt="{{item.text}}"
+            aria-pressed="{{item.applied}}"
+            aria-label="{{item.applied ? '已补充反思提示：' : '补充反思提示：'}}{{item.text}}"
             bindtap="tapReflectionPrompt"
-          >{{item}}</button>
+          >
+            <text class="checkin-prompt-chip__mark" aria-hidden="true">{{item.applied ? '✓' : '+'}}</text>
+            <text class="checkin-prompt-chip__text">{{item.text}}</text>
+          </button>
         </view>
         <textarea class="p3-field__input p3-field__input--multi" aria-label="练习复盘" placeholder-class="p3-field__placeholder" value="{{reflection}}" placeholder="例如：这次我先停了一下，说话慢了一点。下次想先从少说一句开始。" bindinput="onReflectionInput" />
       </view>

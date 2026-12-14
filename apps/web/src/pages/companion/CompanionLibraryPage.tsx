@@ -17,6 +17,12 @@ import { ArticleReadingRibbon, ScrollInkFocusSection } from "../../components/Sc
 import { PosterGalleryLightbox } from "../../components/PosterGalleryLightbox";
 import { useGentleSpeech } from "../../components/topic/voiceSpeech";
 import {
+  InkParticleCanvas,
+  InkStampSeal,
+  useQuietSafetyMotion,
+  type InkParticleCanvasHandle,
+} from "../../components/topic/InkWashFx";
+import {
   normalizePhraseSceneLabel,
   normalizePhraseText,
   useLibraryCollectionSync,
@@ -479,6 +485,7 @@ export function CompanionLibraryPage() {
   const copyTimerRef = useRef<number | null>(null);
   const posterTimerRef = useRef<number | null>(null);
   const readerArticleRef = useRef<HTMLElement | null>(null);
+  const phrasesInkRef = useRef<InkParticleCanvasHandle | null>(null);
 
   useEffect(() => {
     return () => {
@@ -649,6 +656,7 @@ export function CompanionLibraryPage() {
   const currentRiskLevel = isSafetyFirstMode
     ? "high"
     : safetyState?.risk_level || safetyState?.risk_tier || undefined;
+  const { motionAllowed, isQuietLocked } = useQuietSafetyMotion(isSafetyFirstMode);
 
   const cards = useMemo<DecoratedCard[]>(() => {
     return rawCards.map((item) => {
@@ -1041,21 +1049,40 @@ export function CompanionLibraryPage() {
       ? storyReaderPool[selectedStoryIndex + 1]
       : null;
 
-  const handleCopy = useCallback(async (id: string, text: string) => {
-    const ok = await copyTextToClipboard(text);
-    if (ok) {
-      setCopiedId(id);
-      if (typeof window !== "undefined") {
-        if (copyTimerRef.current !== null) {
-          window.clearTimeout(copyTimerRef.current);
+  const handleCopy = useCallback(
+    async (id: string, text: string) => {
+      const ok = await copyTextToClipboard(text);
+      if (ok) {
+        setCopiedId(id);
+        if (motionAllowed) {
+          phrasesInkRef.current?.trigger({ kind: "celadon-spark", origin: { x: 0.72, y: 0.32 } });
         }
-        copyTimerRef.current = window.setTimeout(() => {
-          setCopiedId((prev) => (prev === id ? "" : prev));
-          copyTimerRef.current = null;
-        }, 2000);
+        if (typeof window !== "undefined") {
+          if (copyTimerRef.current !== null) {
+            window.clearTimeout(copyTimerRef.current);
+          }
+          copyTimerRef.current = window.setTimeout(() => {
+            setCopiedId((prev) => (prev === id ? "" : prev));
+            copyTimerRef.current = null;
+          }, 2000);
+        }
       }
-    }
-  }, []);
+    },
+    [motionAllowed],
+  );
+
+  const handleToggleTonightWithFx = useCallback(
+    (phraseText: string) => {
+      const clean = stripOuterQuotes(phraseText);
+      if (!clean) return;
+      const wasCollected = tonightSet.has(clean);
+      toggleTonightPhrase(clean);
+      if (!wasCollected && motionAllowed) {
+        phrasesInkRef.current?.trigger({ kind: "celadon-spark", origin: { x: 0.62, y: 0.38 } });
+      }
+    },
+    [tonightSet, toggleTonightPhrase, motionAllowed],
+  );
 
   const handleToggleSpeak = useCallback(
     (clipId: string, text: string) => {
@@ -2087,7 +2114,14 @@ export function CompanionLibraryPage() {
 
         {/* ==================== 分区三：温和说法与气话换法（补齐 15 条 reply_guides + 轻声听 + 配套练习直达） ==================== */}
         {!loading && !errorMessage && activeTab === "phrases" ? (
-          <section className="cp-lib-list" aria-label="温和说法与气话换法">
+          <section
+            className={`cp-lib-list s17-daily-ink-host${isQuietLocked ? " s17-daily-quiet-lock" : ""}`}
+            data-quiet-safety={isQuietLocked ? "true" : undefined}
+            aria-label="温和说法与气话换法"
+          >
+            {!isQuietLocked ? (
+              <InkParticleCanvas ref={phrasesInkRef} quietSafetyMode={isSafetyFirstMode} />
+            ) : null}
             {primarySceneGuide?.action_tip ? (
               <div className="cp-lib-scene-tip">
                 <strong>
@@ -2154,32 +2188,45 @@ export function CompanionLibraryPage() {
                 {filteredEffectivePhrases.length > 0 ? (
                   <div className="cp-lib-effective-grid">
                     {filteredEffectivePhrases.map((item) => {
+                      const cleanScene = sanitizeDisplayText(item.scene);
+                      const cleanText = stripOuterQuotes(item.text);
                       const copyKey = `eff-${item.id}`;
                       const clipId = `eff-voice-${item.id}`;
                       const speaking = speech.isPlaying && speech.activeClipId === clipId;
                       return (
-                        <article key={item.id} className="cp-lib-effective-card">
+                        <article
+                          key={item.id}
+                          className="cp-lib-effective-card s17-daily-collect-card s17-daily-collect-card--effective"
+                        >
                           <div className="cp-lib-effective-head">
-                            <span className="cp-lib-badge">{item.scene}</span>
+                            <div className="s17-daily-collect-meta">
+                              <span className="cp-lib-badge">{cleanScene}</span>
+                              <InkStampSeal
+                                label="实测管用"
+                                tone="celadon"
+                                size="sm"
+                                quietSafetyMode={isSafetyFirstMode}
+                              />
+                            </div>
                             <div className="cp-lib-contrast-actions">
                               <button
                                 type="button"
                                 className={`cp-trn-voice-btn${speaking ? " is-playing" : ""}`}
                                 aria-pressed={speaking}
-                                onClick={() => handleToggleSpeak(clipId, item.text)}
+                                onClick={() => handleToggleSpeak(clipId, cleanText)}
                               >
                                 {speaking ? "停播" : "轻声听"}
                               </button>
                               <button
                                 type="button"
                                 className="cp-lib-quote-copy cp-lib-contrast-copy"
-                                onClick={() => void handleCopy(copyKey, item.text)}
+                                onClick={() => void handleCopy(copyKey, cleanText)}
                               >
                                 {copiedId === copyKey ? "已复制" : "复制这句"}
                               </button>
                             </div>
                           </div>
-                          <p className="cp-lib-effective-text">“{item.text}”</p>
+                          <p className="cp-lib-effective-text">“{cleanText}”</p>
                           {renderVoiceProgress(clipId)}
                         </article>
                       );
@@ -2201,6 +2248,67 @@ export function CompanionLibraryPage() {
                     。
                   </p>
                 )}
+              </section>
+            ) : null}
+
+            {/* 「今晚试一句」收藏夹卡笺（青瓷细边 + 印章，点击即听或复制） */}
+            {tonightPhrases.length > 0 ? (
+              <section className="cp-lib-effective-box s17-daily-tonight-box" aria-label="今晚试一句收藏">
+                <div className="cp-lib-section-head">
+                  <h3 className="cp-lib-effective-title">今晚试一句</h3>
+                  <span className="cp-lib-muted cp-tabular">已收藏 {tonightPhrases.length} 句</span>
+                </div>
+                <div className="cp-lib-effective-grid">
+                  {tonightPhrases.map((rawPhrase, idx) => {
+                    const cleanText = stripOuterQuotes(rawPhrase);
+                    if (!cleanText) return null;
+                    const copyKey = `tonight-tray-${idx}`;
+                    const clipId = `tonight-tray-voice-${idx}`;
+                    const speaking = speech.isPlaying && speech.activeClipId === clipId;
+                    return (
+                      <article
+                        key={`${idx}-${cleanText.slice(0, 12)}`}
+                        className="cp-lib-effective-card s17-daily-collect-card s17-daily-collect-card--tonight"
+                      >
+                        <div className="cp-lib-effective-head">
+                          <InkStampSeal
+                            label="今晚试"
+                            tone="celadon"
+                            size="sm"
+                            quietSafetyMode={isSafetyFirstMode}
+                          />
+                          <div className="cp-lib-contrast-actions">
+                            <button
+                              type="button"
+                              className={`cp-trn-voice-btn${speaking ? " is-playing" : ""}`}
+                              aria-pressed={speaking}
+                              onClick={() => handleToggleSpeak(clipId, cleanText)}
+                            >
+                              {speaking ? "停播" : "轻声听"}
+                            </button>
+                            <button
+                              type="button"
+                              className="cp-lib-quote-copy cp-lib-contrast-copy"
+                              onClick={() => void handleCopy(copyKey, cleanText)}
+                            >
+                              {copiedId === copyKey ? "已复制" : "复制这句"}
+                            </button>
+                            <button
+                              type="button"
+                              className="cp-lib-save-btn is-saved"
+                              aria-pressed="true"
+                              onClick={() => handleToggleTonightWithFx(cleanText)}
+                            >
+                              移出今晚
+                            </button>
+                          </div>
+                        </div>
+                        <p className="cp-lib-effective-text">“{cleanText}”</p>
+                        {renderVoiceProgress(clipId)}
+                      </article>
+                    );
+                  })}
+                </div>
               </section>
             ) : null}
 
@@ -2255,9 +2363,22 @@ export function CompanionLibraryPage() {
                         )
                       : "";
                   return (
-                    <article key={swap.id} className="cp-lib-contrast-card">
-                      <div className={`cp-lib-contrast-top${!sceneBadge ? " is-actions-only" : ""}`}>
-                        {sceneBadge ? <span className="cp-lib-badge">{sceneBadge}</span> : null}
+                    <article
+                      key={swap.id}
+                      className={`cp-lib-contrast-card${isCollected ? " s17-daily-collect-card is-collected" : ""}`}
+                    >
+                      <div className={`cp-lib-contrast-top${!sceneBadge && !isCollected ? " is-actions-only" : ""}`}>
+                        <div className="s17-daily-collect-meta">
+                          {sceneBadge ? <span className="cp-lib-badge">{sceneBadge}</span> : null}
+                          {isCollected ? (
+                            <InkStampSeal
+                              label="今晚试"
+                              tone="celadon"
+                              size="sm"
+                              quietSafetyMode={isSafetyFirstMode}
+                            />
+                          ) : null}
+                        </div>
                         <div className="cp-lib-contrast-actions">
                           <button
                             type="button"
@@ -2271,7 +2392,7 @@ export function CompanionLibraryPage() {
                             type="button"
                             className={`cp-lib-save-btn${isCollected ? " is-saved" : ""}`}
                             aria-pressed={isCollected}
-                            onClick={() => toggleTonightPhrase(betterClean)}
+                            onClick={() => handleToggleTonightWithFx(betterClean)}
                           >
                             {isCollected ? "已收藏到今晚" : "收藏到今晚试一句"}
                           </button>
@@ -2347,8 +2468,11 @@ export function CompanionLibraryPage() {
                   const isCollected = Boolean(phraseClean && tonightSet.has(phraseClean));
                   const linkedCardId = phrase.card_ids?.[0] || "";
                   return (
-                    <article key={phrase.id} className="cp-lib-quote-item">
-                      {(activeCluster === "all" || phrase.group) ? (
+                    <article
+                      key={phrase.id}
+                      className={`cp-lib-quote-item${isCollected ? " s17-daily-collect-card is-collected" : ""}`}
+                    >
+                      {(activeCluster === "all" || phrase.group || isCollected) ? (
                         <div className="cp-lib-story-meta">
                           {activeCluster === "all" ? (
                             <span className="cp-lib-badge">
@@ -2359,6 +2483,14 @@ export function CompanionLibraryPage() {
                             </span>
                           ) : null}
                           {phrase.group ? <span className="cp-lib-meta-text">{sanitizeDisplayText(phrase.group)}</span> : null}
+                          {isCollected ? (
+                            <InkStampSeal
+                              label="今晚试"
+                              tone="celadon"
+                              size="sm"
+                              quietSafetyMode={isSafetyFirstMode}
+                            />
+                          ) : null}
                         </div>
                       ) : null}
                       <p className="cp-lib-quote-text">{phraseDisplay}</p>
@@ -2376,7 +2508,7 @@ export function CompanionLibraryPage() {
                           type="button"
                           className={`cp-lib-save-btn${isCollected ? " is-saved" : ""}`}
                           aria-pressed={isCollected}
-                          onClick={() => toggleTonightPhrase(phraseClean)}
+                          onClick={() => handleToggleTonightWithFx(phraseClean)}
                         >
                           {isCollected ? "已收藏到今晚" : "收藏到今晚试一句"}
                         </button>
