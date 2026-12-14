@@ -10397,13 +10397,9 @@ export const GENERATED_API_ENDPOINTS = [
     "handler": "perfectionism.save_state",
     "module": "routes.perfectionism",
     "access": {
-      "mode": "authenticated",
+      "mode": "public",
       "roles": [
-        "parent",
-        "student",
-        "researcher",
-        "supervisor",
-        "admin"
+        "public"
       ],
       "legacy_admin_token": false,
       "showcase_read_bypass": false
@@ -10413,10 +10409,7 @@ export const GENERATED_API_ENDPOINTS = [
       "content_type": "application/json",
       "path_parameters": [],
       "query_parameters": [],
-      "body_fields": [
-        "expected_version",
-        "state"
-      ],
+      "body_fields": [],
       "headers": [],
       "pagination": null,
       "idempotency": {
@@ -10440,13 +10433,61 @@ export const GENERATED_API_ENDPOINTS = [
       "request_id": "string"
     },
     "error_codes": [
-      "forbidden",
       "http_error",
-      "internal_error",
-      "payload_too_large",
-      "unauthorized",
-      "validation_error",
-      "version_conflict"
+      "internal_error"
+    ],
+    "enum_refs": [],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
+    "operation_id": "perfectionism.merge_workshop_state.patch",
+    "method": "PATCH",
+    "path": "/api/perfectionism/state/merge",
+    "handler": "perfectionism.merge_workshop_state",
+    "module": "routes.perfectionism",
+    "access": {
+      "mode": "public",
+      "roles": [
+        "public"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "not_applicable_or_development_legacy",
+    "request": {
+      "content_type": "application/json",
+      "path_parameters": [],
+      "query_parameters": [],
+      "body_fields": [],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.perfectionism.merge_workshop_state.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "http_error",
+      "internal_error"
     ],
     "enum_refs": [],
     "deprecation": {
@@ -12915,6 +12956,67 @@ export const GENERATED_API_ENDPOINTS = [
       "http_error",
       "internal_error",
       "unauthorized"
+    ],
+    "enum_refs": [],
+    "deprecation": {
+      "status": "active",
+      "remove_after": null,
+      "replacement": null
+    }
+  },
+  {
+    "operation_id": "progress_summary.get_ink_scroll.get",
+    "method": "GET",
+    "path": "/api/progress-summary/ink-scroll",
+    "handler": "progress_summary.get_ink_scroll",
+    "module": "routes.progress_summary",
+    "access": {
+      "mode": "authenticated",
+      "roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false
+    },
+    "object_scope": "role_scoped",
+    "request": {
+      "content_type": null,
+      "path_parameters": [],
+      "query_parameters": [],
+      "body_fields": [],
+      "headers": [],
+      "pagination": null,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    "response": {
+      "envelope": "standard",
+      "request_id": true,
+      "data_contract": "routes.progress_summary.get_ink_scroll.data"
+    },
+    "error_envelope": {
+      "ok": false,
+      "error": {
+        "code": "string",
+        "message": "string"
+      },
+      "request_id": "string"
+    },
+    "error_codes": [
+      "entitlement_required",
+      "forbidden",
+      "http_error",
+      "internal_error",
+      "unauthorized",
+      "validation_error"
     ],
     "enum_refs": [],
     "deprecation": {

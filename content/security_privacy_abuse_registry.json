@@ -4307,13 +4307,41 @@
       "action": "create",
       "object_scope": "authenticated_self_only_versioned_workshop_state",
       "allowed_roles": [
+        "public"
+      ],
+      "denied_roles": [
         "parent",
         "student",
         "researcher",
         "supervisor",
         "admin"
       ],
-      "denied_roles": [],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "perfectionism.merge_workshop_state.patch",
+      "method": "PATCH",
+      "path": "/api/perfectionism/state/merge",
+      "object_type": "perfectionism",
+      "action": "update",
+      "object_scope": "not_applicable_or_development_legacy",
+      "allowed_roles": [
+        "public"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
       "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
@@ -5220,6 +5248,30 @@
       ],
       "denied_roles": [],
       "legacy_admin_token": true,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "progress_summary.get_ink_scroll.get",
+      "method": "GET",
+      "path": "/api/progress-summary/ink-scroll",
+      "object_type": "progress_summary",
+      "action": "read",
+      "object_scope": "role_scoped",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
+      "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {
         "supported": false,

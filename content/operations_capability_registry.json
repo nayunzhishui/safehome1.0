@@ -2509,6 +2509,8 @@
         "feedback_ledger.get_feedback_detail.get",
         "feedback_ledger.review_entry.post",
         "goals.goal_admin_detail.get",
+        "perfectionism.merge_workshop_state.patch",
+        "progress_summary.get_ink_scroll.get",
         "relationship_pilot.confirm_narrative_route.post",
         "relationship_pilot.confirm_report_route.post",
         "relationship_pilot.create_enrollment_route.post",

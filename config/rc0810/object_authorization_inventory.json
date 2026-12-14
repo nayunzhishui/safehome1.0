@@ -2134,17 +2134,17 @@
     },
     {
       "file": "backend/routes/progress_summary.py",
-      "line": 20,
+      "line": 27,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/progress_summary.py",
-      "line": 30,
+      "line": 37,
       "parameter": "user_id"
     },
     {
       "file": "backend/routes/progress_summary.py",
-      "line": 39,
+      "line": 46,
       "parameter": "user_id"
     },
     {

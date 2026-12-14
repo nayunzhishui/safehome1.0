@@ -175,7 +175,8 @@
 | GET | `/api/parent-assessments/<submission_id>` | owner_or_authorized:parent,student,researcher,supervisor,admin | self_or_active_participant_assignment_or_admin_capability | — | — | active |
 | POST | `/api/parent-assessments/<submission_id>/actions` | owner_or_authorized:parent,student,researcher,supervisor,admin | self_only_or_dedicated_domain_command | — | — | active |
 | GET | `/api/perfectionism/state` | authenticated:parent,student,researcher,supervisor,admin | authenticated_self_only_versioned_workshop_state | — | — | active |
-| POST | `/api/perfectionism/state` | authenticated:parent,student,researcher,supervisor,admin | authenticated_self_only_versioned_workshop_state | — | — | active |
+| POST | `/api/perfectionism/state` | public:public | authenticated_self_only_versioned_workshop_state | — | — | active |
+| PATCH | `/api/perfectionism/state/merge` | public:public | not_applicable_or_development_legacy | — | — | active |
 | GET | `/api/privacy/admin/requests` | role:supervisor,admin | full_for_supervisor_admin | page/page_size | — | active |
 | GET | `/api/privacy/admin/requests/<request_id>` | role:supervisor,admin | full_for_supervisor_admin | — | — | active |
 | POST | `/api/privacy/admin/requests/<request_id>/approvals` | role:supervisor,admin | full_for_supervisor_admin | — | required | active |
@@ -213,6 +214,7 @@
 | GET | `/api/programs/<program_id>/entries` | owner_or_authorized:parent,student,researcher,supervisor,admin | self_or_active_participant_assignment_or_admin_capability | — | — | active |
 | POST | `/api/programs/<program_id>/entries` | owner_or_authorized:parent,student,researcher,supervisor,admin | self_only_or_dedicated_domain_command | — | — | active |
 | GET | `/api/progress-summary` | owner_or_authorized:parent,student,researcher,supervisor,admin | self_or_active_participant_assignment_or_admin_capability | — | — | active |
+| GET | `/api/progress-summary/ink-scroll` | authenticated:parent,student,researcher,supervisor,admin | role_scoped | — | — | active |
 | GET | `/api/relationship-pilot/enrollments` | authenticated:parent,student,researcher,supervisor,admin | self_or_explicit_active_unexpired_assignment_or_admin_capability | — | — | active |
 | POST | `/api/relationship-pilot/enrollments` | authenticated:parent,student,researcher,supervisor,admin | self_or_explicit_active_unexpired_assignment_or_admin_capability | — | — | active |
 | GET | `/api/relationship-pilot/enrollments/<enrollment_id>` | authenticated:parent,student,researcher,supervisor,admin | self_or_explicit_active_unexpired_assignment_or_admin_capability | — | — | active |

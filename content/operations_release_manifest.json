@@ -143,8 +143,8 @@
     {
       "artifact_type": "capability_registry",
       "path": "content/operations_capability_registry.json",
-      "sha256": "06a03b9a50de2ef48050d21956b478e3cb6b7e9577e7e7e980e43300e2a1ee95",
-      "size_bytes": 96710
+      "sha256": "095752aee5b36f85b7a198951ec3354a1bd204ad227f76e1ae22dbfc13ac11ec",
+      "size_bytes": 96809
     }
   ],
   "fixed_replay_suites": [
