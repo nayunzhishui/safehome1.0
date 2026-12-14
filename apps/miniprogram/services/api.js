@@ -102,7 +102,7 @@ const API_ENDPOINTS = {
  commerceEntitlementsMe: CO + "entitlements/me", commerceMockPay: CO + "mock/pay",
  contentMapNextStep: CM + "next-step", contentMapLibrary: CM + "library", contentMapPhrases: CM + "phrases",
  contentMapPosters: CM + "posters", contentMapScaleExplainers: CM + "scale-explainers", contentMapWritingFeedback: CM + "writing-feedback",
- homeBootstrap: A + "home/bootstrap", triageClusters: CM + "triage-clusters",
+ homeBootstrap: A + "home/bootstrap", nextLightStep: A + "home/next-light-step", triageClusters: CM + "triage-clusters",
  perfectionismState: A + "perfectionism/state", perfectionismStateMerge: A + "perfectionism/state/merge",
  peerResonance: A + "insights/peer-resonance", safetyState: SF + "state", safetyConfirmCard: SF + "confirm-card", safetyResumeNormal: SF + "resume-normal",
  privacySelfDeleteRequest: PR + "self-delete/request", privacySelfDeleteCancel: PR + "self-delete/cancel", privacySelfDeleteStatus: PR + "self-delete/status",
@@ -227,6 +227,12 @@ function createSafeHomeApi(options = {}) {
    if (d) q.window_days = d;
    if (typeof rt === "number" && Number.isFinite(rt)) q.current_tension = Math.max(0, Math.min(10, Math.round(rt)));
    return request(`${E.inkScroll}${queryString(q)}`, auth);
+  },
+  getNextLightStep(p = {}) {
+   const q = {}, o = p && typeof p === "object" ? p : {}, st = String(o.child_stage || "").trim().toLowerCase(), rt = o.current_tension;
+   if (st === "all" || st === "preschool" || st === "primary" || st === "teen") q.child_stage = st;
+   if (typeof rt === "number" && Number.isFinite(rt)) q.current_tension = Math.max(0, Math.min(10, Math.round(rt)));
+   return request(`${E.nextLightStep}${queryString(q)}`, auth);
   },
   getMessage: (id, p = {}) => getU(`${E.messages}/${enc(id)}`, p),
   getCardDetail: (id) => request(`${E.cards}/${enc(String(id || ""))}`),

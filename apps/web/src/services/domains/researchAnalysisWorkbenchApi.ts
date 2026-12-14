@@ -92,6 +92,50 @@ export interface DeleteResearchArtifactResult {
   idempotent?: boolean;
 }
 
+export interface WorkshopRetentionD7Summary {
+  definition: string;
+  suppressed: boolean;
+  denominator: number | null;
+  numerator: number | null;
+  rate: number | null;
+}
+
+export interface WorkshopRetentionFunnelRow {
+  workshop_key: string;
+  suppressed: boolean;
+  l1_users: number | null;
+  l2_users: number | null;
+  l3_users: number | null;
+  l1_to_l2_rate: number | null;
+  l2_to_l3_rate: number | null;
+}
+
+export interface WorkshopRetentionSnapshotCell {
+  suppressed: boolean;
+  users: number | null;
+}
+
+export interface WorkshopRetentionMasteryRow {
+  workshop_key: string;
+  l1: WorkshopRetentionSnapshotCell;
+  l2: WorkshopRetentionSnapshotCell;
+  l3: WorkshopRetentionSnapshotCell;
+}
+
+export interface WorkshopRetentionMasterySummary {
+  source: "workshop_mastery" | string;
+  definition: string;
+  by_workshop: WorkshopRetentionMasteryRow[];
+}
+
+export interface WorkshopRetentionPayload {
+  privacy_min_n: number;
+  event_source: "product_events" | string;
+  d7_return_within_7d: WorkshopRetentionD7Summary;
+  workshop_funnel: WorkshopRetentionFunnelRow[];
+  mastery_snapshot_summary: WorkshopRetentionMasterySummary;
+}
+
 function clampInteger(
   value: number | undefined,
   fallback: number,
@@ -127,6 +171,15 @@ export const researchAnalysisWorkbenchApi = {
     return requestDomainJson<GroupInsightsPayload>(`/api/research/group-insights${query}`, {
       signal: options.signal,
       fallbackMessage: "群体趋势洞察暂时无法读取，请稍后重试。",
+    });
+  },
+
+  getWorkshopRetention(
+    options: { signal?: AbortSignal } = {},
+  ): Promise<WorkshopRetentionPayload> {
+    return requestDomainJson<WorkshopRetentionPayload>("/api/admin/research/workshop-retention", {
+      signal: options.signal,
+      fallbackMessage: "工坊留存聚合观测暂时无法读取，请稍后重试。",
     });
   },
 

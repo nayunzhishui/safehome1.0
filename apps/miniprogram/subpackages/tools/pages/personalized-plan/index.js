@@ -3,6 +3,7 @@ const { createSafeHomeApi } = require("../../../../services/api");
 const { getAuthUser, isLoggedIn, requireLogin, captureAuthSession, isCurrentAuthSession } = require("../../../../utils/authGuard");
 const { firstSentence } = require("../../../../utils/card-text");
 const { getPlatform } = require("../../../../utils/commerce");
+const { dialNumber } = require("../../../../utils/crisisContent");
 const safetyState = require("../../../../utils/safetyState");
 const { evaluateOfflineRisk } = require("../../../../utils/generatedRiskRules");
 const {
@@ -341,6 +342,114 @@ function buildQuoteState(logs = []) {
   };
 }
 
+const DEFAULT_DK09_HOTLINES = [
+  { number: "12356", official_name: "全国心理援助热线" },
+  { number: "120", official_name: "医疗急救" },
+  { number: "110", official_name: "报警求助" },
+  { number: "12338", official_name: "妇联维权热线" },
+];
+
+function extractQueryParam(route, key) {
+  const m = String(route || "").match(new RegExp(`[?&]${key}=([^&]+)`));
+  return m ? safeDecodeQuery(m[1]).trim() : "";
+}
+
+function mapNextLightStepRoute(step) {
+  if (!step || typeof step !== "object") return "";
+  const kind = String(step.kind || "").trim().toLowerCase();
+  if (kind === "grounding" || String(step.route || "").trim() === "/emergency") {
+    return "/pages/emergency-guide/index";
+  }
+  if (kind === "workshop") {
+    const wsKey = String(step.workshop_key || extractQueryParam(step.route, "workshop") || "").trim();
+    const rawTier = String(step.tier || extractQueryParam(step.route, "tier") || "l1").trim().toLowerCase();
+    const tier = rawTier === "l2" || rawTier === "l3" ? rawTier : "l1";
+    if (!wsKey) return "/subpackages/workshops/pages/workshop-hub/index";
+    return `/subpackages/workshops/pages/workshop-hub/index?workshop=${encodeURIComponent(wsKey)}&tier=${encodeURIComponent(tier)}`;
+  }
+  if (kind === "card") {
+    const cardId = String(step.card_id || extractQueryParam(step.route, "card_id") || "").trim();
+    if (!cardId) return "/pages/training/index";
+    const enc = encodeURIComponent(cardId);
+    return `/pages/training-card/index?cardId=${enc}&card_id=${enc}`;
+  }
+  return "";
+}
+
+function formatNextLightStepKindLabel(step) {
+  const kind = String((step && step.kind) || "").trim().toLowerCase();
+  if (kind === "workshop") {
+    const tier = String((step && step.tier) || "").trim().toLowerCase();
+    if (tier === "l3") return "工坊沉淀";
+    if (tier === "l2") return "工坊深化";
+    return "工坊入门";
+  }
+  if (kind === "card") return "顺手微卡";
+  return "安全着陆";
+}
+
+function normalizeNextLightStepItem(step) {
+  if (!step || typeof step !== "object") return null;
+  const title = sanitizeVisibleText(String(step.title || "").trim());
+  const rationale = sanitizeVisibleText(String(step.rationale_cn || "").trim());
+  const routeUrl = mapNextLightStepRoute(step);
+  if (!title || !routeUrl) return null;
+  const measured = typeof step.measured_count === "number" && Number.isFinite(step.measured_count)
+    ? Math.floor(step.measured_count)
+    : 0;
+  const hasDelta = step.avg_cooling_delta !== null && step.avg_cooling_delta !== undefined && step.avg_cooling_delta !== "";
+  const delta = hasDelta ? Number(step.avg_cooling_delta) : null;
+  const coolingBadge = measured > 0 && delta !== null && Number.isFinite(delta) && delta > 0
+    ? `实测均降 ${Number(delta.toFixed(1))} 分（${measured} 次）`
+    : "";
+  return {
+    id: `${step.kind || "step"}-${step.card_id || step.workshop_key || title}`,
+    kind: String(step.kind || ""),
+    kindLabel: formatNextLightStepKindLabel(step),
+    title,
+    rationale,
+    coolingBadge,
+    routeUrl,
+  };
+}
+
+function normalizeNextLightStepPayload(raw) {
+  if (!raw || typeof raw !== "object") return { quiet: false, data: null };
+  if (raw.quiet_safety_mode === true) {
+    const rawHotlines = Array.isArray(raw.hotlines) && raw.hotlines.length
+      ? raw.hotlines
+          .map((item) => ({
+            number: String((item && item.number) || "").replace(/[^\d]/g, ""),
+            official_name: sanitizeVisibleText(String((item && item.official_name) || "").trim()),
+          }))
+          .filter((item) => item.number && item.official_name)
+      : [];
+    return {
+      quiet: true,
+      data: {
+        message: sanitizeVisibleText(String(raw.message || "").trim())
+          || "先不用做练习。可以去一个安全的地方，找信任的人陪一会儿。",
+        groundingCopy: sanitizeVisibleText(String((raw.primary_step && raw.primary_step.rationale_cn) || "").trim())
+          || "双脚踩稳，慢慢呼气。如果此刻有人身危险，请立即拨打 110 或 120。",
+        hotlines: rawHotlines.length ? rawHotlines : DEFAULT_DK09_HOTLINES,
+      },
+    };
+  }
+  const primaryStep = normalizeNextLightStepItem(raw.primary_step);
+  if (!primaryStep) return { quiet: false, data: null };
+  const secondarySteps = (Array.isArray(raw.secondary_steps) ? raw.secondary_steps : [])
+    .map(normalizeNextLightStepItem)
+    .filter(Boolean)
+    .slice(0, 2);
+  return {
+    quiet: false,
+    data: {
+      primaryStep,
+      secondarySteps,
+    },
+  };
+}
+
 const initialCapabilityView = buildCapabilityWorkshops("body", {});
 const initialSlotPicker = buildGroupedSlotPicker([], "body", [], DEFAULT_SLOT_CATALOG, []);
 const initialTriggerSuggestions = extractTriggerChipsFromDeepReport(null, "all");
@@ -349,6 +458,9 @@ Page({
   data: {
     uiThemeClass: getUiThemeClass(),
     isMinimalTheme: getUiTheme() === THEME_MINIMAL,
+    activeChildStage: loadChildStage() || "all",
+    nextLightStep: null,
+    nextLightStepQuiet: false,
     viewTab: "rhythm",
     twoWeekRange: formatTwoWeekRange(new Date()),
     practiceLogs: [],
@@ -477,6 +589,7 @@ Page({
     this._reminderReqId = (this._reminderReqId || 0) + 1;
     this._anchorsReqId = (this._anchorsReqId || 0) + 1;
     this._deepReportReqId = (this._deepReportReqId || 0) + 1;
+    this._nextLightStepReqId = (this._nextLightStepReqId || 0) + 1;
   },
 
   onUnload() {
@@ -523,6 +636,8 @@ Page({
       this.setData({
         loading: false,
         needsLogin: true,
+        nextLightStep: null,
+        nextLightStepQuiet: false,
         plan: null,
         planItems: [],
         nextActionUrl: "",
@@ -562,6 +677,8 @@ Page({
       this._cloudVersion = 0;
       this._cardTitleMap = { ...DEFAULT_CARD_TITLES };
       this.setData({
+        nextLightStep: null,
+        nextLightStepQuiet: false,
         plan: null,
         planItems: [],
         nextActionUrl: "",
@@ -630,6 +747,7 @@ Page({
     }
 
     this.setData({
+      activeChildStage: childStageId || "all",
       planAnchors: { ...localSlotState, anchors: [] },
       ifThenAnchors: mergedLocalAnchors,
       workshopMastery: localMastery,
@@ -643,6 +761,7 @@ Page({
     });
 
     this.loadPlan();
+    this.loadNextLightStep();
     this.loadWorkbenchCloudState();
     this.loadTriggerSuggestions();
     this.loadNotificationConfig();
@@ -670,6 +789,7 @@ Page({
       }
       if (!this.data.plan) {
         this.loadPlan();
+        this.loadNextLightStep();
         this.loadWorkbenchCloudState();
         this.loadTriggerSuggestions();
         this.loadNotificationConfig();
@@ -692,6 +812,52 @@ Page({
       slotGroups: grouped.groups,
       weekSlots: buildSlotViews(selectedCardIds, this._cardTitleMap, coolingMap),
     };
+  },
+
+  loadNextLightStep() {
+    if (this._disposed || typeof api.getNextLightStep !== "function") return;
+    const authUser = getAuthUser();
+    if (!authUser || !authUser.id || !isLoggedIn()) {
+      this.setData({ nextLightStep: null, nextLightStepQuiet: false });
+      return;
+    }
+    const session = captureAuthSession();
+    const reqId = this._nextLightStepReqId = (this._nextLightStepReqId || 0) + 1;
+    api
+      .getNextLightStep({ child_stage: this.data.activeChildStage || "all" })
+      .then((res) => {
+        if (this._disposed || reqId !== this._nextLightStepReqId || !isCurrentAuthSession(session)) return;
+        const normalized = normalizeNextLightStepPayload(res);
+        this.setData({
+          nextLightStep: normalized.data,
+          nextLightStepQuiet: normalized.quiet,
+        });
+      })
+      .catch(() => {
+        if (this._disposed || reqId !== this._nextLightStepReqId || !isCurrentAuthSession(session)) return;
+        this.setData({ nextLightStep: null, nextLightStepQuiet: false });
+      });
+  },
+
+  openNextLightStep(event) {
+    const url = String(
+      (event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.url) || "",
+    ).trim();
+    if (!url) return;
+    if (url === "/pages/emergency-guide/index") {
+      navigateCrisis();
+      return;
+    }
+    vibrateLight();
+    navigateSafe(url);
+  },
+
+  dialNextStepHotline(event) {
+    const number = String(
+      (event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.number) || "",
+    ).trim();
+    if (!number) return;
+    dialNumber(number);
   },
 
   loadWorkbenchCloudState() {

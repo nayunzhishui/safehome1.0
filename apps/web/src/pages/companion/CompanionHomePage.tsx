@@ -7,6 +7,7 @@ import { motion } from "motion/react";
 import { AppLink, navigate, useLocationState } from "../../router";
 import {
   getAuthSessionRevision,
+  getToken,
   getUser,
   subscribeAuthSession,
 } from "../../services/authState";
@@ -19,6 +20,7 @@ import {
   getCachedQuickCards,
   getEmotionThermometerDay,
   getHomeBootstrap,
+  getNextLightStep,
   getQuickCardsMerged,
   getSavedChannelAttribution,
   getTodayJourney,
@@ -34,6 +36,10 @@ import {
   type HomeBootstrapResponse,
   type MergedQuickCard,
   type MergedQuickCardsBundle,
+  type NextLightStepChildStage,
+  type NextLightStepHotlineItem,
+  type NextLightStepItem,
+  type NextLightStepResponse,
   type TodayJourneyResponse,
 } from "../../services/domains/parentCompanionApi";
 import {
@@ -51,6 +57,61 @@ import {
 import { SpringNumberTicker } from "../../components/SpringNumberTicker";
 
 const DIARY_DRAFT_STORAGE_PREFIX = "safehome:resilientDraft:diary:general";
+const CHILD_STAGE_STORAGE_KEY = "safehome:perfectionismChildStage";
+
+const NEXT_STEP_FALLBACK_HOTLINES: readonly NextLightStepHotlineItem[] = [
+  { number: "12356", official_name: "全国心理援助热线" },
+  { number: "120", official_name: "医疗急救" },
+  { number: "110", official_name: "报警求助" },
+  { number: "12338", official_name: "妇联维权热线" },
+];
+
+function readLocalChildStage(): NextLightStepChildStage {
+  if (typeof window === "undefined") return "all";
+  try {
+    const raw = String(window.localStorage.getItem(CHILD_STAGE_STORAGE_KEY) || "")
+      .trim()
+      .toLowerCase();
+    if (raw === "preschool" || raw === "primary" || raw === "teen") {
+      return raw;
+    }
+  } catch {
+    // ignore storage access issues
+  }
+  return "all";
+}
+
+function resolveNextStepRoute(step: NextLightStepItem): string {
+  if (step.kind === "grounding") return "/emergency";
+  if (step.kind === "workshop" && step.workshop_key) {
+    const tierParam = step.tier ? `&tier=${encodeURIComponent(step.tier)}` : "";
+    return `/companion/topic?workshop=${encodeURIComponent(step.workshop_key)}${tierParam}`;
+  }
+  return step.route || "/companion/training";
+}
+
+function formatNextStepKindLabel(step: NextLightStepItem): string {
+  if (step.kind === "workshop") {
+    if (step.tier === "l3") return "工坊沉淀";
+    if (step.tier === "l2") return "工坊深化";
+    return "工坊入门";
+  }
+  if (step.kind === "card") return "顺手微卡";
+  return "安全着陆";
+}
+
+function formatNextStepCoolingBadge(step: NextLightStepItem): string {
+  if (
+    typeof step.measured_count !== "number" ||
+    step.measured_count <= 0 ||
+    typeof step.avg_cooling_delta !== "number" ||
+    !Number.isFinite(step.avg_cooling_delta) ||
+    step.avg_cooling_delta <= 0
+  ) {
+    return "";
+  }
+  return `实测均降 ${Number(step.avg_cooling_delta.toFixed(1))} 分（${step.measured_count} 次）`;
+}
 
 interface LocalDiaryDraftSummary {
   savedAt: string;
@@ -193,10 +254,14 @@ export function CompanionHomePage() {
   const [recentCheckins, setRecentCheckins] = useState<CheckinRecord[]>([]);
   const [overviewLoading, setOverviewLoading] = useState(false);
   const [overviewError, setOverviewError] = useState("");
+  const [nextStep, setNextStep] = useState<NextLightStepResponse | null>(null);
+  const [nextStepLoading, setNextStepLoading] = useState(false);
 
   const mountedRef = useRef(true);
   const journeyReqSeqRef = useRef(0);
   const overviewReqSeqRef = useRef(0);
+  const nextStepReqSeqRef = useRef(0);
+  const nextStepAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -299,10 +364,63 @@ export function CompanionHomePage() {
     });
   }, [userId]);
 
+  const loadNextLightStep = useCallback(
+    (tensionOverride?: number) => {
+      const seq = ++nextStepReqSeqRef.current;
+      nextStepAbortRef.current?.abort();
+      if (!userId || !getToken()) {
+        setNextStep(null);
+        setNextStepLoading(false);
+        return;
+      }
+      const controller = new AbortController();
+      nextStepAbortRef.current = controller;
+      setNextStepLoading(true);
+      getNextLightStep(
+        {
+          child_stage: readLocalChildStage(),
+          current_tension: tensionOverride,
+        },
+        { signal: controller.signal },
+      )
+        .then((res) => {
+          if (!mountedRef.current || seq !== nextStepReqSeqRef.current) return;
+          setNextStep(res);
+          setNextStepLoading(false);
+        })
+        .catch(() => {
+          if (!mountedRef.current || seq !== nextStepReqSeqRef.current) return;
+          setNextStepLoading(false);
+        });
+    },
+    [userId],
+  );
+
   useEffect(() => {
     loadJourney();
     loadOverview();
   }, [loadJourney, loadOverview]);
+
+  useEffect(() => {
+    if (!userId || !getToken()) {
+      setNextStep(null);
+      setNextStepLoading(false);
+      return undefined;
+    }
+    if (!sliderTouched) {
+      loadNextLightStep(undefined);
+      return () => {
+        nextStepAbortRef.current?.abort();
+      };
+    }
+    const timer = window.setTimeout(() => {
+      loadNextLightStep(intensity);
+    }, 240);
+    return () => {
+      window.clearTimeout(timer);
+      nextStepAbortRef.current?.abort();
+    };
+  }, [userId, sliderTouched, intensity, loadNextLightStep]);
 
   // Refresh journey & bootstrap count automatically after user reads a message in Inbox Drawer
   useEffect(() => {
@@ -367,6 +485,7 @@ export function CompanionHomePage() {
         setThermoSaveSeq((prev) => prev + 1);
       }
       loadOverview();
+      loadNextLightStep(intensity);
     } catch (err: unknown) {
       if (!mountedRef.current) return;
       setThermoSaveError(err instanceof Error ? err.message : "这次温度记录暂时没保存成功，请稍后再试。");
@@ -409,7 +528,14 @@ export function CompanionHomePage() {
   const isHighTension = intensity >= 8 || hasHighRiskSignal;
   const latestThermoHighTension =
     latestThermo?.intensity_level != null && Number(latestThermo.intensity_level) >= 8;
-  const showInkScrollEntry = !isHighTension && !latestThermoHighTension;
+  const isNextStepQuiet = Boolean(
+    nextStep?.quiet_safety_mode || isHighTension || latestThermoHighTension,
+  );
+  const quietHotlines =
+    nextStep?.hotlines && nextStep.hotlines.length > 0
+      ? nextStep.hotlines
+      : NEXT_STEP_FALLBACK_HOTLINES;
+  const showInkScrollEntry = !isNextStepQuiet;
   const thermoBand = resolveTemperatureBand(intensity);
   const thermoPct = `${(intensity / 10) * 100}%`;
 
@@ -438,7 +564,7 @@ export function CompanionHomePage() {
     <CompanionShell
       title={`${greeting}，${user?.nickname || user?.username || "先照顾好此刻的自己"}`}
       subtitle={`${dateText}，挑一件最顺手的小步开始`}
-      disableEffects={hasHighRiskSignal}
+      disableEffects={hasHighRiskSignal || isNextStepQuiet}
       unreadCountOverride={unreadOverride}
     >
       {channelInfo ? (
@@ -852,6 +978,126 @@ export function CompanionHomePage() {
           </AppLink>
         </section>
       </div>
+
+      {/* Evidence-Based Next-Light-Step Rice-Paper Slip (strict pure-white safety lock when quiet/high tension) */}
+      {isNextStepQuiet ? (
+        <section
+          className="s17-next-step-quiet"
+          role="alert"
+          aria-labelledby="home-next-step-quiet-heading"
+          data-quiet-safety="true"
+        >
+          <span className="s17-next-step-quiet-kicker">安全优先</span>
+          <h2 id="home-next-step-quiet-heading" className="s17-next-step-quiet-title">
+            先不用做练习，先把眼下的安全与呼吸放在第一位
+          </h2>
+          <p className="s17-next-step-quiet-copy">
+            {nextStep?.message || "先不用做练习。可以去一个安全的地方，找信任的人陪一会儿。"}
+          </p>
+          <p className="s17-next-step-quiet-grounding">
+            {nextStep?.primary_step?.rationale_cn ||
+              "双脚踩稳，慢慢呼气。如果此刻有人身危险，请立即拨打 110 或 120。"}
+          </p>
+          <div className="s17-next-step-hotlines" aria-label="官方求助热线">
+            {quietHotlines.map((line) => (
+              <a
+                key={line.number}
+                href={`tel:${line.number}`}
+                className="s17-next-step-hotline-item"
+              >
+                <strong className="s17-next-step-hotline-num cp-tabular-nums">{line.number}</strong>
+                <span className="s17-next-step-hotline-name">{line.official_name}</span>
+              </a>
+            ))}
+          </div>
+          <div className="cp-row cp-row-tight">
+            <AppLink to="/emergency" className="cp-btn cp-btn-danger cp-btn-sm">
+              打开紧急求助
+            </AppLink>
+          </div>
+        </section>
+      ) : user ? (
+        nextStep?.primary_step ? (
+          <section
+            className="s17-next-step-slip"
+            aria-labelledby="home-next-step-heading"
+          >
+            <div className="s17-next-step-head">
+              <div className="s17-next-step-tags">
+                <span className="s17-next-step-kicker">此刻顺手的一小步</span>
+                <span className="s17-next-step-kind-pill">
+                  {formatNextStepKindLabel(nextStep.primary_step)}
+                </span>
+                {formatNextStepCoolingBadge(nextStep.primary_step) ? (
+                  <span className="s17-next-step-cool-pill cp-tabular-nums">
+                    {formatNextStepCoolingBadge(nextStep.primary_step)}
+                  </span>
+                ) : null}
+              </div>
+              <AppLink
+                to={resolveNextStepRoute(nextStep.primary_step)}
+                className="cp-btn cp-btn-secondary cp-btn-sm lp-ripple-host"
+                onClick={(event) => spawnWatercolorRipple(event, "celadon")}
+              >
+                去试试这一步
+              </AppLink>
+            </div>
+            <div className="s17-next-step-body">
+              <h2 id="home-next-step-heading" className="s17-next-step-title">
+                {nextStep.primary_step.title}
+              </h2>
+              <p className="s17-next-step-rationale">{nextStep.primary_step.rationale_cn}</p>
+            </div>
+            {nextStep.secondary_steps && nextStep.secondary_steps.length > 0 ? (
+              <div className="s17-next-step-secondary" aria-label="另外两件顺手备选">
+                <span className="s17-next-step-secondary-label">也可以换着试</span>
+                <div className="s17-next-step-secondary-list">
+                  {nextStep.secondary_steps.slice(0, 2).map((step, idx) => (
+                    <AppLink
+                      key={`${step.kind}-${step.card_id || step.workshop_key || idx}`}
+                      to={resolveNextStepRoute(step)}
+                      className="s17-next-step-secondary-link"
+                    >
+                      <span className="s17-next-step-secondary-tag">
+                        {formatNextStepKindLabel(step)}
+                      </span>
+                      <span className="s17-next-step-secondary-title">{step.title}</span>
+                      <RightArrowIcon />
+                    </AppLink>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </section>
+        ) : nextStepLoading ? (
+          <section className="s17-next-step-slip s17-next-step-slip--loading" aria-live="polite">
+            <span className="s17-next-step-kicker">此刻顺手的一小步</span>
+            <p className="cp-help cp-copy-flush">正在结合你近期实测记录整理眼下最轻的一步…</p>
+          </section>
+        ) : null
+      ) : (
+        <section className="s17-next-step-slip s17-next-step-slip--guest" aria-labelledby="home-next-step-guest-heading">
+          <div className="s17-next-step-head">
+            <div className="s17-next-step-body">
+              <span className="s17-next-step-kicker">此刻顺手的一小步</span>
+              <h2 id="home-next-step-guest-heading" className="s17-next-step-title">
+                开口前留三秒，或挑一间松动工坊轻起步
+              </h2>
+              <p className="s17-next-step-rationale">
+                登录后，这里会按你实测降温有效的练卡、工坊进阶位置与高频时段，整理最省力的一步建议。
+              </p>
+            </div>
+            <div className="cp-row cp-row-tight">
+              <AppLink to="/login" className="cp-btn cp-btn-secondary cp-btn-sm">
+                登录同步建议
+              </AppLink>
+              <AppLink to="/companion/topic" className="cp-btn cp-btn-ghost cp-btn-sm">
+                逛逛工坊
+              </AppLink>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Restrained Rice-Paper Entry Strip to Handscroll (hidden on high-tension >= 8 or high-risk) */}
       {showInkScrollEntry ? (

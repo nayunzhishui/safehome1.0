@@ -1676,6 +1676,76 @@ export function getInkScroll(params: GetInkScrollParams = {}): Promise<InkScroll
 }
 
 /* ==========================================================================
+   循证下一步轻建议只读契约（S17-09 / S17-10b）
+   GET /api/home/next-light-step?child_stage=all|preschool|primary|teen&current_tension=0..10
+   ========================================================================== */
+
+export type NextLightStepChildStage = "all" | "preschool" | "primary" | "teen";
+export type NextLightStepTier = "l1" | "l2" | "l3";
+
+export interface NextLightStepItem {
+  kind: "card" | "workshop" | "grounding";
+  card_id?: string;
+  workshop_key?: string;
+  tier?: NextLightStepTier;
+  title: string;
+  route: string;
+  rationale_cn: string;
+  avg_cooling_delta?: number | null;
+  measured_count?: number;
+}
+
+export interface NextLightStepHotlineItem {
+  number: string;
+  official_name: string;
+}
+
+export interface NextLightStepResponse {
+  quiet_safety_mode: boolean;
+  child_stage?: NextLightStepChildStage | string;
+  primary_step: NextLightStepItem;
+  secondary_steps: NextLightStepItem[];
+  avg_cooling_delta?: number | null;
+  message?: string;
+  hotlines?: NextLightStepHotlineItem[];
+}
+
+export interface GetNextLightStepParams {
+  child_stage?: NextLightStepChildStage | string;
+  current_tension?: number;
+}
+
+const VALID_NEXT_LIGHT_STEP_STAGES = new Set<NextLightStepChildStage>([
+  "all",
+  "preschool",
+  "primary",
+  "teen",
+]);
+
+export function getNextLightStep(
+  params: GetNextLightStepParams = {},
+  options: { signal?: AbortSignal } = {},
+): Promise<NextLightStepResponse> {
+  const rawStage = String(params.child_stage || "")
+    .trim()
+    .toLowerCase() as NextLightStepChildStage;
+  const childStage = VALID_NEXT_LIGHT_STEP_STAGES.has(rawStage) ? rawStage : undefined;
+  const rawTension = params.current_tension;
+  const currentTension =
+    typeof rawTension === "number" && Number.isFinite(rawTension)
+      ? Math.max(0, Math.min(10, Math.round(rawTension)))
+      : undefined;
+  const query = buildQuery({
+    child_stage: childStage,
+    current_tension: currentTension,
+  });
+  return requestDomainJson<NextLightStepResponse>(`/api/home/next-light-step${query}`, {
+    signal: options.signal,
+    fallbackMessage: "此刻的下一步建议暂时没加载出来，请稍后再试。",
+  });
+}
+
+/* ==========================================================================
    支持性测评历次记录纵向对比（P7-02 / P7-06）
    GET /api/assessment-results/history?worksheet_id=<id>&limit=20
    ========================================================================== */

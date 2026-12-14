@@ -1029,3 +1029,171 @@ page {
   color: var(--p3-primary);
   font-weight: 500;
 }
+
+/* S17-10b: 循证下一步轻建议卡与纯白零装饰静音安全卡（严格零裸色、零渐变、>=26rpx、无粗体、>=88rpx 触控） */
+.plan-next-step-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.plan-next-step__tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.plan-next-step__kind {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44rpx;
+  padding: 4rpx 16rpx;
+  border-radius: var(--p3-radius-capsule);
+  background: var(--p3-journal-paper);
+  color: var(--p3-journal-ink-soft);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.plan-next-step__title {
+  color: var(--p3-ink);
+  font-family: var(--p3-font-serif-open);
+  font-size: 34rpx;
+  line-height: 48rpx;
+  font-weight: 500;
+}
+
+.plan-next-step__rationale {
+  color: var(--p3-journal-ink-soft);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+.plan-next-step__alts {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  padding-top: 16rpx;
+  border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash);
+}
+
+.plan-next-step__alt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.plan-next-step__alt-btn {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  width: 100%;
+  min-height: 88rpx;
+  padding: 16rpx 20rpx;
+  border: none;
+  border-radius: 18rpx;
+  background: var(--p3-journal-paper);
+  text-align: left;
+}
+
+.plan-next-step__alt-kind {
+  flex: 0 0 auto;
+  color: var(--p3-primary);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.plan-next-step__alt-title {
+  flex: 1 0 0;
+  min-width: 0;
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 40rpx;
+  font-weight: 500;
+}
+
+/* 纯白零装饰安全锁卡 */
+.plan-quiet-safety-card {
+  display: flex;
+  flex-direction: column;
+  gap: 18rpx;
+  padding: 32rpx 28rpx;
+  border-radius: var(--p3-radius-sheet);
+  border: 2rpx solid var(--p3-risk-line);
+  background: var(--p3-on-primary);
+}
+
+.plan-quiet-safety__kicker {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44rpx;
+  padding: 4rpx 18rpx;
+  border-radius: var(--p3-radius-capsule);
+  border: 2rpx solid var(--p3-risk-line);
+  background: var(--p3-on-primary);
+  color: var(--p3-risk-ink);
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+}
+
+.plan-quiet-safety__title {
+  color: var(--p3-risk-ink);
+  font-size: 32rpx;
+  line-height: 46rpx;
+  font-weight: 600;
+}
+
+.plan-quiet-safety__body {
+  color: var(--p3-ink);
+  font-size: 28rpx;
+  line-height: 44rpx;
+}
+
+.plan-quiet-safety__grounding {
+  color: var(--p3-journal-ink-soft);
+  font-size: 26rpx;
+  line-height: 42rpx;
+}
+
+.plan-quiet-hotlines {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12rpx;
+}
+
+.plan-quiet-hotline-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4rpx;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 96rpx;
+  padding: 16rpx 18rpx;
+  border-radius: 16rpx;
+  border: 2rpx solid var(--p3-hairline);
+  background: var(--p3-on-primary);
+  text-align: left;
+}
+
+.plan-quiet-hotline__num {
+  color: var(--p3-risk-ink);
+  font-size: 32rpx;
+  line-height: 42rpx;
+  font-weight: 600;
+}
+
+.plan-quiet-hotline__name {
+  color: var(--p3-ink);
+  font-size: 26rpx;
+  line-height: 36rpx;
+}

@@ -293,14 +293,27 @@ export const InkParticleCanvas = forwardRef<InkParticleCanvasHandle, InkParticle
     const isIntersectingRef = useRef<boolean>(true);
     const seedCounterRef = useRef<number>(1);
     const lastKeyRef = useRef<number | string | null | undefined>(undefined);
+    const lastPaintRef = useRef<number>(0);
+    const sizeRef = useRef<{ width: number; height: number }>({ width: 0, height: 0 });
     const lockedRef = useRef<boolean>(locked);
     lockedRef.current = locked;
+
+    const measureCanvas = useCallback(() => {
+      const canvas = canvasRef.current;
+      if (!canvas) return sizeRef.current;
+      const rect = canvas.getBoundingClientRect();
+      const width = Math.max(1, Math.round(rect.width));
+      const height = Math.max(1, Math.round(rect.height));
+      sizeRef.current = { width, height };
+      return sizeRef.current;
+    }, []);
 
     const stopLoop = useCallback((clearPixels: boolean) => {
       if (rafIdRef.current) {
         window.cancelAnimationFrame(rafIdRef.current);
         rafIdRef.current = 0;
       }
+      lastPaintRef.current = 0;
       if (clearPixels) {
         burstsRef.current = [];
         const canvas = canvasRef.current;
@@ -329,15 +342,37 @@ export const InkParticleCanvas = forwardRef<InkParticleCanvasHandle, InkParticle
         burstsRef.current = [];
         return;
       }
+
+      // Snappy ~60fps during initial burst launch (<= 260ms), smoothly throttled to ~30fps (~33ms) during gentle fade tail.
+      let hasFreshLaunch = false;
+      for (let b = 0; b < burstsRef.current.length; b += 1) {
+        const elapsed = now - burstsRef.current[b].startAt;
+        if (elapsed >= 0 && elapsed < 260) {
+          hasFreshLaunch = true;
+          break;
+        }
+      }
+      const minFrameDeltaMs = hasFreshLaunch ? 16 : 33;
+      if (lastPaintRef.current > 0 && now - lastPaintRef.current < minFrameDeltaMs) {
+        if (burstsRef.current.length > 0) {
+          rafIdRef.current = window.requestAnimationFrame(paintFrame);
+        }
+        return;
+      }
+      lastPaintRef.current = now;
+
       const ctx = canvas.getContext("2d");
       if (!ctx) {
         burstsRef.current = [];
         return;
       }
 
-      const rect = canvas.getBoundingClientRect();
-      const width = Math.max(1, Math.round(rect.width));
-      const height = Math.max(1, Math.round(rect.height));
+      let { width, height } = sizeRef.current;
+      if (width <= 1 || height <= 1) {
+        const measured = measureCanvas();
+        width = measured.width;
+        height = measured.height;
+      }
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const pixelW = Math.round(width * dpr);
       const pixelH = Math.round(height * dpr);
@@ -433,9 +468,10 @@ export const InkParticleCanvas = forwardRef<InkParticleCanvasHandle, InkParticle
       if (remaining.length > 0) {
         rafIdRef.current = window.requestAnimationFrame(paintFrame);
       } else {
+        lastPaintRef.current = 0;
         ctx.clearRect(0, 0, width, height);
       }
-    }, []);
+    }, [measureCanvas]);
 
     const ensureLoopRunning = useCallback(() => {
       if (
@@ -456,6 +492,8 @@ export const InkParticleCanvas = forwardRef<InkParticleCanvasHandle, InkParticle
         if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
         if (!isIntersectingRef.current) return;
 
+        measureCanvas();
+        lastPaintRef.current = 0;
         const nextKind = opts?.kind ?? kind;
         const nextOrigin = opts?.origin !== undefined ? opts.origin : origin;
         const now = typeof performance !== "undefined" ? performance.now() : Date.now();
@@ -467,7 +505,7 @@ export const InkParticleCanvas = forwardRef<InkParticleCanvasHandle, InkParticle
         burstsRef.current = kept;
         ensureLoopRunning();
       },
-      [ensureLoopRunning, kind, origin],
+      [ensureLoopRunning, kind, measureCanvas, origin],
     );
 
     useImperativeHandle(
@@ -510,30 +548,47 @@ export const InkParticleCanvas = forwardRef<InkParticleCanvasHandle, InkParticle
       document.addEventListener("visibilitychange", onVisibility);
 
       let observer: IntersectionObserver | null = null;
+      let resizeObserver: ResizeObserver | null = null;
       const canvas = canvasRef.current;
-      if (canvas && typeof IntersectionObserver !== "undefined") {
-        observer = new IntersectionObserver(
-          (entries) => {
-            const entry = entries[0];
-            const visible = Boolean(entry && entry.isIntersecting);
-            isIntersectingRef.current = visible;
-            if (!visible) {
-              stopLoop(false);
-            } else if (burstsRef.current.length > 0) {
-              ensureLoopRunning();
+      if (canvas) {
+        measureCanvas();
+        if (typeof IntersectionObserver !== "undefined") {
+          observer = new IntersectionObserver(
+            (entries) => {
+              const entry = entries[0];
+              const visible = Boolean(entry && entry.isIntersecting);
+              isIntersectingRef.current = visible;
+              if (!visible) {
+                stopLoop(false);
+              } else if (burstsRef.current.length > 0) {
+                ensureLoopRunning();
+              }
+            },
+            { threshold: 0.01 },
+          );
+          observer.observe(canvas);
+        }
+        if (typeof ResizeObserver !== "undefined") {
+          resizeObserver = new ResizeObserver((entries) => {
+            const box = entries[0]?.contentRect;
+            if (box && box.width > 0 && box.height > 0) {
+              sizeRef.current = {
+                width: Math.max(1, Math.round(box.width)),
+                height: Math.max(1, Math.round(box.height)),
+              };
             }
-          },
-          { threshold: 0.01 },
-        );
-        observer.observe(canvas);
+          });
+          resizeObserver.observe(canvas);
+        }
       }
 
       return () => {
         document.removeEventListener("visibilitychange", onVisibility);
         if (observer) observer.disconnect();
+        if (resizeObserver) resizeObserver.disconnect();
         stopLoop(true);
       };
-    }, [ensureLoopRunning, locked, stopLoop]);
+    }, [ensureLoopRunning, locked, measureCanvas, stopLoop]);
 
     if (locked) {
       return null;
@@ -917,6 +972,10 @@ export function InkBreathWave({
       rafId = 0;
       if (!isVisible || document.visibilityState === "hidden") {
         lastTs = 0;
+        return;
+      }
+      if (lastTs > 0 && ts - lastTs < 33) {
+        rafId = window.requestAnimationFrame(tick);
         return;
       }
       if (lastTs > 0) {

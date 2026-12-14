@@ -62,13 +62,7 @@ import {
 import { CompanionShell, triggerQuickCardModal } from "../../components/CompanionShell";
 import { InkBrushUnderline } from "../../components/CompanionMotionFx";
 import { SpringNumberTicker } from "../../components/SpringNumberTicker";
-import { SupportiveSelfReviewTab } from "../../components/SupportiveSelfReviewTab";
-import {
-  PatternMapChartsSection,
-  type DrainSlotAnchorHandoff,
-} from "../../components/growth/PatternMapChartsSection";
-import { CapabilityWorkbenchTab } from "../../components/growth/CapabilityWorkbenchTab";
-import { InkScrollPanel } from "../../components/growth/InkScrollPanel";
+import type { DrainSlotAnchorHandoff } from "../../components/growth/PatternMapChartsSection";
 import { useCapabilityWorkbenchSync } from "../../components/growth/useCapabilityWorkbenchSync";
 import {
   InkParticleCanvas,
@@ -77,6 +71,47 @@ import {
   type InkParticleCanvasHandle,
 } from "../../components/topic/InkWashFx";
 import { DomainApiError } from "../../services/domains/httpClient";
+
+const PatternMapChartsSection = React.lazy(() =>
+  import("../../components/growth/PatternMapChartsSection").then((mod) => ({
+    default: mod.PatternMapChartsSection,
+  })),
+);
+const CapabilityWorkbenchTab = React.lazy(() =>
+  import("../../components/growth/CapabilityWorkbenchTab").then((mod) => ({
+    default: mod.CapabilityWorkbenchTab,
+  })),
+);
+const InkScrollPanel = React.lazy(() =>
+  import("../../components/growth/InkScrollPanel").then((mod) => ({
+    default: mod.InkScrollPanel,
+  })),
+);
+const SupportiveSelfReviewTab = React.lazy(() =>
+  import("../../components/SupportiveSelfReviewTab").then((mod) => ({
+    default: mod.SupportiveSelfReviewTab,
+  })),
+);
+
+function GrowthTabSuspenseFallback({
+  label,
+  quietSafety,
+}: {
+  label: string;
+  quietSafety: boolean;
+}) {
+  return (
+    <div
+      className={`cp-grw-card s17-next-step-skeleton${quietSafety ? " is-quiet" : ""}`}
+      role="status"
+      aria-live="polite"
+    >
+      <div className="s17-next-step-skeleton-line s17-next-step-skeleton-line--title" aria-hidden="true" />
+      <div className="s17-next-step-skeleton-line s17-next-step-skeleton-line--body" aria-hidden="true" />
+      <p className="cp-help cp-copy-flush">正在展开{label}…</p>
+    </div>
+  );
+}
 
 type GrowthTab = "overview" | "weekly" | "deep" | "plan" | "scroll" | "review";
 
@@ -2275,23 +2310,27 @@ export function CompanionGrowthPage() {
 
         {/* TAB 3: 7 / 30 / 90-Day Visual Pattern Map (P16-03 + S17-02 + High-Risk Zero-Chart Lock) */}
         {activeTab === "deep" ? (
-          <PatternMapChartsSection
-            windowDays={deepWindowDays}
-            onChangeWindowDays={handleChangeDeepWindow}
-            enabled={deepReportEnabled}
-            loading={deepLoading}
-            preview={deepPreview}
-            report={deepReport}
-            entitlementRequired={deepEntitlementRequired}
-            paymentReady={deepPaymentReady}
-            generating={generatingDeep}
-            message={deepMessage}
-            highRisk={highRiskSupportFirst}
-            onGenerate={() => void handleGenerateDeepReport()}
-            onImportSeedCards={handleImportSeedCardsToPlan}
-            onCreateAnchorFromSlot={handleCreateAnchorFromSlot}
-            resolveCardTitle={resolveCardTitle}
-          />
+          <React.Suspense
+            fallback={<GrowthTabSuspenseFallback label="模式图谱" quietSafety={highRiskSupportFirst} />}
+          >
+            <PatternMapChartsSection
+              windowDays={deepWindowDays}
+              onChangeWindowDays={handleChangeDeepWindow}
+              enabled={deepReportEnabled}
+              loading={deepLoading}
+              preview={deepPreview}
+              report={deepReport}
+              entitlementRequired={deepEntitlementRequired}
+              paymentReady={deepPaymentReady}
+              generating={generatingDeep}
+              message={deepMessage}
+              highRisk={highRiskSupportFirst}
+              onGenerate={() => void handleGenerateDeepReport()}
+              onImportSeedCards={handleImportSeedCardsToPlan}
+              onCreateAnchorFromSlot={handleCreateAnchorFromSlot}
+              resolveCardTitle={resolveCardTitle}
+            />
+          </React.Suspense>
         ) : null}
 
         {/* TAB 4: Personal Capability & Context Workbench (P16-06 + Astra W08b + S17-02 Drain Slot Handoff) */}
@@ -2451,78 +2490,90 @@ export function CompanionGrowthPage() {
               </section>
             ) : null}
 
-            <CapabilityWorkbenchTab
-              highRiskSupportFirst={highRiskSupportFirst}
-              thisWeekStats={thisWeekStats}
-              focusCapability={focusCapability}
-              onSelectFocusCapability={setFocusCapability}
-              phase={phase}
-              onChangePhase={setPhase}
-              cadence={cadence}
-              onChangeCadence={setCadence}
-              planStatus={planStatus}
-              onChangePlanStatus={setPlanStatus}
-              startDate={startDate}
-              onChangeStartDate={setStartDate}
-              goalText={goalText}
-              onChangeGoalText={setGoalText}
-              savingAssignment={savingAssignment}
-              planMessage={planMessage}
-              onSaveAssignment={(ev) => void handleSaveAssignment(ev)}
-              trainingPlan={trainingPlan}
-              notificationConfig={notificationConfig}
-              anchors={workbenchAnchors}
-              selectedCardIds={selectedCardIds}
-              workshopMastery={workshopMastery}
-              syncStatus={workbenchSyncStatus}
-              onUpsertAnchor={upsertAnchor}
-              onSetAnchorReview={setAnchorReviewStatus}
-              onRemoveAnchor={removeAnchor}
-              onSetSelectedCardIds={setSelectedCardIds}
-              onToggleSelectedCard={toggleSelectedCard}
-              allCards={allCards}
-              effectiveCards={effectiveCards}
-              validOverviewScenes={workbenchOverviewScenes}
-              resolveCardTitle={resolveCardTitle}
-              myGoals={myGoals}
-              newGoalScene={newGoalScene}
-              onChangeNewGoalScene={setNewGoalScene}
-              newGoalText={newGoalText}
-              onChangeNewGoalText={(txt) => {
-                setNewGoalText(txt);
-                setGoalNotice("");
-              }}
-              savingGoal={savingGoal}
-              goalNotice={goalNotice}
-              goalReleaseSeq={goalReleaseSeq}
-              onCreateGoal={(ev) => void handleCreateGoal(ev)}
-              commerceEnabled={commerceEnabled}
-              entitlements={entitlements}
-              skus={skus}
-              hasPricedOnSaleSku={hasPricedOnSaleSku}
-              deepDeepenedThreshold={deepDeepenedThreshold}
-            />
+            <React.Suspense
+              fallback={<GrowthTabSuspenseFallback label="能力与工具台" quietSafety={highRiskSupportFirst} />}
+            >
+              <CapabilityWorkbenchTab
+                highRiskSupportFirst={highRiskSupportFirst}
+                thisWeekStats={thisWeekStats}
+                focusCapability={focusCapability}
+                onSelectFocusCapability={setFocusCapability}
+                phase={phase}
+                onChangePhase={setPhase}
+                cadence={cadence}
+                onChangeCadence={setCadence}
+                planStatus={planStatus}
+                onChangePlanStatus={setPlanStatus}
+                startDate={startDate}
+                onChangeStartDate={setStartDate}
+                goalText={goalText}
+                onChangeGoalText={setGoalText}
+                savingAssignment={savingAssignment}
+                planMessage={planMessage}
+                onSaveAssignment={(ev) => void handleSaveAssignment(ev)}
+                trainingPlan={trainingPlan}
+                notificationConfig={notificationConfig}
+                anchors={workbenchAnchors}
+                selectedCardIds={selectedCardIds}
+                workshopMastery={workshopMastery}
+                syncStatus={workbenchSyncStatus}
+                onUpsertAnchor={upsertAnchor}
+                onSetAnchorReview={setAnchorReviewStatus}
+                onRemoveAnchor={removeAnchor}
+                onSetSelectedCardIds={setSelectedCardIds}
+                onToggleSelectedCard={toggleSelectedCard}
+                allCards={allCards}
+                effectiveCards={effectiveCards}
+                validOverviewScenes={workbenchOverviewScenes}
+                resolveCardTitle={resolveCardTitle}
+                myGoals={myGoals}
+                newGoalScene={newGoalScene}
+                onChangeNewGoalScene={setNewGoalScene}
+                newGoalText={newGoalText}
+                onChangeNewGoalText={(txt) => {
+                  setNewGoalText(txt);
+                  setGoalNotice("");
+                }}
+                savingGoal={savingGoal}
+                goalNotice={goalNotice}
+                goalReleaseSeq={goalReleaseSeq}
+                onCreateGoal={(ev) => void handleCreateGoal(ev)}
+                commerceEnabled={commerceEnabled}
+                entitlements={entitlements}
+                skus={skus}
+                hasPricedOnSaleSku={hasPricedOnSaleSku}
+                deepDeepenedThreshold={deepDeepenedThreshold}
+              />
+            </React.Suspense>
           </div>
         ) : null}
         {/* TAB 5: Unfurling Rice-Paper Handscroll (Stage 17 S17-08) */}
         {activeTab === "scroll" ? (
-          <InkScrollPanel
-            loggedIn={loggedIn}
-            userId={userId}
-            quietSafetyMode={highRiskSupportFirst}
-            currentTension={latestRecentTension}
-            initialWindowDays={scrollInitialWindow}
-            nextQuery={nextQuery}
-            onQuietSafetyChange={setInkScrollQuietLocked}
-          />
+          <React.Suspense
+            fallback={<GrowthTabSuspenseFallback label="宣纸手账长卷" quietSafety={highRiskSupportFirst} />}
+          >
+            <InkScrollPanel
+              loggedIn={loggedIn}
+              userId={userId}
+              quietSafetyMode={highRiskSupportFirst}
+              currentTension={latestRecentTension}
+              initialWindowDays={scrollInitialWindow}
+              nextQuery={nextQuery}
+              onQuietSafetyChange={setInkScrollQuietLocked}
+            />
+          </React.Suspense>
         ) : null}
 
         {/* TAB 6: L0 Supportive Self-Review & Reflection Letter (/api/supportive-review + T-02) */}
         {activeTab === "review" ? (
-          <SupportiveSelfReviewTab
-            userRole={String(user?.role || "").toLowerCase()}
-            onRiskChange={setSelfReviewHighRisk}
-          />
+          <React.Suspense
+            fallback={<GrowthTabSuspenseFallback label="自助整理" quietSafety={highRiskSupportFirst} />}
+          >
+            <SupportiveSelfReviewTab
+              userRole={String(user?.role || "").toLowerCase()}
+              onRiskChange={setSelfReviewHighRisk}
+            />
+          </React.Suspense>
         ) : null}
       </div>
     </CompanionShell>

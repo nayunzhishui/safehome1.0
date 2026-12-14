@@ -2,7 +2,7 @@
 // 个人能力与情境工具台（Stage 16 P16-06 + Astra W08b）：
 // 4 大核心能力自选 + 10 工坊中文沉淀度 + 5 档反断签节奏 + 多条 If-Then / Plan B 锚点与三态非惩罚回访 +
 // 联动实测管用卡的 1-3 张顺手卡槽 + 轻提醒三态诚实状态条 + 本周陪伴小目标。
-import React, { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AppLink } from "../../router";
 import {
   getAuthSessionRevision,
@@ -22,8 +22,12 @@ import type {
 } from "../../services/domains/growthCommerceApi";
 import {
   DIARY_SCENE_OPTIONS,
+  getNextLightStep,
   type CompanionGoalRecord,
   type EffectiveCardItem,
+  type NextLightStepChildStage,
+  type NextLightStepItem,
+  type NextLightStepResponse,
   type TrainingCardItem,
 } from "../../services/domains/parentCompanionApi";
 import { GentleReleaseParticles } from "../CompanionMotionFx";
@@ -40,7 +44,7 @@ import {
   type CloudSyncStatus,
   type WorkshopMasteryMap,
 } from "../topic/perfectionismCloudSync";
-import { DK09_OFFICIAL_HOTLINES } from "../topic/workshopSeriesData";
+import { CHILD_STAGE_STORAGE_KEY, DK09_OFFICIAL_HOTLINES } from "../topic/workshopSeriesData";
 import type {
   AnchorReviewStatus,
   UpsertAnchorInput,
@@ -350,6 +354,53 @@ function formatShortDate(value?: string | null): string {
   return value.slice(0, 10);
 }
 
+function readLocalChildStage(): NextLightStepChildStage {
+  if (typeof window === "undefined") return "all";
+  try {
+    const raw = String(window.localStorage.getItem(CHILD_STAGE_STORAGE_KEY) || "")
+      .trim()
+      .toLowerCase();
+    if (raw === "preschool" || raw === "primary" || raw === "teen") {
+      return raw;
+    }
+  } catch {
+    // ignore storage access issues
+  }
+  return "all";
+}
+
+function resolveNextStepRoute(step: NextLightStepItem): string {
+  if (step.kind === "grounding") return "/emergency";
+  if (step.kind === "workshop" && step.workshop_key) {
+    const tierParam = step.tier ? `&tier=${encodeURIComponent(step.tier)}` : "";
+    return `/companion/topic?workshop=${encodeURIComponent(step.workshop_key)}${tierParam}`;
+  }
+  return step.route || "/companion/training";
+}
+
+function formatNextStepKindLabel(step: NextLightStepItem): string {
+  if (step.kind === "workshop") {
+    if (step.tier === "l3") return "工坊沉淀";
+    if (step.tier === "l2") return "工坊深化";
+    return "工坊入门";
+  }
+  if (step.kind === "card") return "顺手微卡";
+  return "安全着陆";
+}
+
+function formatNextStepCoolingBadge(step: NextLightStepItem): string {
+  if (
+    typeof step.measured_count !== "number" ||
+    step.measured_count <= 0 ||
+    typeof step.avg_cooling_delta !== "number" ||
+    !Number.isFinite(step.avg_cooling_delta) ||
+    step.avg_cooling_delta <= 0
+  ) {
+    return "";
+  }
+  return `实测均降 ${Number(step.avg_cooling_delta.toFixed(1))} 分（${step.measured_count} 次）`;
+}
+
 export function CapabilityWorkbenchTab(props: CapabilityWorkbenchTabProps) {
   const {
     highRiskSupportFirst,
@@ -412,6 +463,7 @@ export function CapabilityWorkbenchTab(props: CapabilityWorkbenchTabProps) {
   const [showCardPicker, setShowCardPicker] = useState(false);
   const [cardSearch, setCardSearch] = useState("");
   const [rhythmStamped, setRhythmStamped] = useState(false);
+  const [nextLightStep, setNextLightStep] = useState<NextLightStepResponse | null>(null);
 
   const stageInkRef = useRef<InkParticleCanvasHandle | null>(null);
   const anchorInkRef = useRef<InkParticleCanvasHandle | null>(null);
@@ -425,6 +477,26 @@ export function CapabilityWorkbenchTab(props: CapabilityWorkbenchTabProps) {
     () => (getToken() ? getUser()?.id || "" : ""),
     [authRevision],
   );
+
+  useEffect(() => {
+    if (!activeUserId || highRiskSupportFirst) {
+      setNextLightStep(null);
+      return undefined;
+    }
+    const controller = new AbortController();
+    let cancelled = false;
+    getNextLightStep({ child_stage: readLocalChildStage() }, { signal: controller.signal })
+      .then((res) => {
+        if (!cancelled) setNextLightStep(res);
+      })
+      .catch(() => {
+        if (!cancelled) setNextLightStep(null);
+      });
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [activeUserId, highRiskSupportFirst]);
   const liveBudgetNotice = useSyncExternalStore(
     subscribeSyncBudgetNotice,
     () => getSyncBudgetNotice(activeUserId),
@@ -443,7 +515,9 @@ export function CapabilityWorkbenchTab(props: CapabilityWorkbenchTabProps) {
   }, [budgetExceeded, budgetMessage, liveBudgetNotice, storedBudgetNotice]);
   const isBudgetExceeded = Boolean(resolvedBudgetMessage);
 
-  const { motionAllowed, isQuietLocked } = useQuietSafetyMotion(highRiskSupportFirst);
+  const nextStepQuiet = Boolean(nextLightStep?.quiet_safety_mode);
+  const effectiveQuietSafety = highRiskSupportFirst || nextStepQuiet;
+  const { motionAllowed, isQuietLocked } = useQuietSafetyMotion(effectiveQuietSafety);
 
   const activeCapSpec = useMemo(
     () => CAPABILITY_SPECS.find((c) => c.key === focusCapability) || CAPABILITY_SPECS[0],
@@ -672,10 +746,90 @@ export function CapabilityWorkbenchTab(props: CapabilityWorkbenchTabProps) {
         </div>
       ) : null}
 
+      {/* 循证下一步轻建议条（登录且安全时呈现；若后端返回 quiet_safety_mode 则立即切换纯白零装饰安全卡） */}
+      {nextStepQuiet && !highRiskSupportFirst ? (
+        <section
+          className="s17-next-step-quiet"
+          role="alert"
+          aria-label="安全优先提醒"
+          data-quiet-safety="true"
+        >
+          <span className="s17-next-step-quiet-kicker">安全优先</span>
+          <h3 className="s17-next-step-quiet-title">先暂停常规练习，把现实安全放在第一位</h3>
+          <p className="s17-next-step-quiet-copy">
+            {nextLightStep?.message || "先不用做练习。可以去一个安全的地方，找信任的人陪一会儿。"}
+          </p>
+          <p className="s17-next-step-quiet-grounding">
+            {nextLightStep?.primary_step?.rationale_cn ||
+              "双脚踩稳，慢慢呼气。如果此刻有人身危险，请立即拨打 110 或 120。"}
+          </p>
+          <div className="s17-next-step-hotlines" aria-label="官方求助热线">
+            {(nextLightStep?.hotlines && nextLightStep.hotlines.length > 0
+              ? nextLightStep.hotlines
+              : DK09_OFFICIAL_HOTLINES.map((h) => ({ number: h.number, official_name: h.name }))
+            ).map((line) => (
+              <a
+                key={line.number}
+                href={`tel:${line.number}`}
+                className="s17-next-step-hotline-item"
+              >
+                <strong className="s17-next-step-hotline-num cp-tabular-nums">{line.number}</strong>
+                <span className="s17-next-step-hotline-name">{line.official_name}</span>
+              </a>
+            ))}
+          </div>
+          <div>
+            <AppLink className="cp-btn cp-btn-danger cp-btn-sm" to="/emergency">
+              打开紧急求助
+            </AppLink>
+          </div>
+        </section>
+      ) : !effectiveQuietSafety && activeUserId && nextLightStep?.primary_step ? (
+        <section className="s17-next-step-bar" aria-label="此刻顺手的一小步">
+          <div className="s17-next-step-bar-main">
+            <div className="s17-next-step-tags">
+              <span className="s17-next-step-kicker">此刻顺手的一小步</span>
+              <span className="s17-next-step-kind-pill">
+                {formatNextStepKindLabel(nextLightStep.primary_step)}
+              </span>
+              {formatNextStepCoolingBadge(nextLightStep.primary_step) ? (
+                <span className="s17-next-step-cool-pill cp-tabular-nums">
+                  {formatNextStepCoolingBadge(nextLightStep.primary_step)}
+                </span>
+              ) : null}
+            </div>
+            <div className="s17-next-step-bar-copy">
+              <strong>{nextLightStep.primary_step.title}</strong>
+              <p className="cp-help cp-copy-flush">{nextLightStep.primary_step.rationale_cn}</p>
+            </div>
+            {nextLightStep.secondary_steps && nextLightStep.secondary_steps.length > 0 ? (
+              <div className="s17-next-step-bar-alts">
+                <span className="cp-help">备选：</span>
+                {nextLightStep.secondary_steps.slice(0, 2).map((step, idx) => (
+                  <AppLink
+                    key={`${step.kind}-${step.card_id || step.workshop_key || idx}`}
+                    to={resolveNextStepRoute(step)}
+                    className="s17-next-step-bar-alt-link"
+                  >
+                    {step.title}
+                  </AppLink>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          <AppLink
+            to={resolveNextStepRoute(nextLightStep.primary_step)}
+            className="cp-btn cp-btn-secondary cp-btn-sm s17-next-step-bar-cta"
+          >
+            去试试这一步 →
+          </AppLink>
+        </section>
+      ) : null}
+
       {/* 顶部工具台主面板：4 大核心能力自选 + 实时中文工坊沉淀度 + 5 档反断签节奏 */}
       <div className="cp-grw-card cp-cw-stage-card s17-cap-ink-host">
         {!isQuietLocked ? (
-          <InkParticleCanvas ref={stageInkRef} quietSafetyMode={highRiskSupportFirst} />
+          <InkParticleCanvas ref={stageInkRef} quietSafetyMode={effectiveQuietSafety} />
         ) : null}
         <div className="cp-row-between">
           <div className="cp-stack-xs">
@@ -728,7 +882,7 @@ export function CapabilityWorkbenchTab(props: CapabilityWorkbenchTabProps) {
         </div>
 
         {/* 关联的 2-4 个工坊及其实时直白中文沉淀度（入门 / 深化 / 沉淀 墨滴直达） */}
-        {!highRiskSupportFirst ? (
+        {!effectiveQuietSafety ? (
           <div key={focusCapability} className="cp-cw-ws-strip s17-cap-paper-shift">
             <div className="cp-row-between">
               <span className="cp-cw-ws-kicker">
@@ -817,12 +971,12 @@ export function CapabilityWorkbenchTab(props: CapabilityWorkbenchTabProps) {
                 : `已选「${activeCapSpec.title}」与「${CADENCE_OPTIONS.find((c) => c.value === cadence)?.label || "按需随时"}」`}
             </div>
             <div className="cp-row cp-row-tight">
-              {(rhythmStamped || Boolean(planMessage)) && !savingAssignment && !highRiskSupportFirst ? (
+              {(rhythmStamped || Boolean(planMessage)) && !savingAssignment && !effectiveQuietSafety ? (
                 <InkStampSeal
                   label="已存节奏"
                   tone="celadon"
                   size="sm"
-                  quietSafetyMode={highRiskSupportFirst}
+                  quietSafetyMode={effectiveQuietSafety}
                 />
               ) : null}
               <button
@@ -860,7 +1014,7 @@ export function CapabilityWorkbenchTab(props: CapabilityWorkbenchTabProps) {
           {/* 3. 多条 If-Then + Plan B 情境锚点工具箱 */}
           <section className="cp-grw-card s17-cap-ink-host" aria-labelledby="cw-ifthen-heading">
             {!isQuietLocked ? (
-              <InkParticleCanvas ref={anchorInkRef} quietSafetyMode={highRiskSupportFirst} />
+              <InkParticleCanvas ref={anchorInkRef} quietSafetyMode={effectiveQuietSafety} />
             ) : null}
             <div className="cp-row-between">
               <div className="cp-stack-xs">
@@ -1044,7 +1198,7 @@ export function CapabilityWorkbenchTab(props: CapabilityWorkbenchTabProps) {
                           label={reviewSeal.label}
                           tone={reviewSeal.tone}
                           size="sm"
-                          quietSafetyMode={highRiskSupportFirst}
+                          quietSafetyMode={effectiveQuietSafety}
                           className="s17-cap-anchor-seal"
                         />
                       ) : null}

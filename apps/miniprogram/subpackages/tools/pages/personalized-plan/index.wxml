@@ -129,8 +129,31 @@
       </view>
     </view>
 
-    <!-- 签名青瓷行动卡板 + 轻起步双环印章 -->
-    <view class="plan-review-section">
+    <!-- 签名青瓷行动卡板 + 轻起步双环印章（静音安全态切换纯白零装饰安全指引卡） -->
+    <view wx:if="{{nextLightStepQuiet && nextLightStep}}" class="plan-review-section" role="alert" aria-label="安全优先指引">
+      <view class="plan-quiet-safety-card">
+        <text class="plan-quiet-safety__kicker">安全优先</text>
+        <text class="plan-quiet-safety__title">先不用做练习，先把眼下的安全放在第一位</text>
+        <text class="plan-quiet-safety__body">{{nextLightStep.message}}</text>
+        <text class="plan-quiet-safety__grounding">{{nextLightStep.groundingCopy}}</text>
+        <view class="plan-quiet-hotlines">
+          <button
+            wx:for="{{nextLightStep.hotlines}}"
+            wx:key="number"
+            class="plan-quiet-hotline-btn"
+            data-number="{{item.number}}"
+            aria-label="拨打 {{item.official_name}} {{item.number}}"
+            bindtap="dialNextStepHotline"
+          >
+            <text class="plan-quiet-hotline__num plan-nums">{{item.number}}</text>
+            <text class="plan-quiet-hotline__name">{{item.official_name}}</text>
+          </button>
+        </view>
+        <button class="p3-btn p3-btn--secondary" bindtap="openEmergencyGuide">打开紧急求助指引</button>
+      </view>
+    </view>
+
+    <view wx:else class="plan-review-section">
       <p3-section-header title="下一步可以试" />
       <view class="journal-slip plan-next-card">
         <view class="journal-action-plate plan-next-plate">
@@ -180,7 +203,70 @@
       bind:action="goRhythmLogin"
     />
 
+    <block wx:elif="{{nextLightStepQuiet && nextLightStep}}">
+      <!-- 纯白零装饰静音安全卡：隐藏全部练习推荐，仅留着陆指引与四条官方热线 -->
+      <view class="plan-quiet-safety-card" role="alert" aria-label="安全优先指引">
+        <text class="plan-quiet-safety__kicker">安全优先</text>
+        <text class="plan-quiet-safety__title">先不用做练习，先把眼下的安全放在第一位</text>
+        <text class="plan-quiet-safety__body">{{nextLightStep.message}}</text>
+        <text class="plan-quiet-safety__grounding">{{nextLightStep.groundingCopy}}</text>
+        <view class="plan-quiet-hotlines">
+          <button
+            wx:for="{{nextLightStep.hotlines}}"
+            wx:key="number"
+            class="plan-quiet-hotline-btn"
+            data-number="{{item.number}}"
+            aria-label="拨打 {{item.official_name}} {{item.number}}"
+            bindtap="dialNextStepHotline"
+          >
+            <text class="plan-quiet-hotline__num plan-nums">{{item.number}}</text>
+            <text class="plan-quiet-hotline__name">{{item.official_name}}</text>
+          </button>
+        </view>
+        <button class="p3-btn p3-btn--secondary" bindtap="openEmergencyGuide">打开紧急求助指引</button>
+      </view>
+    </block>
+
     <block wx:else>
+      <!-- 0. 循证下一步轻建议卡（结合实测降温、工坊进度与常遇场景） -->
+      <view
+        wx:if="{{nextLightStep && nextLightStep.primaryStep}}"
+        class="journal-slip plan-next-step-card"
+        role="region"
+        aria-label="此刻顺手的一小步"
+      >
+        <view class="plan-next-step__tags">
+          <text class="plan-tag">此刻顺手的一小步</text>
+          <text class="plan-next-step__kind">{{nextLightStep.primaryStep.kindLabel}}</text>
+          <text wx:if="{{nextLightStep.primaryStep.coolingBadge}}" class="plan-cool-seal plan-nums">{{nextLightStep.primaryStep.coolingBadge}}</text>
+        </view>
+        <text class="plan-next-step__title">{{nextLightStep.primaryStep.title}}</text>
+        <text class="plan-next-step__rationale">{{nextLightStep.primaryStep.rationale}}</text>
+        <button
+          class="p3-btn p3-btn--primary"
+          data-url="{{nextLightStep.primaryStep.routeUrl}}"
+          aria-label="开始这一小步：{{nextLightStep.primaryStep.title}}"
+          bindtap="openNextLightStep"
+        >去试试这一步</button>
+        <view wx:if="{{nextLightStep.secondarySteps && nextLightStep.secondarySteps.length}}" class="plan-next-step__alts">
+          <text class="p3-meta">也可以换着试</text>
+          <view class="plan-next-step__alt-list">
+            <button
+              wx:for="{{nextLightStep.secondarySteps}}"
+              wx:key="id"
+              class="plan-next-step__alt-btn"
+              data-url="{{item.routeUrl}}"
+              aria-label="备选练习：{{item.title}}"
+              bindtap="openNextLightStep"
+            >
+              <text class="plan-next-step__alt-kind">{{item.kindLabel}}</text>
+              <text class="plan-next-step__alt-title">{{item.title}}</text>
+              <p3-icon name="chevron-right" size="18" tone="muted" />
+            </button>
+          </view>
+        </view>
+      </view>
+
       <!-- 1. 当前关注能力与对应工坊 -->
       <view class="journal-slip plan-workbench-card" role="region" aria-label="当前关注能力与对应工坊">
         <view class="plan-section-head">

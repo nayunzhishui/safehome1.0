@@ -8,6 +8,7 @@ import {
   researchAnalysisWorkbenchApi,
   type GroupInsightsPayload,
   type GroupInsightsWindow,
+  type WorkshopRetentionPayload,
 } from "../../services/domains/researchAnalysisWorkbenchApi";
 import { WbKpiCard, WbSegmentedTabs, type WbSegmentedOption } from "./WorkbenchPrimitives";
 
@@ -25,6 +26,65 @@ const WINDOW_LABELS: Record<GroupInsightsWindow, string> = {
   180: "近 180 天",
   365: "近一年",
 };
+
+const WORKSHOP_CHINESE_TITLES: Record<string, string> = {
+  pie: "自我价值饼图",
+  referee: "内在裁判调音台",
+  experiment: "微瑕实验对照尺",
+  up: "先降温，再对自己说",
+  phrases: "气话换法翻卡",
+  rule: "规则松动与三层拆解",
+  bedtime: "睡前 90 秒合上今天",
+  compare: "刷群 60 秒降温断比较",
+  handoff: "低风险放手分工小约定",
+  repair: "失控后 3 步去羞耻修复",
+};
+
+function resolveWorkshopTitle(workshopKey: string): string {
+  return WORKSHOP_CHINESE_TITLES[workshopKey] || "专项工坊";
+}
+
+function formatRetentionPercent(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) return "—";
+  return `${(Number(value) * 100).toFixed(1)}%`;
+}
+
+function classifyRetentionError(error: unknown): StructuredError {
+  if (error instanceof DomainApiError) {
+    if (error.status === 401) {
+      return {
+        status: 401,
+        code: error.code,
+        message: "当前登录会话已过期或尚未认证，请重新登录后查看工坊三阶留存聚合观测。",
+      };
+    }
+    if (error.status === 403) {
+      return {
+        status: 403,
+        code: error.code,
+        message:
+          error.message || "当前账号暂无查看工坊留存聚合统计的权限（仅限正式研究员与管理员账号）。",
+      };
+    }
+    if (error.status === 404) {
+      return {
+        status: 404,
+        code: error.code,
+        message: "当前部署通道未开放工坊留存聚合接口（该聚合观测仅限内部科研与管理环境访问）。",
+      };
+    }
+    return {
+      status: error.status,
+      code: error.code,
+      message: formatResearchSyncError(error, "工坊留存聚合观测暂时无法读取，请稍后重试。"),
+    };
+  }
+  return {
+    status: 0,
+    code: "unknown_error",
+    message: formatResearchSyncError(error, "工坊留存聚合观测暂时无法读取，请稍后重试。"),
+  };
+}
 
 function sharePercent(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(Number(value))) return "—";
@@ -82,8 +142,14 @@ export function ResearchGroupInsightsPanel({
   const [status, setStatus] = useState<LoadStatus>("idle");
   const [errorState, setErrorState] = useState<StructuredError | null>(null);
 
+  const [retentionPayload, setRetentionPayload] = useState<WorkshopRetentionPayload | null>(null);
+  const [retentionStatus, setRetentionStatus] = useState<LoadStatus>("idle");
+  const [retentionError, setRetentionError] = useState<StructuredError | null>(null);
+
   const reqSeqRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const retentionSeqRef = useRef(0);
+  const retentionAbortRef = useRef<AbortController | null>(null);
 
   const loadInsights = useCallback(async (days: GroupInsightsWindow) => {
     const seq = ++reqSeqRef.current;
@@ -113,12 +179,44 @@ export function ResearchGroupInsightsPanel({
     }
   }, []);
 
+  const loadWorkshopRetention = useCallback(async () => {
+    const seq = ++retentionSeqRef.current;
+    retentionAbortRef.current?.abort();
+    const controller = new AbortController();
+    retentionAbortRef.current = controller;
+
+    setRetentionStatus("loading");
+    setRetentionError(null);
+
+    try {
+      const next = await researchAnalysisWorkbenchApi.getWorkshopRetention({
+        signal: controller.signal,
+      });
+      if (seq !== retentionSeqRef.current) return;
+      setRetentionPayload(next);
+      setRetentionStatus("success");
+    } catch (error) {
+      if (error instanceof DomainApiError && error.code === "aborted") return;
+      if (seq !== retentionSeqRef.current) return;
+      setRetentionPayload(null);
+      setRetentionStatus("error");
+      setRetentionError(classifyRetentionError(error));
+    }
+  }, []);
+
   useEffect(() => {
     void loadInsights(windowDays);
     return () => {
       abortControllerRef.current?.abort();
     };
   }, [windowDays, refreshSignal, loadInsights]);
+
+  useEffect(() => {
+    void loadWorkshopRetention();
+    return () => {
+      retentionAbortRef.current?.abort();
+    };
+  }, [refreshSignal, loadWorkshopRetention]);
 
   const windowOptions: WbSegmentedOption<string>[] = GROUP_INSIGHTS_WINDOWS.map((days) => ({
     value: String(days),
@@ -136,6 +234,16 @@ export function ResearchGroupInsightsPanel({
   const maxIntensityBandCount = available
     ? Math.max(1, ...available.affect.intensity_bands.map((item) => item.record_count))
     : 1;
+
+  const retentionMinN = retentionPayload?.privacy_min_n ?? 5;
+  const retentionD7 = retentionPayload?.d7_return_within_7d ?? null;
+  const retentionFunnel = retentionPayload?.workshop_funnel ?? [];
+  const retentionSnapshots = retentionPayload?.mastery_snapshot_summary?.by_workshop ?? [];
+  const allRetentionSuppressed = Boolean(
+    retentionPayload &&
+      retentionD7?.suppressed &&
+      retentionFunnel.every((row) => row.suppressed),
+  );
 
   return (
     <section className="panel" id="overview-group-insights" aria-label="群体趋势洞察">
@@ -470,6 +578,214 @@ export function ResearchGroupInsightsPanel({
           <p className="rdScopeFootnote">{available.boundary_notice}</p>
         </div>
       ) : null}
+
+      {/* De-Identified Workshop 3-Tier Retention & Stickiness Observation Card (Internal Researcher/Admin Only) */}
+      <div
+        className="wbRetentionSection"
+        id="overview-workshop-retention"
+        aria-label="工坊三阶留存与松动粘性观测"
+      >
+        <div className="wbRetentionHeader">
+          <div>
+            <h3>工坊三阶留存与粘性聚合（去标识）</h3>
+            <p className="wbMutedNote">
+              基于固定口径的工坊完成事件统计 7 日回访与三阶推进转化，独立附带累计掌握快照对照。
+            </p>
+          </div>
+          <div className="wbToolbarGroup">
+            <span className="wbPill wbPill--teal wbTabular">
+              去标识聚合｜小样本阈值 n &lt; {retentionMinN} 自动抑制｜仅计显式研究授权样本
+            </span>
+            <button
+              type="button"
+              className="wbGhostBtn"
+              disabled={retentionStatus === "loading"}
+              onClick={() => void loadWorkshopRetention()}
+            >
+              {retentionStatus === "loading" ? "汇总中..." : "刷新工坊留存"}
+            </button>
+          </div>
+        </div>
+
+        {retentionError ? (
+          <div className="wbToast wbToast--error" role="alert">
+            <div className="wbDetailBlock">
+              <strong>
+                {retentionError.status === 401
+                  ? "登录会话已失效"
+                  : retentionError.status === 403
+                    ? "工坊留存观测权限边界提示"
+                    : retentionError.status === 404
+                      ? "当前环境未开放工坊留存聚合接口"
+                      : "工坊留存聚合观测加载失败"}
+              </strong>
+              <p className="wbMutedNote">{retentionError.message}</p>
+              <div className="wbPillGroup">
+                {retentionError.status === 401 ? (
+                  <AppLink className="primaryButton" to="/login">
+                    前往重新登录
+                  </AppLink>
+                ) : retentionError.status !== 404 ? (
+                  <button
+                    type="button"
+                    className="secondaryButton"
+                    onClick={() => void loadWorkshopRetention()}
+                  >
+                    重试读取工坊留存
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        ) : retentionStatus === "loading" && !retentionPayload ? (
+          <div className="emptyState" role="status">
+            正在汇总去标识工坊三阶留存与粘性指标...
+          </div>
+        ) : retentionPayload && retentionD7 ? (
+          <div className="wbRetentionBody">
+            {allRetentionSuppressed ? (
+              <div className="wbSoftBand wbRetentionSuppressedNote" role="status">
+                <div className="wbPillGroup">
+                  <span className="wbPill wbPill--warn">全部单元格暂低于隐私阈值</span>
+                  <span className="wbPill wbPill--neutral wbTabular">
+                    最小披露门槛：n ≥ {retentionMinN}
+                  </span>
+                </div>
+                <p style={{ margin: 0 }}>
+                  当前授权研究样本中尚无达到最小隐私阈值（n ≥ {retentionMinN}）的工坊事件单元格，为防个体可识别已自动抑制明细；系统不会展示任何个人记录。
+                </p>
+              </div>
+            ) : null}
+
+            {/* D7 Return KPI Card */}
+            <article className="wbSoftBand wbRetentionD7Card" aria-label="7日回访率观测">
+              <div className="wbRetentionD7Main">
+                <span className="wbRetentionKicker">7 日回访率（完整观察窗）</span>
+                {retentionD7.suppressed ? (
+                  <div className="wbRetentionD7ValueRow">
+                    <span className="wbPill wbPill--warn wbTabular">
+                      小样本已抑制（n &lt; {retentionMinN}）
+                    </span>
+                  </div>
+                ) : (
+                  <div className="wbRetentionD7ValueRow wbTabular">
+                    <strong className="wbRetentionD7Rate">
+                      {formatRetentionPercent(retentionD7.rate)}
+                    </strong>
+                    <span className="wbRetentionD7Ratio">
+                      {retentionD7.numerator} / {retentionD7.denominator} 人
+                    </span>
+                  </div>
+                )}
+              </div>
+              <p className="rdScopeFootnote">{retentionD7.definition}</p>
+            </article>
+
+            {/* 10-Workshop Funnel Table */}
+            <article className="wbSoftBand wbRetentionTableCard">
+              <div className="sectionTitleRow">
+                <h4>十间工坊三阶推进漏斗（按首次有效完成去重）</h4>
+                <span className="recordMeta wbTabular">
+                  不足 {retentionMinN} 人或相邻差值低于阈值时自动整行抑制
+                </span>
+              </div>
+              <div className="wbRetentionTableScroll">
+                <table className="rdExportTable wbRetentionTable">
+                  <thead>
+                    <tr>
+                      <th>工坊名称</th>
+                      <th>入门人数</th>
+                      <th>深化人数</th>
+                      <th>沉淀人数</th>
+                      <th>入门→深化转化</th>
+                      <th>深化→沉淀转化</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {retentionFunnel.map((row) => (
+                      <tr key={row.workshop_key}>
+                        <td>{resolveWorkshopTitle(row.workshop_key)}</td>
+                        {row.suppressed ? (
+                          <>
+                            <td className="wbTabular">
+                              <span className="wbSuppressedCell">&lt;{retentionMinN} 已抑制</span>
+                            </td>
+                            <td className="wbTabular">
+                              <span className="wbSuppressedCell">&lt;{retentionMinN} 已抑制</span>
+                            </td>
+                            <td className="wbTabular">
+                              <span className="wbSuppressedCell">&lt;{retentionMinN} 已抑制</span>
+                            </td>
+                            <td className="wbTabular">
+                              <span className="wbSuppressedCell">&lt;{retentionMinN} 已抑制</span>
+                            </td>
+                            <td className="wbTabular">
+                              <span className="wbSuppressedCell">&lt;{retentionMinN} 已抑制</span>
+                            </td>
+                          </>
+                        ) : (
+                          <>
+                            <td className="wbTabular">{row.l1_users}</td>
+                            <td className="wbTabular">{row.l2_users}</td>
+                            <td className="wbTabular">{row.l3_users}</td>
+                            <td className="wbTabular">{formatRetentionPercent(row.l1_to_l2_rate)}</td>
+                            <td className="wbTabular">{formatRetentionPercent(row.l2_to_l3_rate)}</td>
+                          </>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </article>
+
+            {/* Visually Separated Mastery Snapshot Summary */}
+            <article className="wbRetentionSnapshotStrip" aria-label="工坊累计掌握快照独立口径">
+              <div className="sectionTitleRow">
+                <div>
+                  <h4>工坊累计掌握快照（独立口径）</h4>
+                  <p className="rdScopeFootnote">
+                    {retentionPayload.mastery_snapshot_summary.definition ||
+                      "独立累计快照，不用于计算留存或转化。"}
+                  </p>
+                </div>
+                <span className="wbPill wbPill--neutral">不用于计算留存或转化</span>
+              </div>
+              <div className="wbRetentionTableScroll">
+                <table className="rdExportTable wbRetentionTable">
+                  <thead>
+                    <tr>
+                      <th>工坊名称</th>
+                      <th>入门累计人数</th>
+                      <th>深化累计人数</th>
+                      <th>沉淀累计人数</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {retentionSnapshots.map((row) => (
+                      <tr key={`snap-${row.workshop_key}`}>
+                        <td>{resolveWorkshopTitle(row.workshop_key)}</td>
+                        {(["l1", "l2", "l3"] as const).map((tierKey) => {
+                          const cell = row[tierKey];
+                          return (
+                            <td key={tierKey} className="wbTabular">
+                              {cell.suppressed || cell.users === null ? (
+                                <span className="wbSuppressedCell">&lt;{retentionMinN} 已抑制</span>
+                              ) : (
+                                `${cell.users} 人`
+                              )}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </article>
+          </div>
+        ) : null}
+      </div>
     </section>
   );
 }
