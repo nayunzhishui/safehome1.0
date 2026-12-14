@@ -1,4 +1,11 @@
-<view class="p3-page wh-page {{uiThemeClass}}" role="main" aria-label="松动完美三阶深化工坊">
+<view class="p3-page wh-page {{uiThemeClass}} {{quietSafetyLocked ? 'wh-page--quiet-safety' : ''}} {{upCrisisLocked ? 'wh-page--crisis-pure' : ''}}" role="main" aria-label="松动完美三阶深化工坊">
+    <canvas
+      wx:if="{{!quietSafetyLocked}}"
+      id="wh-ink-fx-canvas"
+      type="2d"
+      class="wh-ink-fx-canvas"
+      aria-hidden="true"
+    ></canvas>
     <view class="wh-header">
       <view class="journal-folio-bar wh-header__folio">
         <text class="journal-folio-bar__text wh-header__kicker">松动完美 ｜ 互动工坊（约 {{workshopDuration}} 分钟）</text>
@@ -218,8 +225,37 @@
 
       <block wx:elif="{{activeTier === 'l2'}}">
         <view class="journal-slip wh-slip">
-          <view class="wh-step">
-            <safety-action-row marker="1" title="它在替我担心什么" show-divider="{{false}}" />
+          <view class="wh-wave-stage" role="region" aria-label="三层水墨拨雾与声波缓和台">
+            <view class="wh-row-between">
+              <text class="p3-item-title">三层水墨拨雾声波台</text>
+              <text class="wh-delta-pill {{cftMistWave.clearedCount >= 3 ? 'wh-delta-pill--done' : 'wh-delta-pill--pending'}}">已拨散 {{cftMistWave.clearedCount}} / 3 层</text>
+            </view>
+            <view class="wh-wave-steps" role="group" aria-label="三层拨雾进度点选">
+              <button
+                wx:for="{{cftMistWave.steps}}"
+                wx:key="key"
+                class="wh-wave-step {{item.cleared ? 'wh-wave-step--done' : ''}}"
+                aria-pressed="{{item.cleared}}"
+                data-layer="{{item.key}}"
+                bindtap="clearCftMistLayer"
+              >
+                <text class="wh-wave-step__num">{{item.num}}</text>
+                <text class="wh-wave-step__label">{{item.label}}</text>
+              </button>
+            </view>
+            <view class="wh-wave-bars" aria-hidden="true">
+              <view
+                wx:for="{{cftMistWave.bars}}"
+                wx:key="id"
+                class="wh-wave-bar wh-wave-bar--{{item.tone}}"
+                style="height: {{item.heightRpx}}rpx;"
+              ></view>
+            </view>
+            <text class="p3-meta">{{cftMistWave.statusText}}</text>
+          </view>
+
+          <view class="wh-step wh-step--divided">
+            <safety-action-row marker="1" title="01 听见担心：它在替我担心什么" show-divider="{{false}}" />
             <view class="wh-chip-wrap" role="group" aria-label="常见保护初衷点选">
               <button
                 wx:for="{{cftWorryPresets}}"
@@ -234,7 +270,7 @@
           </view>
 
           <view class="wh-step wh-step--divided">
-            <safety-action-row marker="2" title="谢过它的提醒" show-divider="{{false}}" />
+            <safety-action-row marker="2" title="02 感谢提醒散墨雾：谢过它的提醒" show-divider="{{false}}" />
             <view class="wh-chip-wrap" role="group" aria-label="非对抗感谢句点选">
               <button
                 wx:for="{{cftThankPresets}}"
@@ -249,7 +285,7 @@
           </view>
 
           <view class="wh-step wh-step--divided">
-            <safety-action-row marker="3" title="我现在温和决定怎么做" show-divider="{{false}}" />
+            <safety-action-row marker="3" title="03 定下温和行动：我现在温和决定怎么做" show-divider="{{false}}" />
             <view class="wh-chip-wrap" role="group" aria-label="温和决定点选">
               <button
                 wx:for="{{cftDecisionPresets}}"
@@ -283,22 +319,60 @@
               <text class="wh-stat-cell__val">{{refereeThemesSummary.totalCount ? refereeThemesSummary.avgVolume + ' / 10' : '待记录'}}</text>
             </view>
           </view>
+
+          <view class="wh-noise-gauge" role="region" aria-label="降噪仪表刻度">
+            <view class="wh-row-between">
+              <text class="p3-meta">降噪仪表刻度</text>
+              <text class="wh-delta-pill wh-delta-pill--done">{{refereeNoiseGauge.hasData ? '轻柔区 ' + refereeNoiseGauge.lowVolumeCount + ' 次' : '待起步'}}</text>
+            </view>
+            <view class="wh-noise-gauge__track" aria-hidden="true">
+              <view class="wh-noise-gauge__calm-zone"></view>
+              <view wx:if="{{refereeNoiseGauge.hasData}}" class="wh-noise-gauge__fill" style="width: {{refereeNoiseGauge.avgVolumePct}}%;"></view>
+            </view>
+            <view class="wh-row-between">
+              <text class="p3-meta">0 至 3 格轻柔背景区</text>
+              <text class="p3-meta">10 格满噪</text>
+            </view>
+            <text class="p3-meta">{{refereeNoiseGauge.headline}}</text>
+          </view>
+
           <view class="journal-wash-block journal-wash-block--celadon">
             <text class="p3-body">{{refereeThemesSummary.insightText}}</text>
           </view>
+
           <block wx:if="{{refereeThemesSummary.themes.length}}">
             <view class="journal-slip__divider" aria-hidden="true"></view>
-            <text class="p3-item-title">高频苛责老套路</text>
             <view class="wh-stack">
-              <view wx:for="{{refereeThemesSummary.themes}}" wx:key="key" class="wh-list-item {{index > 0 ? 'wh-list-item--divided' : ''}}">
+              <text class="p3-item-title">苛责词云淡墨退散卡片</text>
+              <text class="p3-meta">轻点高频苛责卡片让它化作淡墨退散，并预览对应温和回声</text>
+            </view>
+            <view class="wh-mist-cloud" role="group" aria-label="高频苛责词云卡片">
+              <button
+                wx:for="{{refereeThemesSummary.themes}}"
+                wx:key="key"
+                class="wh-mist-card {{fadedCriticThemesMap[item.key] ? 'wh-mist-card--faded' : ''}}"
+                aria-pressed="{{fadedCriticThemesMap[item.key] ? true : false}}"
+                data-key="{{item.key}}"
+                bindtap="fadeCriticThemeCard"
+              >
                 <view class="wh-row-between">
-                  <text class="wh-list-item__title">{{item.label}}</text>
-                  <text class="wh-delta-pill wh-delta-pill--done">出现 {{item.count}} 次</text>
+                  <text class="wh-mist-card__title">{{item.label}}</text>
+                  <text class="wh-delta-pill {{fadedCriticThemesMap[item.key] ? 'wh-delta-pill--done' : 'wh-delta-pill--pending'}}">出现 {{item.count}} 次</text>
                 </view>
-                <text wx:if="{{item.sampleQuote}}" class="wh-list-item__body">原话示例：{{item.sampleQuote}}</text>
+                <text wx:if="{{item.sampleQuote}}" class="wh-mist-card__quote">原话示例：{{item.sampleQuote}}</text>
+                <text class="wh-mist-card__hint">{{fadedCriticThemesMap[item.key] ? '已化淡墨退散（轻点复原）' : '轻点拨散这句苛责并看温和回应'}}</text>
+              </button>
+            </view>
+
+            <view wx:if="{{activeCriticThemePreview}}" class="journal-wash-block journal-wash-block--celadon" role="region" aria-label="对应温和回声预览">
+              <view class="wh-row-between">
+                <text class="journal-pill journal-pill--celadon">给「{{activeCriticThemePreview.label}}」的温和回声</text>
+                <button class="wh-inline-link" data-text="{{activeCriticThemePreview.sampleReply}}" bindtap="speakQuoteLine">{{sootheSpeaking && sootheActiveText === activeCriticThemePreview.sampleReply ? '停止跟读' : '轻声跟读'}}</button>
               </view>
+              <text class="p3-quote p3-quote--open">“{{activeCriticThemePreview.sampleReply}}”</text>
             </view>
           </block>
+
           <block wx:if="{{recentRefereeRewrites.length}}">
             <view class="journal-slip__divider" aria-hidden="true"></view>
             <text class="p3-item-title">历次调音回看</text>
@@ -434,7 +508,7 @@
       <block wx:elif="{{activeTier === 'l2'}}">
         <view class="journal-slip wh-slip">
           <view class="wh-step">
-            <safety-action-row marker="1" title="挑一块想多留一点的非育儿角色" show-divider="{{false}}" />
+            <safety-action-row marker="1" title="挑一块想多留一点的非育儿角色切片" show-divider="{{false}}" />
             <view class="wh-chip-wrap" role="group" aria-label="从饼图带出的非育儿角色">
               <button
                 wx:for="{{pieBudgetCandidates}}"
@@ -448,7 +522,35 @@
           </view>
 
           <view class="wh-step wh-step--divided">
-            <safety-action-row marker="2" title="选一件 15 分钟非育儿小事" show-divider="{{false}}" />
+            <safety-action-row marker="2" title="一周宣纸时间格落印 15 分钟微预算" show-divider="{{false}}" />
+            <text class="p3-meta">轻点任一宣纸时间格，把「{{pieBudgetRole}}」的 15 分钟印章落到这一格</text>
+            <view class="wh-paper-grid" role="group" aria-label="一周宣纸时间格落印台">
+              <button
+                wx:for="{{piePaperSlots}}"
+                wx:key="day"
+                class="wh-paper-cell {{pieBudgetDay === item.day ? 'wh-paper-cell--stamped' : ''}}"
+                aria-pressed="{{pieBudgetDay === item.day}}"
+                data-day="{{item.day}}"
+                bindtap="selectPieBudgetDay"
+              >
+                <view class="wh-paper-cell__head">
+                  <text class="wh-paper-cell__day">{{item.shortDay}} {{item.slot}}</text>
+                  <text wx:if="{{pieBudgetDay === item.day}}" class="wh-paper-cell__seal">15 分钟微预算</text>
+                </view>
+                <text class="wh-paper-cell__note">{{pieBudgetDay === item.day ? '已落印：' + pieBudgetRole : item.note}}</text>
+              </button>
+            </view>
+            <view class="wh-seal-receipt" role="status">
+              <view class="wh-stack">
+                <text class="p3-meta">宣纸落印回执</text>
+                <text class="p3-body">{{pieBudgetDay}} 给「{{pieBudgetRole}}」留出 15 分钟</text>
+              </view>
+              <journal-stamp wx:if="{{!quietSafetyLocked}}" text="留白印" size="sm" tone="celadon" />
+            </view>
+          </view>
+
+          <view class="wh-step wh-step--divided">
+            <safety-action-row marker="3" title="选一件 15 分钟非育儿小事并同步锚点" show-divider="{{false}}" />
             <view class="wh-chip-wrap" role="group" aria-label="15分钟微预算参考小事">
               <button
                 wx:for="{{pieBudgetSuggestions}}"
@@ -460,20 +562,6 @@
               >{{item}}</button>
             </view>
             <textarea class="p3-field__input p3-field__input--auto" auto-height maxlength="100" aria-label="自填一件 15 分钟非育儿小事" placeholder-class="p3-field__placeholder" value="{{pieBudgetActivity}}" placeholder="写下你想留给自己的 15 分钟小事" bindinput="onPieBudgetActivityInput" />
-          </view>
-
-          <view class="wh-step wh-step--divided">
-            <safety-action-row marker="3" title="留给哪天，并同步锚点" show-divider="{{false}}" />
-            <view class="wh-chip-wrap" role="group" aria-label="留给哪天">
-              <button
-                wx:for="{{pieBudgetDays}}"
-                wx:key="*this"
-                class="p3-chip {{pieBudgetDay === item ? 'p3-chip--selected' : ''}}"
-                aria-pressed="{{pieBudgetDay === item}}"
-                data-day="{{item}}"
-                bindtap="selectPieBudgetDay"
-              >{{item}}</button>
-            </view>
             <button class="wh-pill-btn {{pieBudgetSyncAnchor ? 'wh-pill-btn--active' : ''}}" aria-pressed="{{pieBudgetSyncAnchor}}" bindtap="togglePieBudgetSyncAnchor">
               <p3-icon wx:if="{{pieBudgetSyncAnchor}}" name="check" size="18" tone="primary" />
               <text>{{pieBudgetSyncAnchor ? '已勾选：同步写入「如果就」行动锚点' : '未勾选：仅留存在本次记录'}}</text>
@@ -499,6 +587,64 @@
             <text class="p3-body">{{pieComparison.headline}}</text>
           </view>
           <block wx:if="{{pieComparison.available}}">
+            <view class="wh-curtain-panel" role="region" aria-label="双饼图水墨拉帘对照滑杆">
+              <view class="wh-row-between">
+                <text class="p3-item-title">双饼图水墨拉帘对照</text>
+                <view class="wh-btn-row">
+                  <button class="wh-mini-pill {{pieCurtainPct <= 15 ? 'wh-mini-pill--active' : ''}}" data-value="0" bindtap="setPieCurtainPreset">最初态</button>
+                  <button class="wh-mini-pill {{pieCurtainPct > 15 && pieCurtainPct < 85 ? 'wh-mini-pill--active' : ''}}" data-value="50" bindtap="setPieCurtainPreset">对半</button>
+                  <button class="wh-mini-pill {{pieCurtainPct >= 85 ? 'wh-mini-pill--active' : ''}}" data-value="100" bindtap="setPieCurtainPreset">最近态</button>
+                </view>
+              </view>
+
+              <view class="wh-curtain-stage" aria-hidden="true">
+                <view class="wh-curtain-layer wh-curtain-layer--base">
+                  <view wx:for="{{pieComparisonBars.baselineSegments}}" wx:key="id" class="wh-pie-bar__seg" style="width: {{item.pct}}%; background-color: {{item.color}};"></view>
+                </view>
+                <view class="wh-curtain-layer wh-curtain-layer--latest" style="clip-path: inset(0 {{100 - pieCurtainPct}}% 0 0);">
+                  <view wx:for="{{pieComparisonBars.latestSegments}}" wx:key="id" class="wh-pie-bar__seg" style="width: {{item.pct}}%; background-color: {{item.color}};"></view>
+                </view>
+                <view class="wh-curtain-divider" style="left: {{pieCurtainPct}}%;"></view>
+              </view>
+
+              <view class="wh-curtain-slider">
+                <view class="wh-curtain-slider__track" aria-hidden="true">
+                  <view class="wh-curtain-slider__fill" style="width: {{pieCurtainPct}}%;"></view>
+                </view>
+                <view class="wh-curtain-slider__knob" style="left: {{pieCurtainPct}}%;" aria-hidden="true"></view>
+                <slider
+                  class="wh-curtain-slider__native"
+                  min="0"
+                  max="100"
+                  step="1"
+                  value="{{pieCurtainPct}}"
+                  block-size="24"
+                  aria-label="拖动水墨拉帘对比最初紧绷态与最近松动态"
+                  bindchanging="onPieCurtainChanging"
+                  bindchange="onPieCurtainChange"
+                />
+              </view>
+              <view class="wh-row-between">
+                <text class="p3-meta">最初紧绷态（{{pieComparisonBars.baselineLabel}}）</text>
+                <text class="p3-meta">最近松动态（{{pieComparisonBars.latestLabel}}）</text>
+              </view>
+              <text class="p3-meta">{{pieLooseningArc.readout}}</text>
+
+              <view wx:if="{{pieLooseningArc.arcRows.length}}" class="wh-loosen-arc">
+                <view wx:for="{{pieLooseningArc.arcRows}}" wx:key="label" class="wh-loosen-row">
+                  <view class="wh-row-between">
+                    <text class="p3-meta">{{item.label}}</text>
+                    <text class="wh-delta-chip__val {{item.direction === 'up' ? 'wh-delta-chip__val--up' : item.direction === 'down' ? 'wh-delta-chip__val--down' : ''}}">当前画幅 {{item.blendedPct}}%（{{item.deltaText}}）</text>
+                  </view>
+                  <view class="wh-ink-drop-track" aria-hidden="true">
+                    <view class="wh-ink-drop-span" style="left: {{item.spanLeft}}%; width: {{item.spanWidth}}%;"></view>
+                    <view class="wh-ink-dot wh-ink-dot--base" style="left: {{item.basePct}}%;"></view>
+                    <view class="wh-ink-dot wh-ink-dot--latest" style="left: {{item.latestPct}}%;"></view>
+                  </view>
+                </view>
+              </view>
+            </view>
+
             <view class="wh-stack">
               <text class="p3-meta">选择对比基准快照</text>
               <view class="wh-chip-wrap" role="group" aria-label="选择饼图对比基准">
@@ -674,6 +820,33 @@
             <button class="p3-segment__item wh-tier-btn {{expLadderBand === 'moderate' ? 'wh-tier-btn--active' : ''}}" role="tab" aria-selected="{{expLadderBand === 'moderate'}}" data-band="moderate" bindtap="switchExpLadderBand">中度 4 到 6 分</button>
           </view>
 
+          <view class="wh-ladder-panel" role="region" aria-label="不安阶梯拨盘与预期弹力安全尺">
+            <view class="wh-row-between">
+              <text class="p3-item-title">不安阶梯拨盘（2 到 6 分）</text>
+              <text class="wh-delta-pill wh-delta-pill--done">当前选定 {{expLadderDialValue}} 分</text>
+            </view>
+            <view class="wh-ladder-dial" role="group" aria-label="选择 2 到 6 分不安感档位">
+              <button
+                wx:for="{{expLadderRuler.dialSteps}}"
+                wx:key="value"
+                class="wh-ladder-dial__step {{item.active ? 'wh-ladder-dial__step--active' : ''}}"
+                aria-pressed="{{item.active}}"
+                data-value="{{item.value}}"
+                bindtap="selectExpLadderDial"
+              >{{item.label}}</button>
+            </view>
+
+            <view class="wh-elastic-ruler" aria-hidden="true">
+              <view class="wh-elastic-ruler__safe"></view>
+              <view class="wh-elastic-ruler__mid"></view>
+              <view class="wh-elastic-ruler__pointer" style="left: {{expLadderRuler.pointerPct}}%;"></view>
+            </view>
+            <view class="wh-elastic-legend">
+              <text class="wh-elastic-legend__title">{{expLadderRuler.zoneTitle}}</text>
+              <text class="p3-meta">{{expLadderRuler.zoneHint}}</text>
+            </view>
+          </view>
+
           <view class="journal-wash-block journal-wash-block--celadon" role="note">
             <text class="p3-body">{{expLadder.principle}}</text>
           </view>
@@ -738,18 +911,66 @@
                 <text class="wh-meter-row__num">{{expGapSummary.avgActualDistress}}</text>
               </view>
             </view>
+
+            <block wx:if="{{expGapSummary.completedItems.length}}">
+              <view class="journal-slip__divider" aria-hidden="true"></view>
+              <text class="p3-item-title">预期到实际墨线落差尺</text>
+              <view class="wh-stack">
+                <view wx:for="{{expGapSummary.completedItems}}" wx:key="id" class="wh-list-item {{index > 0 ? 'wh-list-item--divided' : ''}}">
+                  <view class="wh-row-between">
+                    <text class="wh-list-item__title">{{item.title}}</text>
+                    <text class="wh-delta-pill wh-delta-pill--done">{{item.severityDropLabel}}</text>
+                  </view>
+                  <view class="wh-ink-drop-track" aria-hidden="true">
+                    <view class="wh-ink-drop-span" style="left: {{item.dropSpanLeft}}%; width: {{item.dropSpanWidth}}%;"></view>
+                    <view class="wh-ink-dot wh-ink-dot--base" style="left: {{item.expectedSeverityPos}}%;"></view>
+                    <view class="wh-ink-dot wh-ink-dot--latest" style="left: {{item.actualSeverityPos}}%;"></view>
+                  </view>
+                  <text class="p3-meta">{{item.dateLabel}} / 预计 {{item.expectedSeverity}} 分 -> 实际 {{item.actualSeverity}} 分（{{item.distressDropLabel}}）</text>
+                  <text wx:if="{{item.actualText}}" class="wh-list-item__body">实际发生：{{item.actualText}}</text>
+                </view>
+              </view>
+            </block>
           </block>
 
           <block wx:if="{{expGapSummary.pendingItems.length}}">
             <view class="journal-slip__divider" aria-hidden="true"></view>
-            <text class="p3-item-title">待补记事后结果</text>
+            <text class="p3-item-title">待补记事后结果（支持原地快捷闭合）</text>
             <view class="wh-stack">
               <view wx:for="{{expGapSummary.pendingItems}}" wx:key="id" class="wh-list-item {{index > 0 ? 'wh-list-item--divided' : ''}}">
-                <view class="wh-row-between">
-                  <text class="wh-list-item__title">{{item.title}}</text>
-                  <button class="wh-pill-btn" data-id="{{item.id}}" bindtap="jumpFillPendingExperiment">去补记</button>
-                </view>
+                <text class="wh-list-item__title">{{item.title}}</text>
                 <text class="wh-list-item__body">{{item.dateLabel}} / 预计后果 {{item.expectedSeverity}} / 预计难受 {{item.expectedDistress}}</text>
+                <view class="wh-btn-row">
+                  <button class="wh-pill-btn {{quickCloseExpId === item.id ? 'wh-pill-btn--active' : ''}}" data-id="{{item.id}}" bindtap="toggleQuickCloseExperiment">{{quickCloseExpId === item.id ? '收起快捷补记' : '原地快捷补记'}}</button>
+                  <button class="wh-pill-btn" data-id="{{item.id}}" bindtap="jumpFillPendingExperiment">去完整表单补记</button>
+                </view>
+                <view wx:if="{{quickCloseExpId === item.id}}" class="wh-quick-close" role="region" aria-label="原地快捷补记面板">
+                  <text class="p3-meta">实际后果几分（0 分表示没发生）</text>
+                  <view class="wh-score-row" role="group" aria-label="选择实际后果分值">
+                    <button
+                      wx:for="{{quickCloseScoreChoices}}"
+                      wx:for-item="sc"
+                      wx:key="*this"
+                      class="wh-score-pill {{quickCloseActualSeverity === sc ? 'wh-score-pill--active' : ''}}"
+                      aria-pressed="{{quickCloseActualSeverity === sc}}"
+                      data-score="{{sc}}"
+                      bindtap="pickQuickCloseSeverity"
+                    >{{sc}} 分</button>
+                  </view>
+                  <text class="p3-meta">实际自己有多难受</text>
+                  <view class="wh-score-row" role="group" aria-label="选择实际难受分值">
+                    <button
+                      wx:for="{{quickCloseScoreChoices}}"
+                      wx:for-item="sc"
+                      wx:key="*this"
+                      class="wh-score-pill {{quickCloseActualDistress === sc ? 'wh-score-pill--active' : ''}}"
+                      aria-pressed="{{quickCloseActualDistress === sc}}"
+                      data-score="{{sc}}"
+                      bindtap="pickQuickCloseDistress"
+                    >{{sc}} 分</button>
+                  </view>
+                  <button class="p3-btn p3-btn--secondary" data-id="{{item.id}}" bindtap="commitQuickCloseExperiment">确认原地补记闭合</button>
+                </view>
               </view>
             </view>
           </block>
@@ -766,11 +987,11 @@
             <text class="p3-body">此刻情绪温度 {{upTemp}} / 10</text>
             <p3-intensity-slider min="0" max="10" value="{{upTemp}}" aria-label="此刻情绪温度" bind:change="onUpTempChange" />
 
-            <view wx:if="{{groundingActive}}" class="p3-notice p3-notice--warm" role="region" aria-label="1 分钟着陆暂停">
+            <view wx:if="{{groundingActive}}" class="wh-safety-lock-card" role="region" aria-label="纯白静音着陆与官方求助热线">
               <view class="wh-grounding-head">
                 <view class="wh-grounding-copy">
-                  <text class="p3-notice__title">此刻情绪已到 {{upTemp}} 分，先着陆 1 分钟</text>
-                  <text class="p3-notice__body">先不急着分析或写作，跟着下面三步让身体稳下来。</text>
+                  <text class="wh-safety-lock-card__title">此刻情绪已到 {{upTemp}} 分，先着陆 1 分钟</text>
+                  <text class="wh-safety-lock-card__body">已暂停所有水墨动效与装饰。先不急着分析或写作，跟着下面三步让身体稳下来。</text>
                 </view>
                 <text class="p3-serif-number">{{groundingLeft}}s</text>
               </view>
@@ -778,6 +999,22 @@
                 <text wx:for="{{groundingSteps}}" wx:key="*this" class="p3-body">{{index + 1}}. {{item}}</text>
               </view>
               <button class="p3-btn p3-btn--secondary" bindtap="toggleGroundingTimer">{{groundingRunning ? '暂停着陆计时' : groundingLeft === 0 ? '再稳 1 分钟' : '开始 1 分钟着陆'}}</button>
+              <view class="wh-safety-hotlines" role="region" aria-label="官方支持热线">
+                <text class="p3-meta">若此刻觉得快撑不住，请优先联系身边可信赖的人或直接拨打官方支持热线：</text>
+                <button
+                  wx:for="{{dk09Hotlines}}"
+                  wx:key="number"
+                  class="wh-safety-hotline-row"
+                  data-number="{{item.number}}"
+                  bindtap="dialCrisisHotline"
+                >
+                  <view class="wh-safety-hotline-row__copy">
+                    <text class="wh-safety-hotline-row__label">{{item.label}}</text>
+                    <text class="wh-safety-hotline-row__note">{{item.note}}</text>
+                  </view>
+                  <text class="wh-safety-hotline-row__num">{{item.number}}</text>
+                </button>
+              </view>
               <button class="p3-btn p3-btn--quiet" bindtap="dismissGroundingPause">我稳下来一点了，继续往下写</button>
             </view>
 
@@ -849,8 +1086,72 @@
 
       <block wx:elif="{{activeTier === 'l2'}}">
         <view class="journal-slip wh-slip">
-          <view class="wh-step">
-            <safety-action-row marker="1" title="最早冒头的身体前兆" show-divider="{{false}}" />
+          <view wx:if="{{upCrisisLocked}}" class="wh-safety-lock-card" role="region" aria-label="高张力纯白安全锁与官方热线">
+            <view class="wh-grounding-head">
+              <view class="wh-grounding-copy">
+                <text class="wh-safety-lock-card__title">当前处于高张力或安全锁状态，先着陆 1 分钟</text>
+                <text class="wh-safety-lock-card__body">已关闭全部粒子、水墨晕染与动画，请先稳住呼吸或联系下方官方支持热线。</text>
+              </view>
+              <text class="p3-serif-number">{{groundingLeft}}s</text>
+            </view>
+            <view class="wh-stack">
+              <text wx:for="{{groundingSteps}}" wx:key="*this" class="p3-body">{{index + 1}}. {{item}}</text>
+            </view>
+            <button class="p3-btn p3-btn--secondary" bindtap="toggleGroundingTimer">{{groundingRunning ? '暂停着陆计时' : groundingLeft === 0 ? '再稳 1 分钟' : '开始 1 分钟着陆'}}</button>
+            <view class="wh-safety-hotlines">
+              <button
+                wx:for="{{dk09Hotlines}}"
+                wx:key="number"
+                class="wh-safety-hotline-row"
+                data-number="{{item.number}}"
+                bindtap="dialCrisisHotline"
+              >
+                <view class="wh-safety-hotline-row__copy">
+                  <text class="wh-safety-hotline-row__label">{{item.label}}</text>
+                  <text class="wh-safety-hotline-row__note">{{item.note}}</text>
+                </view>
+                <text class="wh-safety-hotline-row__num">{{item.number}}</text>
+              </button>
+            </view>
+          </view>
+
+          <view class="wh-step {{upCrisisLocked ? 'wh-step--divided' : ''}}">
+            <safety-action-row marker="1" title="宣纸人体轮廓点亮早 10 秒身体前兆" show-divider="{{false}}" />
+            <view class="wh-body-board" role="region" aria-label="人体水墨轮廓与早 10 秒身体前兆热点">
+              <view class="wh-body-figure" aria-hidden="true">
+                <view class="wh-body-head"></view>
+                <view class="wh-body-neck"></view>
+                <view class="wh-body-torso"></view>
+                <view class="wh-body-arm wh-body-arm--left"></view>
+                <view class="wh-body-arm wh-body-arm--right"></view>
+                <view
+                  wx:for="{{upBodyHotspots}}"
+                  wx:key="id"
+                  class="wh-body-node {{activeBodyHotspotId === item.id ? 'wh-body-node--active' : ''}} {{quietSafetyLocked ? 'wh-body-node--quiet' : ''}}"
+                  style="top: {{item.topPct}}%; left: {{item.leftPct}}%;"
+                ></view>
+              </view>
+              <view class="wh-body-hotspots" role="group" aria-label="点亮身体最早紧绷信号">
+                <button
+                  wx:for="{{upBodyHotspots}}"
+                  wx:key="id"
+                  class="wh-hotspot-btn {{activeBodyHotspotId === item.id ? 'wh-hotspot-btn--active' : ''}}"
+                  aria-pressed="{{activeBodyHotspotId === item.id}}"
+                  data-id="{{item.id}}"
+                  bindtap="selectBodyHotspot"
+                >
+                  <text class="wh-hotspot-btn__label">{{item.label}}</text>
+                  <text class="wh-hotspot-btn__region">{{item.region}}</text>
+                </button>
+              </view>
+            </view>
+
+            <view class="wh-brake-bridge" role="status">
+              <text class="p3-meta">已点亮前兆：{{activeBodyHotspot ? activeBodyHotspot.label : '身体紧绷'}}</text>
+              <view class="wh-brake-bridge__line" aria-hidden="true"></view>
+              <text class="p3-body">连向 10 秒刹车：{{brakeActionText || '先停十秒缓一口气'}}</text>
+            </view>
+
             <view class="wh-chip-wrap" role="group" aria-label="身体刹车前兆信号">
               <button
                 wx:for="{{brakeSignalOptions}}"
@@ -915,28 +1216,73 @@
 
       <block wx:else>
         <view class="journal-slip wh-slip">
-          <text class="p3-item-title">我的个人急救安抚语录库</text>
+          <view wx:if="{{upCrisisLocked}}" class="wh-safety-lock-card" role="region" aria-label="高张力纯白安全锁与官方热线">
+            <text class="wh-safety-lock-card__title">当前处于高张力或安全锁状态，先稳住呼吸</text>
+            <text class="wh-safety-lock-card__body">已关闭全部装饰与动效。若此刻需要支持，可直接拨打以下官方热线：</text>
+            <view class="wh-safety-hotlines">
+              <button
+                wx:for="{{dk09Hotlines}}"
+                wx:key="number"
+                class="wh-safety-hotline-row"
+                data-number="{{item.number}}"
+                bindtap="dialCrisisHotline"
+              >
+                <view class="wh-safety-hotline-row__copy">
+                  <text class="wh-safety-hotline-row__label">{{item.label}}</text>
+                  <text class="wh-safety-hotline-row__note">{{item.note}}</text>
+                </view>
+                <text class="wh-safety-hotline-row__num">{{item.number}}</text>
+              </button>
+            </view>
+          </view>
+
+          <text class="p3-item-title">宣纸安抚卡叠牌抽看台</text>
           <view wx:if="{{sootheSpeaking && sootheSubtitle}}" class="wh-caption-strip" role="status" aria-live="polite">
             <text class="wh-caption-strip__label">轻声跟读</text>
             <text class="wh-caption-strip__text">{{sootheSubtitle}}</text>
-          </view>
-          <view wx:if="{{!soothingLibrary.length}}" class="journal-wash-block journal-wash-block--celadon">
-            <text class="p3-body">在「入门」里保存过送给自己的友善安抚句后，它们会自动汇集在这里，方便情绪上头时随时置顶回看或轻声跟读。</text>
-          </view>
-          <view wx:else class="wh-stack">
-            <view wx:for="{{soothingLibrary}}" wx:key="id" class="wh-list-item {{index > 0 ? 'wh-list-item--divided' : ''}}">
-              <view class="wh-row-between">
-                <text class="p3-meta">{{item.savedAt}} / 当时温度 {{item.temp}} 分</text>
-                <text wx:if="{{item.isPinned}}" class="journal-pill journal-pill--celadon">已置顶</text>
-              </view>
-              <text class="p3-quote p3-quote--open">“{{item.text}}”</text>
-              <view class="wh-btn-row">
-                <button class="wh-pill-btn {{item.isPinned ? 'wh-pill-btn--active' : ''}}" data-id="{{item.id}}" bindtap="togglePinSoothingQuote">{{item.isPinned ? '取消置顶' : '置顶这句'}}</button>
-                <button class="wh-pill-btn" data-text="{{item.text}}" bindtap="copyTextToClipboard">复制</button>
-                <button class="wh-pill-btn" data-text="{{item.text}}" bindtap="speakQuoteLine">{{sootheSpeaking && sootheActiveText === item.text ? '停止跟读' : '轻声跟读'}}</button>
-              </view>
+            <view class="wh-calm-breath-bar {{quietSafetyLocked ? 'wh-calm-breath-bar--quiet' : ''}}" aria-hidden="true">
+              <view class="wh-calm-breath-bar__wave"></view>
             </view>
           </view>
+
+          <view wx:if="{{!soothingLibrary.length}}" class="journal-wash-block journal-wash-block--celadon">
+            <text class="p3-body">在「入门」里保存过送给自己的友善安抚句后，它们会自动汇集在这里，方便情绪上头时随时抽看、置顶回看或轻声跟读。</text>
+          </view>
+
+          <block wx:else>
+            <view wx:if="{{currentSootheCard}}" class="wh-soothe-deck" role="region" aria-label="安抚语录抽看卡台">
+              <view class="wh-soothe-deck__card">
+                <view class="wh-row-between">
+                  <text class="p3-meta">第 {{sootheDeckIndex + 1}} / {{soothingLibrary.length}} 张 ｜ {{currentSootheCard.savedAt}}</text>
+                  <text wx:if="{{currentSootheCard.isPinned}}" class="journal-pill journal-pill--celadon">已置顶</text>
+                </view>
+                <text class="p3-quote p3-quote--open">“{{currentSootheCard.text}}”</text>
+                <view class="wh-btn-row">
+                  <button wx:if="{{soothingLibrary.length > 1}}" class="wh-pill-btn" bindtap="prevSootheCard">上一张</button>
+                  <button wx:if="{{soothingLibrary.length > 1}}" class="wh-pill-btn" bindtap="drawRandomSootheCard">随机抽一张</button>
+                  <button wx:if="{{soothingLibrary.length > 1}}" class="wh-pill-btn" bindtap="nextSootheCard">下一张</button>
+                  <button class="wh-pill-btn" data-text="{{currentSootheCard.text}}" bindtap="speakQuoteLine">{{sootheSpeaking && sootheActiveText === currentSootheCard.text ? '停止跟读' : '轻声跟读'}}</button>
+                </view>
+              </view>
+            </view>
+
+            <view class="journal-slip__divider" aria-hidden="true"></view>
+            <text class="p3-item-title">全部个人急救安抚语录（{{soothingLibrary.length}}）</text>
+            <view class="wh-stack">
+              <view wx:for="{{soothingLibrary}}" wx:key="id" class="wh-list-item {{index > 0 ? 'wh-list-item--divided' : ''}}">
+                <view class="wh-row-between">
+                  <text class="p3-meta">{{item.savedAt}} / 当时温度 {{item.temp}} 分</text>
+                  <text wx:if="{{item.isPinned}}" class="journal-pill journal-pill--celadon">已置顶</text>
+                </view>
+                <text class="p3-quote p3-quote--open">“{{item.text}}”</text>
+                <view class="wh-btn-row">
+                  <button class="wh-pill-btn {{item.isPinned ? 'wh-pill-btn--active' : ''}}" data-id="{{item.id}}" bindtap="togglePinSoothingQuote">{{item.isPinned ? '取消置顶' : '置顶这句'}}</button>
+                  <button class="wh-pill-btn" data-text="{{item.text}}" bindtap="copyTextToClipboard">复制</button>
+                  <button class="wh-pill-btn" data-text="{{item.text}}" bindtap="speakQuoteLine">{{sootheSpeaking && sootheActiveText === item.text ? '停止跟读' : '轻声跟读'}}</button>
+                </view>
+              </view>
+            </view>
+          </block>
         </view>
       </block>
     </block>
@@ -1034,7 +1380,7 @@
       <block wx:elif="{{activeTier === 'l2'}}">
         <view class="journal-slip wh-slip">
           <view class="wh-step">
-            <safety-action-row marker="1" title="从近期日记一键带入原话" show-divider="{{false}}" />
+            <safety-action-row marker="1" title="日记原话一键吸入正面" show-divider="{{false}}" />
             <view wx:if="{{recentDiarySnippets.length}}" class="wh-chip-wrap" role="group" aria-label="近期日记原话片段">
               <button
                 wx:for="{{recentDiarySnippets}}"
@@ -1048,6 +1394,32 @@
             <view wx:else class="journal-wash-block journal-wash-block--celadon">
               <text class="p3-meta">{{diarySnippetsNotice}}</text>
             </view>
+
+            <button
+              class="wh-swap-box wh-craft-card {{customCraftFlipped ? 'wh-swap-box--back' : ''}} {{customCraftFlipping ? 'wh-swap-box--flipping' : ''}} {{customInhaleFlash && !quietSafetyLocked ? 'wh-craft-card--inhale' : ''}}"
+              aria-pressed="{{customCraftFlipped}}"
+              aria-label="{{customCraftFlipped ? '双面宣纸制卡台背面：稳住换说，点此翻回少说原话' : '双面宣纸制卡台正面：少说原话，点此翻看稳住换说'}}"
+              bindtap="toggleCustomCraftFlip"
+            >
+              <block wx:if="{{!customCraftFlipped}}">
+                <view class="wh-row-between">
+                  <text class="journal-pill journal-pill--clay">双面预览 ｜ 少说原话</text>
+                  <text class="wh-swap-hint">{{customPhraseScene}} ｜ 点卡翻转</text>
+                </view>
+                <text class="wh-swap-quote">“{{customRawPhrase || '点上方日记片段吸入，或在下方写一句常脱口而出的气话'}}”</text>
+                <text class="wh-swap-hint">点这张宣纸卡翻到背面，实时核对稳住换说效果</text>
+              </block>
+              <block wx:else>
+                <view class="wh-swap-back-head">
+                  <view class="wh-stack">
+                    <text class="journal-pill journal-pill--celadon">双面预览 ｜ 稳住换说</text>
+                    <text class="wh-swap-quote">“{{customBetterPhrase || '在下方挑一句或写下你愿意试着说的那一句'}}”</text>
+                  </view>
+                  <journal-stamp wx:if="{{!quietSafetyLocked}}" text="成卡" size="sm" tone="celadon" />
+                </view>
+                <text class="wh-swap-hint">先停三秒放平音量，只说这一句就够了。点这里翻回正面。</text>
+              </block>
+            </button>
           </view>
 
           <view class="wh-step wh-step--divided">
@@ -1080,42 +1452,89 @@
               </button>
             </view>
             <textarea class="p3-field__input p3-field__input--auto" auto-height maxlength="120" aria-label="想换成的温和说法" placeholder-class="p3-field__placeholder" value="{{customBetterPhrase}}" placeholder="写下你愿意试着说的那一句" bindinput="onCustomBetterPhraseInput" />
+            <button class="wh-pill-btn {{customSaveTonight ? 'wh-pill-btn--active' : ''}}" aria-pressed="{{customSaveTonight}}" bindtap="toggleCustomSaveTonight">
+              <p3-icon wx:if="{{customSaveTonight}}" name="check" size="18" tone="primary" />
+              <text>{{customSaveTonight ? '已勾选：保存时同步加入「今晚试一句」' : '未勾选：仅收入我的自建翻卡'}}</text>
+            </button>
           </view>
         </view>
       </block>
 
       <block wx:else>
         <view class="journal-slip wh-slip">
-          <text class="p3-item-title">次日轻回访</text>
+          <text class="p3-item-title">双面轻滑回访卡台</text>
           <view wx:if="{{!phraseFollowupItems.length}}" class="journal-wash-block journal-wash-block--celadon">
-            <text class="p3-body">在「入门」收藏“今晚试一句”或在「深化」自建翻卡后，次日可以在这里轻点记录哪一句真的管用。</text>
+            <text class="p3-body">在「入门」收藏“今晚试一句”或在「深化」自建翻卡后，次日可以在这里轻滑回访并盖章收入典藏。</text>
           </view>
-          <view wx:else class="wh-stack">
-            <view wx:for="{{phraseFollowupItems}}" wx:key="id" class="wh-list-item {{index > 0 ? 'wh-list-item--divided' : ''}}">
+          <block wx:else>
+            <view wx:if="{{currentFollowupCard}}" class="wh-followup-deck" role="region" aria-label="双面轻滑回访卡台" bindtouchstart="onFollowupTouchStart" bindtouchend="onFollowupTouchEnd">
               <view class="wh-row-between">
-                <text class="p3-meta">{{item.sourceLabel}} / {{item.scene}}</text>
-                <text wx:if="{{item.isEffective}}" class="journal-pill journal-pill--celadon">已入管用库</text>
+                <text class="p3-meta">回访第 {{followupDeckIndex + 1}} / {{phraseFollowupItems.length}} 张 ｜ {{currentFollowupCard.scene}}</text>
+                <text wx:if="{{currentFollowupCard.isEffective}}" class="journal-pill journal-pill--celadon">已入典藏</text>
               </view>
-              <text class="p3-body">“{{item.betterPhrase}}”</text>
+              <button
+                class="wh-swap-box {{followupCardFlipped ? '' : 'wh-swap-box--back'}}"
+                aria-pressed="{{followupCardFlipped}}"
+                bindtap="toggleFollowupCardFlip"
+              >
+                <block wx:if="{{!followupCardFlipped}}">
+                  <view class="wh-swap-back-head">
+                    <view class="wh-stack">
+                      <text class="journal-pill journal-pill--celadon">实测换说</text>
+                      <text class="wh-swap-quote">“{{currentFollowupCard.betterPhrase}}”</text>
+                    </view>
+                    <journal-stamp wx:if="{{currentFollowupCard.isEffective && !quietSafetyLocked}}" text="管用" size="sm" tone="celadon" />
+                  </view>
+                  <text class="wh-swap-hint">{{currentFollowupCard.rawPhrase ? '轻点翻看原本的气话，或左右轻滑换下一张' : '左右轻滑可切换下一张待回访句子'}}</text>
+                </block>
+                <block wx:else>
+                  <text class="journal-pill journal-pill--clay">原本气话</text>
+                  <text class="wh-swap-quote">“{{currentFollowupCard.rawPhrase || '这张来自「今晚试一句」收藏'}}”</text>
+                  <text class="wh-swap-hint">点这里翻回稳住换说面</text>
+                </block>
+              </button>
               <view class="wh-btn-row">
-                <button class="wh-pill-btn {{item.isEffective ? 'wh-pill-btn--active' : ''}}" data-scene="{{item.scene}}" data-raw="{{item.rawPhrase}}" data-text="{{item.betterPhrase}}" bindtap="markPhraseEffective">{{item.isEffective ? '已记为管用' : '试过了，管用'}}</button>
-                <button class="wh-pill-btn" data-scene="{{item.scene}}" data-raw="{{item.rawPhrase}}" data-text="{{item.betterPhrase}}" bindtap="tweakPhraseInL2">再改顺口点</button>
+                <button class="wh-pill-btn wh-btn-row__grow {{currentFollowupCard.isEffective ? 'wh-pill-btn--active' : ''}}" data-scene="{{currentFollowupCard.scene}}" data-raw="{{currentFollowupCard.rawPhrase}}" data-text="{{currentFollowupCard.betterPhrase}}" bindtap="markPhraseEffective">{{currentFollowupCard.isEffective ? '已盖章收入典藏' : '实测管用收入典藏'}}</button>
+                <button class="wh-pill-btn" data-scene="{{currentFollowupCard.scene}}" data-raw="{{currentFollowupCard.rawPhrase}}" data-text="{{currentFollowupCard.betterPhrase}}" bindtap="tweakPhraseInL2">回深化微调</button>
+              </view>
+              <view wx:if="{{phraseFollowupItems.length > 1}}" class="wh-btn-row">
+                <button class="wh-pill-btn wh-btn-row__grow" bindtap="prevFollowupCard">上一张</button>
+                <button class="wh-pill-btn wh-btn-row__grow" bindtap="nextFollowupCard">下一张</button>
               </view>
             </view>
-          </view>
+
+            <view class="journal-slip__divider" aria-hidden="true"></view>
+            <text class="p3-meta">全部待回访清单（{{phraseFollowupItems.length}}）</text>
+            <view class="wh-stack">
+              <view wx:for="{{phraseFollowupItems}}" wx:key="id" class="wh-list-item {{index > 0 ? 'wh-list-item--divided' : ''}}">
+                <view class="wh-row-between">
+                  <text class="p3-meta">{{item.sourceLabel}} / {{item.scene}}</text>
+                  <text wx:if="{{item.isEffective}}" class="journal-pill journal-pill--celadon">已入管用库</text>
+                </view>
+                <text class="p3-body">“{{item.betterPhrase}}”</text>
+                <view class="wh-btn-row">
+                  <button class="wh-pill-btn {{item.isEffective ? 'wh-pill-btn--active' : ''}}" data-scene="{{item.scene}}" data-raw="{{item.rawPhrase}}" data-text="{{item.betterPhrase}}" bindtap="markPhraseEffective">{{item.isEffective ? '已记为管用' : '试过了，管用'}}</button>
+                  <button class="wh-pill-btn" data-scene="{{item.scene}}" data-raw="{{item.rawPhrase}}" data-text="{{item.betterPhrase}}" bindtap="tweakPhraseInL2">再改顺口点</button>
+                </view>
+              </view>
+            </view>
+          </block>
 
           <view class="journal-slip__divider" aria-hidden="true"></view>
-          <text class="p3-item-title">我家实测管用库（{{effectivePhrases.length}}）</text>
+          <text class="p3-item-title">我家实测青瓷典藏（{{effectivePhrases.length}}）</text>
           <view wx:if="{{sootheSpeaking && sootheSubtitle}}" class="wh-caption-strip" role="status" aria-live="polite">
             <text class="wh-caption-strip__label">轻声跟读</text>
             <text class="wh-caption-strip__text">{{sootheSubtitle}}</text>
           </view>
           <view wx:if="{{!effectivePhrases.length}}" class="journal-wash-block journal-wash-block--warm">
-            <text class="p3-meta">点上方「试过了，管用」，把适合你家的顺口好话存成长期宝库。</text>
+            <text class="p3-meta">点上方「实测管用收入典藏」，把适合你家的顺口好话存成长期青瓷典藏。</text>
           </view>
-          <view wx:else class="wh-stack">
-            <view wx:for="{{effectivePhrases}}" wx:key="id" class="wh-list-item {{index > 0 ? 'wh-list-item--divided' : ''}}">
-              <text class="p3-meta">{{item.scene}} / {{item.savedAt}}</text>
+          <view wx:else class="wh-keepsake-list">
+            <view wx:for="{{effectivePhrases}}" wx:key="id" class="wh-keepsake-card">
+              <view class="wh-row-between">
+                <text class="p3-meta">{{item.scene}} / {{item.savedAt}}</text>
+                <journal-stamp wx:if="{{!quietSafetyLocked}}" text="实测" size="sm" tone="celadon" />
+              </view>
               <text class="p3-quote p3-quote--open">“{{item.text}}”</text>
               <view class="wh-btn-row">
                 <button class="wh-pill-btn" data-text="{{item.text}}" bindtap="copyTextToClipboard">复制</button>

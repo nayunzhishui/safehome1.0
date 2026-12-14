@@ -183,6 +183,14 @@ const PIE_MICRO_BUDGET_PRESETS = {
 
 const PIE_MICRO_BUDGET_DAYS = ["今晚睡前", "明早出门前", "明天午休", "本周六下午", "本周日早晨"];
 
+const PIE_PAPER_TIME_SLOTS = [
+  { day: "今晚睡前", shortDay: "今晚", slot: "睡前", note: "合上今天前留一口气" },
+  { day: "明早出门前", shortDay: "明早", slot: "出门前", note: "醒来先给自己十五分" },
+  { day: "明天午休", shortDay: "明天", slot: "午休", note: "白天中段轻停一拍" },
+  { day: "本周六下午", shortDay: "周六", slot: "下午", note: "周末安顿自己片刻" },
+  { day: "本周日早晨", shortDay: "周日", slot: "早晨", note: "新一周前的松弛留白" },
+];
+
 function getMicroBudgetSuggestionsForRole(roleLabel) {
   const label = String(roleLabel || "");
   if (/身体|休息|睡/.test(label)) return PIE_MICRO_BUDGET_PRESETS.rest.slice();
@@ -417,6 +425,16 @@ const CRITIC_THEME_RULES = [
   { key: "time", label: "时间与作息紧绷", re: /晚|睡|磨蹭|拖|半小时|来不及|几点/ },
 ];
 
+const CRITIC_THEME_FALLBACK_REPLIES = {
+  anger: "刚才确实急了一下，那是今天电量见底了，不代表我不够用心。",
+  study: "今晚先把最关键的一两处看稳就好，留出余地明天还能继续。",
+  compare: "别家的节奏只是局部切片，我按自家孩子的步幅走就够稳了。",
+  chores: "今天没把每件事都顾全，但我已经撑了一整天，先歇十分钟。",
+  worth: "把这一件小起伏和整个人分开看，我本来就很在意家里和孩子。",
+  time: "时间紧绷时先降半度速度，护住彼此的状态比赶完清单更重要。",
+  other: "谢谢你提醒我在意这件事，现在我先缓一口气，按温和一步来。",
+};
+
 function summarizeRecurringCriticThemes(rewrites) {
   const list = (Array.isArray(rewrites) ? rewrites : [])
     .filter((item) => item && typeof item === "object" && (String(item.quote || "").trim() || String(item.reply || "").trim()));
@@ -431,6 +449,8 @@ function summarizeRecurringCriticThemes(rewrites) {
   }
   const counts = {};
   const samples = {};
+  const replies = {};
+  const volSums = {};
   let volSum = 0;
   let lowVolumeCount = 0;
   list.forEach((item) => {
@@ -438,17 +458,22 @@ function summarizeRecurringCriticThemes(rewrites) {
     volSum += v;
     if (v <= 3) lowVolumeCount += 1;
     const text = `${item.quote || ""} ${item.note || ""}`;
+    const replyText = String(item.reply || "").trim();
     let matchedAny = false;
     CRITIC_THEME_RULES.forEach((rule) => {
       if (rule.re.test(text)) {
         matchedAny = true;
         counts[rule.key] = (counts[rule.key] || 0) + 1;
+        volSums[rule.key] = (volSums[rule.key] || 0) + v;
         if (!samples[rule.key] && item.quote) samples[rule.key] = String(item.quote).trim();
+        if (!replies[rule.key] && replyText) replies[rule.key] = replyText;
       }
     });
     if (!matchedAny) {
       counts.other = (counts.other || 0) + 1;
+      volSums.other = (volSums.other || 0) + v;
       if (!samples.other && item.quote) samples.other = String(item.quote).trim();
+      if (!replies.other && replyText) replies.other = replyText;
     }
   });
 
@@ -460,6 +485,8 @@ function summarizeRecurringCriticThemes(rewrites) {
       label: labelMap[key] || "日常紧绷提醒",
       count: counts[key],
       sampleQuote: samples[key] || "",
+      sampleReply: replies[key] || CRITIC_THEME_FALLBACK_REPLIES[key] || CRITIC_THEME_FALLBACK_REPLIES.other,
+      avgThemeVolume: Number(((volSums[key] || 0) / Math.max(1, counts[key])).toFixed(1)),
     }))
     .sort((a, b) => b.count - a.count)
     .slice(0, 4);
@@ -598,19 +625,39 @@ function summarizeExperimentExpectancyGap(logs) {
       expectedDistress: item.expectedDistress,
       worryText: item.worryText || "尚未填写",
     })),
-    completedItems: completed.slice(0, 6).map((item) => ({
-      id: item.id,
-      title: item.title,
-      dateLabel: item.dateLabel || "近期",
-      expectedSeverity: item.expectedSeverity,
-      actualSeverity: item.actualSeverity,
-      severityGap: item.expectedSeverity - item.actualSeverity,
-      expectedDistress: item.expectedDistress,
-      actualDistress: item.actualDistress,
-      distressGap: item.expectedDistress - item.actualDistress,
-      worryText: item.worryText || "",
-      actualText: item.actualText || "",
-    })),
+    completedItems: completed.slice(0, 6).map((item) => {
+      const severityGap = item.expectedSeverity - item.actualSeverity;
+      const distressGap = item.expectedDistress - item.actualDistress;
+      const expSevPos = Math.max(0, Math.min(100, item.expectedSeverity * 10));
+      const actSevPos = Math.max(0, Math.min(100, item.actualSeverity * 10));
+      return {
+        id: item.id,
+        title: item.title,
+        dateLabel: item.dateLabel || "近期",
+        expectedSeverity: item.expectedSeverity,
+        actualSeverity: item.actualSeverity,
+        severityGap,
+        expectedDistress: item.expectedDistress,
+        actualDistress: item.actualDistress,
+        distressGap,
+        worryText: item.worryText || "",
+        actualText: item.actualText || "",
+        expectedSeverityPos: expSevPos,
+        actualSeverityPos: actSevPos,
+        dropSpanLeft: Math.min(expSevPos, actSevPos),
+        dropSpanWidth: Math.max(2, Math.abs(expSevPos - actSevPos)),
+        severityDropLabel: severityGap > 0
+          ? `轻了 ${severityGap} 分`
+          : severityGap === 0
+            ? "与预计持平"
+            : `重了 ${Math.abs(severityGap)} 分`,
+        distressDropLabel: distressGap > 0
+          ? `难受少 ${distressGap} 分`
+          : distressGap === 0
+            ? "难受持平"
+            : `难受多 ${Math.abs(distressGap)} 分`,
+      };
+    }),
   };
 }
 
@@ -664,6 +711,64 @@ const BRAKE_PLAN_B_OPTIONS = [
   "如果已经冲口说出重话，立刻停住并说“我太急了，先歇三分钟”",
   "请身边家人临时接手十分钟，先照顾好自己的呼吸",
 ];
+
+const UP_BODY_HOTSPOTS = [
+  {
+    id: "temple",
+    label: "太阳穴跳",
+    region: "头部",
+    topPct: 14,
+    leftPct: 50,
+    signal: "太阳穴发胀、心里冒出“怎么又这样”",
+    action: "先退后半步喝一口温水，默数三秒再开口",
+  },
+  {
+    id: "shoulder",
+    label: "肩颈发紧",
+    region: "肩颈",
+    topPct: 30,
+    leftPct: 30,
+    signal: "肩颈端起僵硬、眉头锁紧",
+    action: "把手从作业本拿开，垂下肩膀拉长呼气 6 秒",
+  },
+  {
+    id: "chest",
+    label: "胸口发闷",
+    region: "胸口",
+    topPct: 44,
+    leftPct: 50,
+    signal: "胸口发闷、忍不住想拔高嗓门",
+    action: "轻声说“我先去阳台透两分钟气”，暂时离开书桌",
+  },
+  {
+    id: "palm",
+    label: "手掌冒汗",
+    region: "双手",
+    topPct: 58,
+    leftPct: 76,
+    signal: "手忍不住伸过去替孩子擦掉重写",
+    action: "把手从作业本拿开，垂下肩膀拉长呼气 6 秒",
+  },
+  {
+    id: "stomach",
+    label: "胃部发紧",
+    region: "腹部",
+    topPct: 62,
+    leftPct: 50,
+    signal: "胃部发沉、觉得今晚全要失控",
+    action: "双脚踩实地面十秒，把注意力放回脚底支撑感",
+  },
+];
+
+function findBodyHotspotBySignal(signalText) {
+  const s = String(signalText || "");
+  if (/太阳穴|头|脑/.test(s)) return "temple";
+  if (/肩|颈|眉/.test(s)) return "shoulder";
+  if (/胸|喉咙|嗓/.test(s)) return "chest";
+  if (/手|擦/.test(s)) return "palm";
+  if (/胃|腹/.test(s)) return "stomach";
+  return "";
+}
 
 function buildBodyBrakeAnchor({ signal = "", action = "", planB = "" } = {}) {
   const s = String(signal || "").trim();
@@ -928,6 +1033,7 @@ module.exports = {
   formatMasterySummary,
   PIE_BASELINE_TEMPLATES,
   PIE_MICRO_BUDGET_DAYS,
+  PIE_PAPER_TIME_SLOTS,
   describePieTierObservation,
   extractNonParentingCandidates,
   getMicroBudgetSuggestionsForRole,
@@ -951,6 +1057,8 @@ module.exports = {
   BRAKE_SIGNAL_OPTIONS,
   BRAKE_ACTION_OPTIONS,
   BRAKE_PLAN_B_OPTIONS,
+  UP_BODY_HOTSPOTS,
+  findBodyHotspotBySignal,
   buildBodyBrakeAnchor,
   buildPersonalSoothingLibrary,
   FALLBACK_PHRASE_SCENES,

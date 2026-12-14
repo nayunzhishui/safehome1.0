@@ -165,11 +165,160 @@
 .wh-related-row__title { color: var(--p3-ink); font-size: 28rpx; line-height: 42rpx; font-weight: 500; }
 .wh-related-row__hint { color: var(--p3-journal-ink-soft); font-size: 26rpx; line-height: 40rpx; }
 
+/* 公共水墨动效画布与纯白安全锁态 */
+.wh-ink-fx-canvas { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 25; }
+.wh-page--crisis-pure { background-color: var(--p3-surface); background-image: none; }
+
+.wh-safety-lock-card { display: flex; flex-direction: column; gap: 18rpx; padding: 26rpx 24rpx; border: 1rpx solid var(--p3-hairline); border-radius: var(--p3-radius-control); background: var(--p3-surface); }
+.wh-safety-lock-card__title { color: var(--p3-ink); font-size: 32rpx; line-height: 46rpx; font-weight: 600; }
+.wh-safety-lock-card__body { color: var(--p3-journal-ink-soft); font-size: 28rpx; line-height: 44rpx; }
+.wh-safety-hotlines { display: flex; flex-direction: column; gap: 12rpx; padding-top: 12rpx; border-top: 1rpx solid var(--p3-hairline); }
+.wh-safety-hotline-row { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; box-sizing: border-box; width: 100%; min-height: 88rpx; margin: 0; padding: 16rpx 20rpx; border: 1rpx solid var(--p3-hairline); border-radius: var(--p3-radius-control); background: var(--p3-surface); text-align: left; }
+.wh-safety-hotline-row__copy { flex: 1 0 0; min-width: 0; display: flex; flex-direction: column; gap: 4rpx; }
+.wh-safety-hotline-row__label { color: var(--p3-ink); font-size: 28rpx; line-height: 40rpx; font-weight: 500; }
+.wh-safety-hotline-row__note { color: var(--p3-journal-ink-soft); font-size: 26rpx; line-height: 36rpx; }
+.wh-safety-hotline-row__num { flex: 0 0 auto; color: var(--p3-primary); font-family: var(--p3-font-serif); font-size: 34rpx; line-height: 44rpx; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* 裁判工坊深化与沉淀：三层拨雾声波台、降噪仪表、淡墨词云 */
+.wh-wave-stage { display: flex; flex-direction: column; gap: 18rpx; padding: 22rpx; border-radius: var(--p3-radius-control); background: var(--p3-journal-paper); }
+.wh-wave-steps { display: flex; flex-direction: column; gap: 10rpx; }
+.wh-wave-step { display: flex; align-items: center; gap: 14rpx; box-sizing: border-box; width: 100%; min-height: 88rpx; margin: 0; padding: 14rpx 20rpx; border: 1rpx solid var(--p3-choice-border); border-radius: var(--p3-radius-control); background: var(--p3-journal-sheet); text-align: left; }
+.wh-wave-step--done { border-color: var(--p3-choice-active-border); background: var(--p3-journal-celadon-card); }
+.wh-wave-step__num { flex: 0 0 auto; color: var(--p3-primary); font-family: var(--p3-font-serif); font-size: 28rpx; line-height: 36rpx; font-weight: 600; font-variant-numeric: tabular-nums; }
+.wh-wave-step__label { flex: 1 0 0; min-width: 0; color: var(--p3-ink); font-size: 28rpx; line-height: 40rpx; font-weight: 500; }
+.wh-wave-bars { display: flex; align-items: center; justify-content: space-between; gap: 10rpx; height: 112rpx; padding: 8rpx 16rpx; border-radius: var(--p3-radius-control); background: var(--p3-journal-sheet); }
+.wh-wave-bar { flex: 1 0 0; min-height: 16rpx; border-radius: var(--p3-radius-capsule); transition: height 0.32s ease, background-color 0.32s ease; }
+.wh-wave-bar--clay { background: var(--p3-journal-clay-ink); }
+.wh-wave-bar--warm { background: var(--p3-warm-ink); }
+.wh-wave-bar--soft { background: var(--p3-control); }
+.wh-wave-bar--celadon { background: var(--p3-primary); }
+.wh-wave-bar--quiet { background: var(--p3-journal-rule); }
+
+.wh-noise-gauge { display: flex; flex-direction: column; gap: 10rpx; padding: 20rpx 22rpx; border-radius: var(--p3-radius-control); background: var(--p3-journal-paper); }
+.wh-noise-gauge__track { position: relative; width: 100%; height: 20rpx; border-radius: var(--p3-radius-capsule); background: var(--p3-journal-sheet); overflow: hidden; }
+.wh-noise-gauge__calm-zone { position: absolute; left: 0; top: 0; bottom: 0; width: 32%; background: var(--p3-journal-celadon-card); }
+.wh-noise-gauge__fill { position: relative; z-index: 1; height: 100%; border-radius: var(--p3-radius-capsule); background: var(--p3-primary); transition: width 0.25s ease; }
+
+.wh-mist-cloud { display: flex; flex-direction: column; gap: 14rpx; }
+.wh-mist-card { display: flex; flex-direction: column; gap: 10rpx; box-sizing: border-box; width: 100%; min-height: 96rpx; margin: 0; padding: 20rpx 22rpx; border: 1rpx solid var(--p3-warm-line); border-radius: var(--p3-radius-control); background: var(--p3-journal-warm-card); text-align: left; transition: opacity 0.28s ease, background-color 0.28s ease, border-color 0.28s ease; }
+.wh-mist-card--faded { opacity: 0.72; border-color: var(--p3-celadon-line); background: var(--p3-mist); }
+.wh-mist-card__title { color: var(--p3-ink); font-size: 28rpx; line-height: 42rpx; font-weight: 500; }
+.wh-mist-card__quote { color: var(--p3-journal-ink-soft); font-size: 26rpx; line-height: 40rpx; white-space: normal; }
+.wh-mist-card__hint { color: var(--p3-primary); font-size: 26rpx; line-height: 36rpx; font-weight: 500; }
+
+/* 饼图深化与沉淀：一周宣纸时间格落印台、水墨拉帘滑杆、松动轨迹 */
+.wh-paper-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14rpx; }
+.wh-paper-cell { display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; gap: 10rpx; box-sizing: border-box; width: 100%; min-height: 148rpx; margin: 0; padding: 18rpx 18rpx; border: 1rpx dashed var(--p3-journal-dash); border-radius: var(--p3-radius-control); background: var(--p3-journal-paper); text-align: left; transition: background-color 0.22s ease, border-color 0.22s ease; }
+.wh-paper-cell--stamped { border-style: solid; border-color: var(--p3-primary); background: var(--p3-journal-celadon-card); }
+.wh-paper-cell__head { display: flex; align-items: center; justify-content: space-between; gap: 8rpx; flex-wrap: wrap; }
+.wh-paper-cell__day { color: var(--p3-ink); font-size: 28rpx; line-height: 40rpx; font-weight: 500; }
+.wh-paper-cell__seal { padding: 2rpx 12rpx; border-radius: var(--p3-radius-capsule); background: var(--p3-primary); color: var(--p3-on-primary); font-size: 26rpx; line-height: 36rpx; font-weight: 500; }
+.wh-paper-cell__note { color: var(--p3-journal-ink-soft); font-size: 26rpx; line-height: 38rpx; white-space: normal; }
+.wh-seal-receipt { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; padding: 20rpx 22rpx; border-radius: var(--p3-radius-control); background: var(--p3-journal-celadon-card); }
+
+.wh-curtain-panel { display: flex; flex-direction: column; gap: 16rpx; padding: 22rpx; border-radius: var(--p3-radius-control); background: var(--p3-journal-paper); }
+.wh-mini-pill { display: inline-flex; align-items: center; justify-content: center; min-height: 88rpx; margin: 0; padding: 0 20rpx; border: 1rpx solid var(--p3-choice-border); border-radius: var(--p3-radius-capsule); background: var(--p3-journal-sheet); color: var(--p3-journal-ink-soft); font-size: 26rpx; line-height: 36rpx; }
+.wh-mini-pill--active { border-color: var(--p3-choice-active-border); background: var(--p3-journal-celadon-card); color: var(--p3-primary); font-weight: 500; }
+.wh-curtain-stage { position: relative; width: 100%; height: 48rpx; border-radius: var(--p3-radius-capsule); overflow: hidden; background: var(--p3-journal-sheet); }
+.wh-curtain-layer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: flex; gap: 2rpx; }
+.wh-curtain-layer--base { opacity: 0.72; }
+.wh-curtain-layer--latest { opacity: 1; }
+.wh-curtain-divider { position: absolute; top: 0; bottom: 0; width: 6rpx; margin-left: -3rpx; background: var(--p3-surface); box-shadow: 0 0 0 2rpx var(--p3-primary); z-index: 3; }
+.wh-curtain-slider { position: relative; display: flex; align-items: center; height: 88rpx; }
+.wh-curtain-slider__track { width: 100%; height: 14rpx; border-radius: var(--p3-radius-capsule); background: var(--p3-journal-sheet); overflow: hidden; }
+.wh-curtain-slider__fill { height: 100%; border-radius: var(--p3-radius-capsule); background: var(--p3-primary); }
+.wh-curtain-slider__knob { position: absolute; top: 50%; width: 38rpx; height: 38rpx; margin-left: -19rpx; margin-top: -19rpx; border-radius: 50%; background: var(--p3-surface); border: 4rpx solid var(--p3-primary); box-shadow: var(--p3-shadow-knob); pointer-events: none; }
+.wh-curtain-slider__native { position: absolute; left: 0; right: 0; top: 0; bottom: 0; margin: 0; opacity: 0.02; }
+.wh-loosen-arc { display: flex; flex-direction: column; gap: 14rpx; padding-top: 12rpx; border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash); }
+.wh-loosen-row { display: flex; flex-direction: column; gap: 8rpx; }
+
+/* 通用墨线落差轨（用于饼图松动轨迹与实验落差尺） */
+.wh-ink-drop-track { position: relative; width: 100%; height: 28rpx; display: flex; align-items: center; }
+.wh-ink-drop-track::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 4rpx; margin-top: -2rpx; border-radius: var(--p3-radius-capsule); background: var(--p3-journal-rule); }
+.wh-ink-drop-span { position: absolute; top: 50%; height: 8rpx; margin-top: -4rpx; border-radius: var(--p3-radius-capsule); background: var(--p3-celadon-line); z-index: 1; }
+.wh-ink-dot { position: absolute; top: 50%; width: 20rpx; height: 20rpx; margin-left: -10rpx; margin-top: -10rpx; border-radius: 50%; z-index: 2; }
+.wh-ink-dot--base { background: var(--p3-warm-ink); }
+.wh-ink-dot--latest { background: var(--p3-primary); }
+
+/* 微瑕实验深化与沉淀：2到6分阶梯拨盘、弹力安全尺、原地快捷补记 */
+.wh-ladder-panel { display: flex; flex-direction: column; gap: 18rpx; padding: 22rpx; border-radius: var(--p3-radius-control); background: var(--p3-journal-paper); }
+.wh-ladder-dial { display: flex; align-items: center; justify-content: space-between; gap: 10rpx; }
+.wh-ladder-dial__step { flex: 1 0 0; min-width: 0; min-height: 88rpx; margin: 0; padding: 0 6rpx; border: 1rpx solid var(--p3-choice-border); border-radius: var(--p3-radius-capsule); background: var(--p3-journal-sheet); color: var(--p3-journal-ink-soft); font-size: 26rpx; line-height: 36rpx; font-weight: 500; display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+.wh-ladder-dial__step--active { border-color: var(--p3-primary); background: var(--p3-primary); color: var(--p3-on-primary); }
+.wh-elastic-ruler { position: relative; width: 100%; height: 24rpx; border-radius: var(--p3-radius-capsule); background: var(--p3-journal-sheet); overflow: visible; }
+.wh-elastic-ruler__safe { position: absolute; left: 18%; width: 20%; top: 0; bottom: 0; border-radius: var(--p3-radius-capsule); background: var(--p3-journal-celadon-card); }
+.wh-elastic-ruler__mid { position: absolute; left: 38%; width: 28%; top: 0; bottom: 0; border-radius: var(--p3-radius-capsule); background: var(--p3-journal-warm-card); }
+.wh-elastic-ruler__pointer { position: absolute; top: 50%; width: 28rpx; height: 28rpx; margin-left: -14rpx; margin-top: -14rpx; border-radius: 50%; background: var(--p3-primary); border: 4rpx solid var(--p3-surface); transition: left 0.22s ease; }
+.wh-elastic-legend { display: flex; flex-direction: column; gap: 6rpx; }
+.wh-elastic-legend__title { color: var(--p3-primary); font-size: 28rpx; line-height: 40rpx; font-weight: 500; }
+
+.wh-quick-close { display: flex; flex-direction: column; gap: 14rpx; margin-top: 10rpx; padding: 20rpx; border-radius: var(--p3-radius-control); background: var(--p3-journal-paper); }
+.wh-score-row { display: flex; align-items: center; gap: 10rpx; flex-wrap: wrap; }
+.wh-score-pill { flex: 1 0 0; min-width: 92rpx; min-height: 88rpx; margin: 0; padding: 0 10rpx; border: 1rpx solid var(--p3-choice-border); border-radius: var(--p3-radius-capsule); background: var(--p3-journal-sheet); color: var(--p3-ink); font-size: 26rpx; line-height: 36rpx; display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+.wh-score-pill--active { border-color: var(--p3-choice-active-border); background: var(--p3-journal-celadon-card); color: var(--p3-primary); font-weight: 500; }
+
+/* 降温工坊深化与沉淀：宣纸水墨人体轮廓、连线桥、叠牌抽看台、呼吸节奏条 */
+.wh-body-board { display: flex; align-items: stretch; gap: 18rpx; padding: 20rpx; border-radius: var(--p3-radius-control); background: var(--p3-journal-paper); }
+.wh-body-figure { position: relative; flex: 0 0 208rpx; height: 360rpx; border-radius: var(--p3-radius-control); background: var(--p3-journal-sheet); }
+.wh-body-head { position: absolute; left: 50%; top: 28rpx; width: 64rpx; height: 64rpx; margin-left: -32rpx; border-radius: 50%; border: 2rpx solid var(--p3-celadon-line); background: var(--p3-mist); }
+.wh-body-neck { position: absolute; left: 50%; top: 90rpx; width: 24rpx; height: 24rpx; margin-left: -12rpx; border-radius: 8rpx; background: var(--p3-celadon-ring); }
+.wh-body-torso { position: absolute; left: 50%; top: 112rpx; width: 104rpx; height: 180rpx; margin-left: -52rpx; border-radius: 42rpx 42rpx 28rpx 28rpx; border: 2rpx solid var(--p3-celadon-line); background: var(--p3-mist); }
+.wh-body-arm { position: absolute; top: 124rpx; width: 26rpx; height: 148rpx; border-radius: 18rpx; border: 2rpx solid var(--p3-celadon-line); background: var(--p3-mist); }
+.wh-body-arm--left { left: 20rpx; }
+.wh-body-arm--right { right: 20rpx; }
+.wh-body-node { position: absolute; width: 22rpx; height: 22rpx; margin-left: -11rpx; margin-top: -11rpx; border-radius: 50%; background: var(--p3-journal-rule); border: 3rpx solid var(--p3-surface); transition: transform 0.25s ease, background-color 0.25s ease; }
+.wh-body-node--active { background: var(--p3-primary); transform: scale(1.28); box-shadow: 0 0 0 10rpx var(--p3-celadon-ring); }
+.wh-body-node--quiet { transform: none; box-shadow: none; }
+.wh-body-hotspots { flex: 1 0 0; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 10rpx; }
+.wh-hotspot-btn { display: flex; align-items: center; justify-content: space-between; gap: 10rpx; box-sizing: border-box; width: 100%; min-height: 88rpx; margin: 0; padding: 12rpx 18rpx; border: 1rpx solid var(--p3-choice-border); border-radius: var(--p3-radius-control); background: var(--p3-journal-sheet); text-align: left; }
+.wh-hotspot-btn--active { border-color: var(--p3-choice-active-border); background: var(--p3-journal-celadon-card); }
+.wh-hotspot-btn__label { color: var(--p3-ink); font-size: 26rpx; line-height: 36rpx; font-weight: 500; }
+.wh-hotspot-btn__region { color: var(--p3-primary); font-size: 26rpx; line-height: 36rpx; }
+
+.wh-brake-bridge { display: flex; flex-direction: column; align-items: flex-start; gap: 8rpx; padding: 18rpx 22rpx; border-radius: var(--p3-radius-control); background: var(--p3-journal-celadon-card); }
+.wh-brake-bridge__line { width: 4rpx; height: 26rpx; margin-left: 16rpx; border-radius: var(--p3-radius-capsule); background: var(--p3-primary); }
+
+.wh-soothe-deck { padding-bottom: 12rpx; }
+.wh-soothe-deck__card { display: flex; flex-direction: column; gap: 18rpx; padding: 26rpx 24rpx; border-radius: var(--p3-radius-control); background: var(--p3-journal-celadon-card); box-shadow: 0 10rpx 0 -4rpx var(--p3-journal-paper); }
+.wh-calm-breath-bar { width: 100%; height: 12rpx; border-radius: var(--p3-radius-capsule); background: var(--p3-journal-paper); overflow: hidden; margin-top: 8rpx; }
+.wh-calm-breath-bar__wave { width: 58%; height: 100%; border-radius: var(--p3-radius-capsule); background: var(--p3-primary); animation: whCalmBreath 4.2s ease-in-out infinite; }
+.wh-calm-breath-bar--quiet .wh-calm-breath-bar__wave { animation: none; width: 45%; }
+
+@keyframes whCalmBreath {
+  0% { width: 32%; opacity: 0.55; }
+  50% { width: 88%; opacity: 0.92; }
+  100% { width: 32%; opacity: 0.55; }
+}
+
+/* 气话翻卡深化与沉淀：双面制卡台吸入态、回访轻滑卡台、青瓷典藏 */
+.wh-craft-card--inhale { transform: scale(1.015); }
+.wh-followup-deck { display: flex; flex-direction: column; gap: 16rpx; }
+.wh-keepsake-list { display: flex; flex-direction: column; gap: 16rpx; }
+.wh-keepsake-card { display: flex; flex-direction: column; gap: 14rpx; padding: 22rpx 24rpx; border-radius: var(--p3-radius-control); background: var(--p3-journal-celadon-card); }
+
+.wh-page--quiet-safety .wh-wave-bar,
+.wh-page--quiet-safety .wh-body-node,
+.wh-page--quiet-safety .wh-elastic-ruler__pointer,
+.wh-page--quiet-safety .wh-mist-card,
+.wh-page--quiet-safety .wh-swap-box,
+.wh-page--quiet-safety .wh-calm-breath-bar__wave {
+  transition: none;
+  animation: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .wh-dial__needle,
   .wh-breath-ring,
   .wh-trilogy,
-  .wh-swap-box {
+  .wh-swap-box,
+  .wh-wave-bar,
+  .wh-noise-gauge__fill,
+  .wh-mist-card,
+  .wh-paper-cell,
+  .wh-elastic-ruler__pointer,
+  .wh-body-node,
+  .wh-calm-breath-bar__wave {
     transition: none;
+    animation: none;
   }
 }

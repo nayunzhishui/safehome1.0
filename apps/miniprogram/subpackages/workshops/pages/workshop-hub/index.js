@@ -11,6 +11,7 @@ const { requestWritingFeedback, createGentleSpeaker } = require("../../../../uti
 const engine = require("../../utils/workshopSeriesEngine");
 const ext = require("../../utils/workshopExtensionEngine");
 const visuals = require("../../utils/workshopVisuals");
+const inkStageHelper = require("../../utils/workshopInkStage");
 const extHandlers = require("./extensionHandlers");
 
 const api = createSafeHomeApi();
@@ -99,10 +100,17 @@ const initPieCandidates = engine.extractNonParentingCandidates(initNowBal.normal
 const initBudgetRole = initPieCandidates[0].label;
 const initBudgetSuggestions = engine.getMicroBudgetSuggestionsForRole(initBudgetRole);
 const initLadder = engine.getExperimentLadderByStage(initStage.id, "mild");
+const initReducedMotion = inkStageHelper.detectReducedMotion();
+const initBodyHotspot = engine.UP_BODY_HOTSPOTS[2] || engine.UP_BODY_HOTSPOTS[0];
 
 Page({
   data: {
     uiThemeClass: getUiThemeClass(),
+    quietSafetyLocked: initReducedMotion,
+    upCrisisLocked: false,
+    quietSafetyReason: initReducedMotion ? "reduced_motion" : "",
+    reducedMotion: initReducedMotion,
+    dk09Hotlines: inkStageHelper.DK09_CRISIS_HOTLINES,
     showPendingPreviewBanner: false,
     pendingPreviewBannerText: "",
     pendingReviewBlocked: false,
@@ -160,8 +168,14 @@ Page({
       thanks: engine.CFT_THANK_PRESETS[0],
       decision: engine.CFT_DECISION_PRESETS[0],
     }),
+    cftClearedLayers: { worry: false, thanks: false, decision: false },
+    cftMistWave: visuals.buildRefereeMistWaveState({ clearedLayers: {}, quietSafetyLocked: initReducedMotion }),
     recentRefereeRewrites: [],
     refereeThemesSummary: engine.summarizeRecurringCriticThemes([]),
+    refereeNoiseGauge: visuals.buildRefereeNoiseGauge(null),
+    fadedCriticThemesMap: {},
+    activeCriticThemeKey: "",
+    activeCriticThemePreview: null,
 
     // 工坊 2：自我价值饼图
     pieMode: "now",
@@ -191,13 +205,17 @@ Page({
     pieBudgetSuggestions: initBudgetSuggestions,
     pieBudgetActivity: initBudgetSuggestions[0],
     pieBudgetDays: engine.PIE_MICRO_BUDGET_DAYS,
+    piePaperSlots: engine.PIE_PAPER_TIME_SLOTS,
     pieBudgetDay: engine.PIE_MICRO_BUDGET_DAYS[0],
+    pieSealStamped: false,
     pieBudgetSyncAnchor: true,
     pieBudgetAnchors: [],
     pieSnapshots: [],
     pieCompareBaseIndex: null,
     pieComparison: engine.buildPieSnapshotComparison([]),
     pieComparisonBars: visuals.buildPieComparisonBarData(null),
+    pieCurtainPct: 55,
+    pieLooseningArc: visuals.buildPieLooseningArc(null, 55),
 
     // 工坊 3：微瑕小实验
     safeExperimentOptions: engine.W13_SAFE_EXPERIMENTS,
@@ -217,10 +235,16 @@ Page({
     expGapBars: visuals.buildExperimentGapBarData({ expectedSeverity: 7, expectedDistress: 7, afterRecorded: false }),
     recentExperimentLogs: [],
     expLadderBand: "mild",
+    expLadderDialValue: 3,
+    expLadderRuler: visuals.buildExperimentLadderRuler(3),
     expLadder: initLadder,
     selectedLadderItemId: initLadder.items[0] ? initLadder.items[0].id : "",
     expGapSummary: engine.summarizeExperimentExpectancyGap([]),
     expAvgBars: visuals.buildExperimentGapBarData({ expectedSeverity: 0, expectedDistress: 0, afterRecorded: false }),
+    quickCloseExpId: "",
+    quickCloseActualSeverity: 1,
+    quickCloseActualDistress: 2,
+    quickCloseScoreChoices: [0, 1, 2, 3, 5],
 
     // 工坊 4：先降温再对自己说
     upTemp: 6,
@@ -251,9 +275,14 @@ Page({
     brakeSignalText: engine.BRAKE_SIGNAL_OPTIONS[0],
     brakeActionText: engine.BRAKE_ACTION_OPTIONS[0],
     brakePlanBText: engine.BRAKE_PLAN_B_OPTIONS[0],
+    upBodyHotspots: engine.UP_BODY_HOTSPOTS,
+    activeBodyHotspotId: initBodyHotspot ? initBodyHotspot.id : "chest",
+    activeBodyHotspot: initBodyHotspot,
     upBrakeAnchors: [],
     pinnedSootheId: "",
     soothingLibrary: [],
+    sootheDeckIndex: 0,
+    currentSootheCard: null,
     sootheSpeaking: false,
     sootheSubtitle: "",
     sootheActiveText: "",
@@ -284,8 +313,15 @@ Page({
     customPhraseScene: engine.FALLBACK_PHRASE_SCENES[0].scene,
     customRawPhrase: "",
     customBetterPhrase: "",
+    customCraftFlipped: false,
+    customCraftFlipping: false,
+    customInhaleFlash: false,
+    customSaveTonight: true,
     customPhraseSuggestions: [],
     phraseFollowupItems: [],
+    followupDeckIndex: 0,
+    currentFollowupCard: null,
+    followupCardFlipped: false,
     effectivePhrases: [],
 
     // 扩展工坊（6 到 10 号）初始状态
@@ -307,12 +343,17 @@ Page({
   activeCountdownKind: "",
   flipTimer: null,
   swapFlipTimer: null,
+  craftFlipTimer: null,
+  inhaleTimer: null,
   cloudSyncTimer: null,
   _cloudSyncPending: false,
   pieRectTimer: null,
   refereeSpeaker: null,
   swapSpeaker: null,
   sootheSpeaker: null,
+  inkStage: null,
+  _unsubscribeSafety: null,
+  _followupTouchX: null,
   pieGeoms: [],
   pieDrag: null,
   pieCanvasRect: null,
@@ -320,8 +361,89 @@ Page({
   pieCanvasCtx: null,
   pieCanvasSize: { width: visuals.PIE_CANVAS_SIZE, height: visuals.PIE_CANVAS_SIZE },
 
+  computeQuietSafetyLocked(overrideData = null) {
+    const merged = overrideData ? { ...this.data, ...overrideData } : this.data;
+    return inkStageHelper.evaluateQuietSafetyLock({
+      data: merged,
+      safetyState,
+      reducedMotion: merged.reducedMotion,
+    }).locked;
+  },
+
+  buildQuietSafetyPatch(overrideData = null) {
+    const merged = overrideData ? { ...this.data, ...overrideData } : this.data;
+    const lockInfo = inkStageHelper.evaluateQuietSafetyLock({
+      data: merged,
+      safetyState,
+      reducedMotion: merged.reducedMotion,
+    });
+    if (this.inkStage) this.inkStage.syncSafety(lockInfo);
+    return {
+      quietSafetyLocked: lockInfo.locked,
+      upCrisisLocked: lockInfo.upCrisisLocked,
+      quietSafetyReason: lockInfo.reason,
+      cftMistWave: visuals.buildRefereeMistWaveState({
+        clearedLayers: merged.cftClearedLayers,
+        quietSafetyLocked: lockInfo.locked,
+      }),
+    };
+  },
+
+  syncQuietSafetyState(overrideData = null) {
+    if (this._disposed) return false;
+    const patch = this.buildQuietSafetyPatch(overrideData);
+    if (
+      patch.quietSafetyLocked !== this.data.quietSafetyLocked
+      || patch.upCrisisLocked !== this.data.upCrisisLocked
+      || patch.quietSafetyReason !== this.data.quietSafetyReason
+    ) {
+      this.setData(patch);
+    }
+    return patch.quietSafetyLocked;
+  },
+
+  triggerWorkshopInkFx(kind = "ink-bloom", origin = null) {
+    if (this._disposed) return false;
+    const lockInfo = inkStageHelper.evaluateQuietSafetyLock({
+      data: this.data,
+      safetyState,
+      reducedMotion: this.data.reducedMotion,
+    });
+    if (this.inkStage) this.inkStage.syncSafety(lockInfo);
+    if (lockInfo.locked) {
+      if (!this.data.quietSafetyLocked || lockInfo.upCrisisLocked !== this.data.upCrisisLocked) {
+        this.setData({
+          quietSafetyLocked: true,
+          upCrisisLocked: lockInfo.upCrisisLocked,
+          quietSafetyReason: lockInfo.reason,
+        });
+      }
+      return false;
+    }
+    if (!this.inkStage) {
+      this.inkStage = inkStageHelper.createWorkshopInkStage(this, {
+        quietSafety: false,
+        tension: lockInfo.maxTension,
+        reducedMotion: lockInfo.reducedMotion,
+      });
+    }
+    return this.inkStage.trigger(kind, origin);
+  },
+
+  dialCrisisHotline(e) {
+    const num = String((e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.number) || "").trim();
+    if (!num) return;
+    if (typeof wx !== "undefined" && typeof wx.makePhoneCall === "function") {
+      wx.makePhoneCall({ phoneNumber: num, fail: () => toastNone(`请直接拨打官方热线 ${num}`) });
+    } else {
+      toastNone(`请直接拨打官方热线 ${num}`);
+    }
+  },
+
   computePrimarySubmitPatch(nextData) {
-    return computePrimarySubmitState(nextData);
+    const submitPatch = computePrimarySubmitState(nextData);
+    const safetyPatch = this.buildQuietSafetyPatch(nextData);
+    return { ...submitPatch, ...safetyPatch };
   },
 
   onLoad(options = {}) {
@@ -346,6 +468,17 @@ Page({
     this.refereeSpeaker = createGentleSpeaker();
     this.swapSpeaker = createGentleSpeaker();
     this.sootheSpeaker = createGentleSpeaker();
+    const detectedReduced = inkStageHelper.detectReducedMotion();
+    this.inkStage = inkStageHelper.createWorkshopInkStage(this, {
+      quietSafety: detectedReduced,
+      reducedMotion: detectedReduced,
+    });
+    if (safetyState && typeof safetyState.subscribe === "function") {
+      if (this._unsubscribeSafety) this._unsubscribeSafety();
+      this._unsubscribeSafety = safetyState.subscribe(() => {
+        if (!this._disposed) this.syncQuietSafetyState();
+      });
+    }
 
     const workshop = route.workshop;
     const tier = editLogId ? "l1" : engine.normalizeTierKey(safeDecode(options.tier || "l1"));
@@ -380,9 +513,10 @@ Page({
       expLadder: ladder,
       selectedLadderItemId: ladder.items[0] ? ladder.items[0].id : "",
       pinnedSootheId: readPinnedSootheId(),
+      reducedMotion: detectedReduced,
       ...extStagePatch,
     };
-    Object.assign(basePatch, computePrimarySubmitState({ ...this.data, ...basePatch }));
+    Object.assign(basePatch, this.computePrimarySubmitPatch({ ...this.data, ...basePatch }));
 
     this._session = captureAuthSession();
     this._cloudHydrated = false;
@@ -423,6 +557,7 @@ Page({
       pf.migrateGuestPerfectionismState("", api);
     }
     this.setData({ uiThemeClass: getUiThemeClass(), isGuest: !isLoggedIn() });
+    this.syncQuietSafetyState();
     this.refreshAllDerivedCollections();
     if (this.pieCanvasRect) this.refreshPieCanvasRect();
     if (switched && this.data.activeWorkshop === "phrases") this.loadRecentDiarySnippets();
@@ -430,6 +565,7 @@ Page({
   },
 
   onHide() {
+    if (this.inkStage) this.inkStage.pause();
     this.cleanupInteractionTimers();
     this.flushCloudSyncNow();
   },
@@ -439,6 +575,14 @@ Page({
     this._feedbackReqId = (this._feedbackReqId || 0) + 1;
     this._phraseLoadId = (this._phraseLoadId || 0) + 1;
     this._diaryLoadId = (this._diaryLoadId || 0) + 1;
+    if (this._unsubscribeSafety) {
+      this._unsubscribeSafety();
+      this._unsubscribeSafety = null;
+    }
+    if (this.inkStage) {
+      this.inkStage.dispose();
+      this.inkStage = null;
+    }
     this.cleanupInteractionTimers();
     this.flushCloudSyncNow();
   },
@@ -503,11 +647,16 @@ Page({
     this.stopActiveCountdown();
     if (this.flipTimer) { clearTimeout(this.flipTimer); this.flipTimer = null; }
     if (this.swapFlipTimer) { clearTimeout(this.swapFlipTimer); this.swapFlipTimer = null; }
+    if (this.craftFlipTimer) { clearTimeout(this.craftFlipTimer); this.craftFlipTimer = null; }
+    if (this.inhaleTimer) { clearTimeout(this.inhaleTimer); this.inhaleTimer = null; }
+    if (this.inkStage) this.inkStage.pause();
     this.stopAllAudio();
     if (!this._disposed) {
       const resetPatch = {};
       if (this.data.swapFlipping) resetPatch.swapFlipping = false;
       if (this.data.flipTransitioning) resetPatch.flipTransitioning = false;
+      if (this.data.customCraftFlipping) resetPatch.customCraftFlipping = false;
+      if (this.data.customInhaleFlash) resetPatch.customInhaleFlash = false;
       if (this.data.submittingFeedback) resetPatch.submittingFeedback = false;
       if (Object.keys(resetPatch).length) this.setData(resetPatch);
     }
@@ -555,6 +704,16 @@ Page({
     const pieComp = engine.buildPieSnapshotComparison(snapshots, this.data.pieCompareBaseIndex, 0);
     const expSummary = engine.summarizeExperimentExpectancyGap(logs);
     const phraseFollowupItems = engine.buildPhraseFollowupItems(tonight, customSwaps, effective);
+    const refereeThemesSummary = engine.summarizeRecurringCriticThemes(rewrites);
+    const soothingLibrary = engine.buildPersonalSoothingLibrary(coolDowns, this.data.pinnedSootheId);
+    const nextSootheIdx = soothingLibrary.length
+      ? Math.max(0, Math.min(soothingLibrary.length - 1, Number(this.data.sootheDeckIndex) || 0))
+      : 0;
+    const nextFollowupIdx = phraseFollowupItems.length
+      ? Math.max(0, Math.min(phraseFollowupItems.length - 1, Number(this.data.followupDeckIndex) || 0))
+      : 0;
+    const activeCriticPreview = (refereeThemesSummary.themes || []).find((t) => t.key === this.data.activeCriticThemeKey)
+      || (this.data.activeCriticThemeKey ? null : null);
     const extDerived = extHandlers.buildExtensionDerivedPatch(this.data);
     const w = this.data.activeWorkshop;
     const prevNotes = pf.loadPreventionNotes();
@@ -576,10 +735,13 @@ Page({
       currentMasterySummary: engine.formatMasterySummary(mastery, w),
       currentL3Empty: !(l3Counts[w] > 0),
       recentRefereeRewrites: ws.formatRecentRefereeRewrites(rewrites, 8),
-      refereeThemesSummary: engine.summarizeRecurringCriticThemes(rewrites),
+      refereeThemesSummary,
+      refereeNoiseGauge: visuals.buildRefereeNoiseGauge(refereeThemesSummary),
+      activeCriticThemePreview: activeCriticPreview,
       pieSnapshots: snapshots,
       pieComparison: pieComp,
       pieComparisonBars: visuals.buildPieComparisonBarData(pieComp),
+      pieLooseningArc: visuals.buildPieLooseningArc(pieComp, this.data.pieCurtainPct),
       pieBudgetAnchors: anchors.filter((a) => a && a.source === "pie_l2_budget").slice(0, 6),
       upBrakeAnchors: anchors.filter((a) => a && a.source === "up_l2_brake").slice(0, 6),
       recentExperimentLogs: loadRecentEvidenceLogs(5),
@@ -591,11 +753,15 @@ Page({
         actualDistress: expSummary.avgActualDistress || 0,
         afterRecorded: expSummary.completedCount > 0,
       }),
-      soothingLibrary: engine.buildPersonalSoothingLibrary(coolDowns, this.data.pinnedSootheId),
+      soothingLibrary,
+      sootheDeckIndex: nextSootheIdx,
+      currentSootheCard: soothingLibrary[nextSootheIdx] || null,
       tonightPhrases: tonight,
       customSwapCards: customSwaps,
       effectivePhrases: effective,
       phraseFollowupItems,
+      followupDeckIndex: nextFollowupIdx,
+      currentFollowupCard: phraseFollowupItems[nextFollowupIdx] || null,
       ...extDerived,
     }, () => {
       if (!this._disposed) this.refreshPhraseDeckState(false);
@@ -812,7 +978,7 @@ Page({
       qualityCheck: {},
       instantFeedback: {},
     };
-    Object.assign(patch, computePrimarySubmitState({ ...this.data, ...patch }));
+    Object.assign(patch, this.computePrimarySubmitPatch({ ...this.data, ...patch }));
     this.setData(patch, () => {
       if (this._disposed) return;
       this.refreshAllDerivedCollections();
@@ -845,7 +1011,7 @@ Page({
       qualityCheck: {},
       instantFeedback: {},
     };
-    Object.assign(patch, computePrimarySubmitState({ ...this.data, ...patch }));
+    Object.assign(patch, this.computePrimarySubmitPatch({ ...this.data, ...patch }));
     this.setData(patch, () => {
       if (this._disposed) return;
       if (this.data.activeWorkshop === "pie" && nextTier === "l1") this.refreshPieView();
@@ -917,24 +1083,75 @@ Page({
   tuneRefereeToThree() { vibrateLight(); this.applyRefereeVolume(3, true); },
   selectExperimentOption(e) { if (e.currentTarget.dataset.id) this.setData({ selectedExperimentId: e.currentTarget.dataset.id }); },
   onRefereeNoteInput(e) { this.setData({ refereeNote: e.detail.value, ...(this.data.instantFeedbackMode === "quality" ? { instantFeedbackMode: "" } : {}) }); },
-  updateCftSynthesis(patch) {
+  updateCftSynthesis(patch, clearedLayerKey = "", emitFx = false) {
     const next = {
       worry: patch.cftWorryText !== undefined ? patch.cftWorryText : this.data.cftWorryText,
       thanks: patch.cftThankText !== undefined ? patch.cftThankText : this.data.cftThankText,
       decision: patch.cftDecisionText !== undefined ? patch.cftDecisionText : this.data.cftDecisionText,
     };
-    this.setData({ ...patch, cftSynthesizedReply: engine.buildCftProtectiveResponse(next) });
+    const prevCleared = this.data.cftClearedLayers || {};
+    const nextCleared = { ...prevCleared };
+    let newlyCleared = false;
+    if (clearedLayerKey) {
+      if (!prevCleared[clearedLayerKey]) newlyCleared = true;
+      nextCleared[clearedLayerKey] = true;
+    }
+    const nextWave = visuals.buildRefereeMistWaveState({
+      clearedLayers: nextCleared,
+      quietSafetyLocked: this.computeQuietSafetyLocked(),
+    });
+    this.setData({
+      ...patch,
+      cftClearedLayers: nextCleared,
+      cftMistWave: nextWave,
+      cftSynthesizedReply: engine.buildCftProtectiveResponse(next),
+    });
+    if (emitFx || newlyCleared) {
+      vibrateLight();
+      this.triggerWorkshopInkFx("mist-clear", { x: 0.5, y: 0.3 });
+    }
   },
-  pickCftWorry(e) { this.updateCftSynthesis({ cftWorryText: String(e.currentTarget.dataset.text || "") }); },
-  onCftWorryInput(e) { this.updateCftSynthesis({ cftWorryText: e.detail.value }); },
-  pickCftThank(e) { this.updateCftSynthesis({ cftThankText: String(e.currentTarget.dataset.text || "") }); },
-  onCftThankInput(e) { this.updateCftSynthesis({ cftThankText: e.detail.value }); },
-  pickCftDecision(e) { this.updateCftSynthesis({ cftDecisionText: String(e.currentTarget.dataset.text || "") }); },
-  onCftDecisionInput(e) { this.updateCftSynthesis({ cftDecisionText: e.detail.value }); },
+  clearCftMistLayer(e) {
+    const layer = String((e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.layer) || "");
+    if (!layer) return;
+    this.updateCftSynthesis({}, layer, true);
+  },
+  pickCftWorry(e) { this.updateCftSynthesis({ cftWorryText: String(e.currentTarget.dataset.text || "") }, "worry", true); },
+  onCftWorryInput(e) {
+    const val = e.detail.value;
+    this.updateCftSynthesis({ cftWorryText: val }, String(val || "").trim() ? "worry" : "", false);
+  },
+  pickCftThank(e) { this.updateCftSynthesis({ cftThankText: String(e.currentTarget.dataset.text || "") }, "thanks", true); },
+  onCftThankInput(e) {
+    const val = e.detail.value;
+    this.updateCftSynthesis({ cftThankText: val }, String(val || "").trim() ? "thanks" : "", false);
+  },
+  pickCftDecision(e) { this.updateCftSynthesis({ cftDecisionText: String(e.currentTarget.dataset.text || "") }, "decision", true); },
+  onCftDecisionInput(e) {
+    const val = e.detail.value;
+    this.updateCftSynthesis({ cftDecisionText: val }, String(val || "").trim() ? "decision" : "", false);
+  },
   applyCftReplyToL1() {
     if (!this.data.cftSynthesizedReply) return;
     this.setData({ refereeKindReply: this.data.cftSynthesizedReply, userEditedRefereeReply: true });
+    this.triggerWorkshopInkFx("celadon-spark", { x: 0.5, y: 0.36 });
     toastNone("已带入调音台温和回应");
+  },
+  fadeCriticThemeCard(e) {
+    const key = String((e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.key) || "");
+    if (!key) return;
+    const prevMap = this.data.fadedCriticThemesMap || {};
+    const willFade = !prevMap[key];
+    const nextMap = { ...prevMap, [key]: willFade };
+    const themes = (this.data.refereeThemesSummary && this.data.refereeThemesSummary.themes) || [];
+    const matched = themes.find((item) => item.key === key) || null;
+    this.setData({
+      fadedCriticThemesMap: nextMap,
+      activeCriticThemeKey: willFade ? key : (this.data.activeCriticThemeKey === key ? "" : this.data.activeCriticThemeKey),
+      activeCriticThemePreview: willFade ? matched : (this.data.activeCriticThemeKey === key ? null : this.data.activeCriticThemePreview),
+    });
+    vibrateLight();
+    if (willFade) this.triggerWorkshopInkFx("mist-clear", { x: 0.5, y: 0.4 });
   },
 
   /* ---------- 工坊 2：自我价值饼图 ---------- */
@@ -1176,17 +1393,50 @@ Page({
   selectPieBudgetRole(e) {
     const role = String(e.currentTarget.dataset.role || "").trim();
     if (!role) return;
+    vibrateLight();
     const suggestions = engine.getMicroBudgetSuggestionsForRole(role);
     this.setData({ pieBudgetRole: role, pieBudgetSuggestions: suggestions, pieBudgetActivity: suggestions[0] });
+    this.triggerWorkshopInkFx("ink-bloom", { x: 0.48, y: 0.3 });
   },
-  pickPieBudgetActivity(e) { this.setData({ pieBudgetActivity: String(e.currentTarget.dataset.text || "") }); },
+  pickPieBudgetActivity(e) {
+    vibrateLight();
+    this.setData({ pieBudgetActivity: String(e.currentTarget.dataset.text || "") });
+  },
   onPieBudgetActivityInput(e) { this.setData({ pieBudgetActivity: e.detail.value }); },
-  selectPieBudgetDay(e) { this.setData({ pieBudgetDay: String(e.currentTarget.dataset.day || "") }); },
+  selectPieBudgetDay(e) {
+    const day = String(e.currentTarget.dataset.day || "").trim();
+    if (!day) return;
+    vibrateLight();
+    this.setData({ pieBudgetDay: day, pieSealStamped: true });
+    this.triggerWorkshopInkFx("warm-seal", { x: 0.5, y: 0.42 });
+  },
   togglePieBudgetSyncAnchor() { this.setData({ pieBudgetSyncAnchor: !this.data.pieBudgetSyncAnchor }); },
   selectPieCompareBase(e) {
     const idx = Number(e.currentTarget.dataset.index);
     const comp = engine.buildPieSnapshotComparison(this.data.pieSnapshots, idx, 0);
-    this.setData({ pieCompareBaseIndex: comp.baseIndex, pieComparison: comp, pieComparisonBars: visuals.buildPieComparisonBarData(comp) });
+    this.setData({
+      pieCompareBaseIndex: comp.baseIndex,
+      pieComparison: comp,
+      pieComparisonBars: visuals.buildPieComparisonBarData(comp),
+      pieLooseningArc: visuals.buildPieLooseningArc(comp, this.data.pieCurtainPct),
+    });
+  },
+  updatePieCurtain(rawPct) {
+    const val = Math.max(0, Math.min(100, Math.round(Number(rawPct) || 0)));
+    this.setData({
+      pieCurtainPct: val,
+      pieLooseningArc: visuals.buildPieLooseningArc(this.data.pieComparison, val),
+    });
+  },
+  onPieCurtainChanging(e) { this.updatePieCurtain(e && e.detail && e.detail.value); },
+  onPieCurtainChange(e) {
+    vibrateLight();
+    this.updatePieCurtain(e && e.detail && e.detail.value);
+  },
+  setPieCurtainPreset(e) {
+    vibrateLight();
+    this.updatePieCurtain(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.value);
+    this.triggerWorkshopInkFx("ink-bloom", { x: 0.5, y: 0.36 });
   },
 
   /* ---------- 工坊 3：微瑕小实验 ---------- */
@@ -1202,7 +1452,7 @@ Page({
         afterRecorded: d.afterRecorded,
       }),
     };
-    Object.assign(next, computePrimarySubmitState({ ...d, ...next }));
+    Object.assign(next, this.computePrimarySubmitPatch({ ...d, ...next }));
     this.setData(next);
   },
   selectSafeExperiment(e) {
@@ -1270,12 +1520,49 @@ Page({
   },
   switchExpLadderBand(e) {
     const band = e.currentTarget.dataset.band === "moderate" ? "moderate" : "mild";
+    const dialVal = band === "moderate" ? 5 : 3;
     const ladder = engine.getExperimentLadderByStage(this.data.activeChildStage, band);
-    this.setData({ expLadderBand: band, expLadder: ladder, selectedLadderItemId: ladder.items[0] ? ladder.items[0].id : "" });
+    this.setData({
+      expLadderBand: band,
+      expLadderDialValue: dialVal,
+      expLadderRuler: visuals.buildExperimentLadderRuler(dialVal),
+      expLadder: ladder,
+      selectedLadderItemId: ladder.items[0] ? ladder.items[0].id : "",
+    });
+    vibrateLight();
+    this.triggerWorkshopInkFx("celadon-spark", { x: 0.5, y: 0.34 });
+  },
+  selectExpLadderDial(e) {
+    const rawVal = Number(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.value);
+    if (!Number.isFinite(rawVal)) return;
+    const ruler = visuals.buildExperimentLadderRuler(rawVal);
+    const ladder = engine.getExperimentLadderByStage(this.data.activeChildStage, ruler.band);
+    const closest = (ladder.items || []).slice().sort(
+      (a, b) => Math.abs((a.defaultDistress || 3) - ruler.dialValue) - Math.abs((b.defaultDistress || 3) - ruler.dialValue)
+    )[0];
+    this.setData({
+      expLadderDialValue: ruler.dialValue,
+      expLadderRuler: ruler,
+      expLadderBand: ruler.band,
+      expLadder: ladder,
+      selectedLadderItemId: closest ? closest.id : (ladder.items[0] ? ladder.items[0].id : ""),
+    });
+    vibrateLight();
+    this.triggerWorkshopInkFx("celadon-spark", { x: 0.5, y: 0.34 });
   },
   pickLadderExperiment(e) {
     const id = String(e.currentTarget.dataset.id || "");
-    if (id) this.setData({ selectedLadderItemId: id });
+    if (!id) return;
+    const matched = (this.data.expLadder.items || []).find((i) => i.id === id);
+    const dialVal = matched && Number.isFinite(Number(matched.defaultDistress)) ? Number(matched.defaultDistress) : this.data.expLadderDialValue;
+    const ruler = visuals.buildExperimentLadderRuler(dialVal);
+    this.setData({
+      selectedLadderItemId: id,
+      expLadderDialValue: ruler.dialValue,
+      expLadderRuler: ruler,
+    });
+    vibrateLight();
+    this.triggerWorkshopInkFx("celadon-spark", { x: 0.5, y: 0.42 });
   },
   applyLadderToExperimentForm() {
     const item = (this.data.expLadder.items || []).find((i) => i.id === this.data.selectedLadderItemId) || (this.data.expLadder.items || [])[0];
@@ -1297,21 +1584,81 @@ Page({
       actualText: "",
       editingExperimentLogId: "",
     });
+    this.triggerWorkshopInkFx("celadon-spark", { x: 0.5, y: 0.32 });
     toastNone("已带入分龄微瑕实验，试试看吧");
+  },
+  toggleQuickCloseExperiment(e) {
+    const id = String((e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.id) || "");
+    if (!id) return;
+    const closing = this.data.quickCloseExpId === id;
+    this.setData({
+      quickCloseExpId: closing ? "" : id,
+      quickCloseActualSeverity: 1,
+      quickCloseActualDistress: 2,
+    });
+  },
+  pickQuickCloseSeverity(e) {
+    const raw = Number(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.score);
+    if (!Number.isFinite(raw)) return;
+    vibrateLight();
+    this.setData({ quickCloseActualSeverity: Math.max(0, Math.min(10, Math.round(raw))) });
+  },
+  pickQuickCloseDistress(e) {
+    const raw = Number(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.score);
+    if (!Number.isFinite(raw)) return;
+    vibrateLight();
+    this.setData({ quickCloseActualDistress: Math.max(0, Math.min(10, Math.round(raw))) });
+  },
+  commitQuickCloseExperiment(e) {
+    const id = String((e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.id) || this.data.quickCloseExpId || "");
+    if (!id) return;
+    const raw = pf.filterExperimentLogs(pf.loadPracticeLogs(), 30).find((item) => item && item.id === id);
+    if (!raw) {
+      toastNone("这条记录已不在近期记录中");
+      return;
+    }
+    const base = ws.normalizeExperimentEntry(raw);
+    const actSev = Math.max(0, Math.min(10, Math.round(Number(this.data.quickCloseActualSeverity) || 0)));
+    const actDis = Math.max(0, Math.min(10, Math.round(Number(this.data.quickCloseActualDistress) || 0)));
+    const updated = {
+      ...base,
+      actualSeverity: actSev,
+      actualDistress: actDis,
+      afterWorryScore: actSev,
+      afterRecorded: true,
+      afterWorrySet: true,
+      actualText: base.actualText || `实测后果 ${actSev} 分，实际难受 ${actDis} 分，比担心的平稳。`,
+    };
+    pf.saveExperimentLogActual(id, updated);
+    this.recordMastery("experiment", "l3");
+    if (typeof api.trackProductEvent === "function") {
+      api.trackProductEvent("workshop_step_completed", { workshop_key: "experiment", tier: "l3" }).catch(() => {});
+    }
+    vibrateLight();
+    this.setData({ quickCloseExpId: "" });
+    this.refreshAllDerivedCollections();
+    this.scheduleCloudSync();
+    this.triggerWorkshopInkFx("celadon-spark", { x: 0.5, y: 0.42 });
+    toastNone("已原地补记本次现实核对");
   },
 
   /* ---------- 工坊 4：先降温再对自己说 ---------- */
   onUpTempChange(e) {
     const val = Number(e.detail.value);
     const shouldGround = val >= 8;
-    if (shouldGround) this.stopBreathTimer(); else this.stopGroundingTimer();
+    if (shouldGround) {
+      this.stopBreathTimer();
+      if (this.inkStage) this.inkStage.pause();
+    } else {
+      this.stopGroundingTimer();
+    }
     const patch = {
       upTemp: val,
       groundingActive: shouldGround,
       groundingLeft: shouldGround ? 60 : this.data.groundingLeft,
       groundingCompletedNotice: shouldGround ? false : this.data.groundingCompletedNotice,
     };
-    Object.assign(patch, computePrimarySubmitState({ ...this.data, ...patch }));
+    Object.assign(patch, this.computePrimarySubmitPatch({ ...this.data, ...patch }));
     this.setData(patch);
   },
   stopGroundingTimer() {
@@ -1324,7 +1671,7 @@ Page({
       if (next <= 0) {
         this.stopActiveCountdown();
         const patch = { groundingLeft: 0, groundingActive: false, groundingCompletedNotice: true };
-        Object.assign(patch, computePrimarySubmitState({ ...this.data, ...patch }));
+        Object.assign(patch, this.computePrimarySubmitPatch({ ...this.data, ...patch }));
         this.setData(patch);
         return;
       }
@@ -1334,7 +1681,7 @@ Page({
   dismissGroundingPause() {
     this.stopActiveCountdown();
     const patch = { groundingActive: false, groundingCompletedNotice: true };
-    Object.assign(patch, computePrimarySubmitState({ ...this.data, ...patch }));
+    Object.assign(patch, this.computePrimarySubmitPatch({ ...this.data, ...patch }));
     this.setData(patch);
   },
   toggleBodyPart(e) {
@@ -1374,23 +1721,74 @@ Page({
   pickCommonHumanityChip(e) { this.setData({ selfCommonText: String(e.currentTarget.dataset.text || "") }); },
   onSelfCommonInput(e) { this.setData({ selfCommonText: e.detail.value }); },
   onSelfKindInput(e) { this.setData({ selfKindText: e.detail.value }); },
-  pickBrakeSignal(e) { this.setData({ brakeSignalText: String(e.currentTarget.dataset.text || "") }); },
+  selectBodyHotspot(e) {
+    const id = String((e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.id) || "");
+    const spot = (engine.UP_BODY_HOTSPOTS || []).find((item) => item.id === id);
+    if (!spot) return;
+    vibrateLight();
+    this.setData({
+      activeBodyHotspotId: spot.id,
+      activeBodyHotspot: spot,
+      brakeSignalText: spot.signal,
+      brakeActionText: spot.action,
+    });
+    this.triggerWorkshopInkFx("ink-bloom", { x: 0.36, y: 0.34 });
+  },
+  pickBrakeSignal(e) {
+    const text = String(e.currentTarget.dataset.text || "");
+    const spotId = engine.findBodyHotspotBySignal(text);
+    const spot = (engine.UP_BODY_HOTSPOTS || []).find((item) => item.id === spotId) || this.data.activeBodyHotspot;
+    this.setData({
+      brakeSignalText: text,
+      ...(spot ? { activeBodyHotspotId: spot.id, activeBodyHotspot: spot } : {}),
+    });
+    if (spotId) this.triggerWorkshopInkFx("ink-bloom", { x: 0.36, y: 0.34 });
+  },
   onBrakeSignalInput(e) { this.setData({ brakeSignalText: e.detail.value }); },
-  pickBrakeAction(e) { this.setData({ brakeActionText: String(e.currentTarget.dataset.text || "") }); },
+  pickBrakeAction(e) {
+    vibrateLight();
+    this.setData({ brakeActionText: String(e.currentTarget.dataset.text || "") });
+  },
   onBrakeActionInput(e) { this.setData({ brakeActionText: e.detail.value }); },
   pickBrakePlanB(e) { this.setData({ brakePlanBText: String(e.currentTarget.dataset.text || "") }); },
   onBrakePlanBInput(e) { this.setData({ brakePlanBText: e.detail.value }); },
+  jumpSootheCard(nextIdx) {
+    const list = this.data.soothingLibrary || [];
+    if (!list.length) return;
+    const safe = ((nextIdx % list.length) + list.length) % list.length;
+    vibrateLight();
+    this.setData({ sootheDeckIndex: safe, currentSootheCard: list[safe] });
+    this.triggerWorkshopInkFx("ink-bloom", { x: 0.5, y: 0.32 });
+  },
+  prevSootheCard() { this.jumpSootheCard((Number(this.data.sootheDeckIndex) || 0) - 1); },
+  nextSootheCard() { this.jumpSootheCard((Number(this.data.sootheDeckIndex) || 0) + 1); },
+  drawRandomSootheCard() {
+    const list = this.data.soothingLibrary || [];
+    if (list.length <= 1) {
+      if (list.length === 1) this.jumpSootheCard(0);
+      return;
+    }
+    const cur = Number(this.data.sootheDeckIndex) || 0;
+    let pick = Math.floor(Math.random() * list.length);
+    if (pick === cur) pick = (cur + 1) % list.length;
+    this.jumpSootheCard(pick);
+  },
   togglePinSoothingQuote(e) {
     const id = String(e.currentTarget.dataset.id || "");
     const nextPinned = this.data.pinnedSootheId === id ? "" : id;
     writePinnedSootheId(nextPinned);
+    const nextLib = engine.buildPersonalSoothingLibrary(pf.loadCoolDownNotes(), nextPinned);
+    const nextIdx = nextLib.length ? Math.max(0, Math.min(nextLib.length - 1, Number(this.data.sootheDeckIndex) || 0)) : 0;
     this.setData({
       pinnedSootheId: nextPinned,
-      soothingLibrary: engine.buildPersonalSoothingLibrary(pf.loadCoolDownNotes(), nextPinned),
+      soothingLibrary: nextLib,
+      sootheDeckIndex: nextIdx,
+      currentSootheCard: nextLib[nextIdx] || null,
     });
     if (nextPinned) {
       this.recordMastery("up", "l3");
       this.scheduleCloudSync();
+      this.triggerWorkshopInkFx("warm-seal", { x: 0.5, y: 0.32 });
     }
     toastNone(nextPinned ? "已置顶这句急救安抚话" : "已取消置顶");
   },
@@ -1608,13 +2006,20 @@ Page({
   applyDiarySnippetToPhrase(e) {
     const text = String(e.currentTarget.dataset.text || "").trim();
     const scene = String(e.currentTarget.dataset.scene || "").trim();
-    const patch = { customRawPhrase: text };
+    const patch = { customRawPhrase: text, customCraftFlipped: false, customInhaleFlash: true };
     if (scene && (this.data.phraseScenes || []).includes(scene)) {
       patch.customPhraseScene = scene;
       patch.customPhraseSuggestions = this.buildCustomPhraseSuggestions(scene);
     }
+    if (this.inhaleTimer) clearTimeout(this.inhaleTimer);
     this.setData(patch);
-    toastNone("已带入这条日记原话");
+    vibrateLight();
+    this.triggerWorkshopInkFx("ink-bloom", { x: 0.5, y: 0.34 });
+    this.inhaleTimer = setTimeout(() => {
+      this.inhaleTimer = null;
+      if (!this._disposed) this.setData({ customInhaleFlash: false });
+    }, 240);
+    toastNone("已吸入这条日记原话到正面");
   },
   selectCustomPhraseScene(e) {
     const scene = String(e.currentTarget.dataset.scene || "");
@@ -1622,8 +2027,56 @@ Page({
     this.setData({ customPhraseScene: scene, customPhraseSuggestions: this.buildCustomPhraseSuggestions(scene) });
   },
   onCustomRawPhraseInput(e) { this.setData({ customRawPhrase: e.detail.value }); },
-  pickCustomBetterSuggestion(e) { this.setData({ customBetterPhrase: String(e.currentTarget.dataset.text || "") }); },
+  pickCustomBetterSuggestion(e) {
+    vibrateLight();
+    this.setData({ customBetterPhrase: String(e.currentTarget.dataset.text || ""), customCraftFlipped: true });
+    this.triggerWorkshopInkFx("warm-seal", { x: 0.5, y: 0.38 });
+  },
   onCustomBetterPhraseInput(e) { this.setData({ customBetterPhrase: e.detail.value }); },
+  toggleCustomSaveTonight() { this.setData({ customSaveTonight: !this.data.customSaveTonight }); },
+  toggleCustomCraftFlip() {
+    if (this.data.customCraftFlipping || this._disposed) return;
+    vibrateLight();
+    const target = !this.data.customCraftFlipped;
+    if (this.computeQuietSafetyLocked()) {
+      this.setData({ customCraftFlipped: target });
+      return;
+    }
+    this.setData({ customCraftFlipping: true });
+    this.craftFlipTimer = setTimeout(() => {
+      this.craftFlipTimer = null;
+      if (this._disposed) return;
+      this.setData({ customCraftFlipped: target, customCraftFlipping: false });
+      this.triggerWorkshopInkFx("warm-seal", { x: 0.5, y: 0.38 });
+    }, 130);
+  },
+  jumpFollowupCard(nextIdx) {
+    const list = this.data.phraseFollowupItems || [];
+    if (!list.length) return;
+    const safe = ((nextIdx % list.length) + list.length) % list.length;
+    vibrateLight();
+    this.setData({ followupDeckIndex: safe, currentFollowupCard: list[safe], followupCardFlipped: false });
+  },
+  prevFollowupCard() { this.jumpFollowupCard((Number(this.data.followupDeckIndex) || 0) - 1); },
+  nextFollowupCard() { this.jumpFollowupCard((Number(this.data.followupDeckIndex) || 0) + 1); },
+  toggleFollowupCardFlip() {
+    vibrateLight();
+    this.setData({ followupCardFlipped: !this.data.followupCardFlipped });
+  },
+  onFollowupTouchStart(e) {
+    const t = e && e.touches && e.touches[0];
+    this._followupTouchX = t && typeof t.clientX === "number" ? t.clientX : null;
+  },
+  onFollowupTouchEnd(e) {
+    const startX = this._followupTouchX;
+    this._followupTouchX = null;
+    const t = e && e.changedTouches && e.changedTouches[0];
+    if (startX === null || !t || typeof t.clientX !== "number") return;
+    const dx = t.clientX - startX;
+    if (Math.abs(dx) < 36) return;
+    if (dx < 0) this.nextFollowupCard();
+    else this.prevFollowupCard();
+  },
   markPhraseEffective(e) {
     const ds = e.currentTarget.dataset || {};
     const text = engine.stripOuterQuotes(ds.text || "");
@@ -1636,7 +2089,8 @@ Page({
     }
     this.refreshAllDerivedCollections();
     this.scheduleCloudSync();
-    toastNone("已记入我家实测管用库");
+    this.triggerWorkshopInkFx("celadon-spark", { x: 0.5, y: 0.38 });
+    toastNone("已盖章收入我家实测典藏");
   },
   tweakPhraseInL2(e) {
     const ds = e.currentTarget.dataset || {};
@@ -1646,9 +2100,10 @@ Page({
       customPhraseScene: scene,
       customRawPhrase: ds.raw || this.data.customRawPhrase,
       customBetterPhrase: ds.text || "",
+      customCraftFlipped: true,
       customPhraseSuggestions: this.buildCustomPhraseSuggestions(scene),
     };
-    Object.assign(patch, computePrimarySubmitState({ ...this.data, ...patch }));
+    Object.assign(patch, this.computePrimarySubmitPatch({ ...this.data, ...patch }));
     this.setData(patch);
   },
 
@@ -1743,8 +2198,9 @@ Page({
           behavior: better,
           saveLocal: () => {
             pf.saveCustomSwapCard({ scene, raw_phrase: raw, better_phrase: better });
+            if (d.customSaveTonight) pf.saveTonightPhrase(better);
             pf.appendPracticeLog({ kind: "phrases", title: `自建气话翻卡（${scene}）`, body: `换说：${better}`, thought: raw });
-            this.setData({ customRawPhrase: "", customBetterPhrase: "", activePhraseScene: "我写的" });
+            this.setData({ customRawPhrase: "", customBetterPhrase: "", customCraftFlipped: false, activePhraseScene: "我写的" });
             return true;
           },
         };
@@ -1834,7 +2290,9 @@ Page({
         if (safetyState && typeof safetyState.applyRiskAssessment === "function") {
           safetyState.applyRiskAssessment(review.risk_assessment || { risk_tier: "high", risk_level: "high" });
         }
+        const safetyPatch = this.buildQuietSafetyPatch({ instantFeedbackMode: "crisis" });
         this.setData({
+          ...safetyPatch,
           instantFeedbackMode: "crisis",
           crisisGuidance: review.safetyGuidance,
           feedbackBoundaryNote: "安全放在第一位，请优先联系身边可信赖的成年人或直接拨打下方官方求助热线。",
@@ -1863,6 +2321,7 @@ Page({
         if (typeof wx !== "undefined" && typeof wx.pageScrollTo === "function") {
           wx.pageScrollTo({ selector: "#workshop-feedback-card", duration: 260, fail: () => {} });
         }
+        this.triggerWorkshopInkFx("warm-seal", { x: 0.5, y: 0.3 });
       });
       toastNone("已记下这次练习");
     } catch (err) {

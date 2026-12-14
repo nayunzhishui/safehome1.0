@@ -1,4 +1,4 @@
-// Author: Antigravity | Date: 2026-12-15 | Tool created by Antigravity
+// Author: Antigravity | Date: 2026-12-12 | Updated: 2026-12-15 | Tool created by Antigravity
 // 微信小程序工坊分包 Canvas 2D 宣纸墨韵与青瓷微光渲染引擎（零外部依赖，纯 CommonJS）。
 // 临床安全红线：当 quietSafety 为真、tension >= 8 或 reducedMotion 为真时，立即清空画布并停止动画帧。
 
@@ -83,6 +83,14 @@ function safeNow() {
   return Date.now();
 }
 
+function safeSave(ctx) {
+  if (ctx && typeof ctx.save === "function") ctx.save();
+}
+
+function safeRestore(ctx) {
+  if (ctx && typeof ctx.restore === "function") ctx.restore();
+}
+
 function shouldSuppressFx(state) {
   if (!state || typeof state !== "object") return false;
   if (state.quietSafety === true || state.reducedMotion === true) {
@@ -158,13 +166,13 @@ function renderInkBloom(ctx, width, height, opts) {
             : palette.ink;
 
     if (kind === "warm-seal") {
-      ctx.save();
+      safeSave(ctx);
       ctx.strokeStyle = colorWithAlpha(ringColor, 0.22 * ringFade);
       ctx.lineWidth = Math.max(1, 2 - ringEase);
       ctx.beginPath();
       ctx.arc(cx, cy, ringRadius * 0.72, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.restore();
+      safeRestore(ctx);
     } else {
       drawRadialDot(ctx, cx, cy, ringRadius, ringColor, 0.13 * ringFade);
     }
@@ -248,7 +256,7 @@ function drawWaveStroke(ctx, width, height, calm, phase, echoLayer, strokeColor,
   const steps = 64;
   const offset = echoLayer ? 1.15 : 0;
 
-  ctx.save();
+  safeSave(ctx);
   ctx.beginPath();
   for (let i = 0; i <= steps; i += 1) {
     const u = i / steps;
@@ -266,7 +274,7 @@ function drawWaveStroke(ctx, width, height, calm, phase, echoLayer, strokeColor,
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   ctx.stroke();
-  ctx.restore();
+  safeRestore(ctx);
 }
 
 function renderWaveCalm(ctx, width, height, progress, opts) {
@@ -283,14 +291,14 @@ function renderWaveCalm(ctx, width, height, progress, opts) {
 
   // 静音锁或高张力 (>= 8) 时，仅绘制极简静止基线
   if (shouldSuppressFx(options)) {
-    ctx.save();
+    safeSave(ctx);
     ctx.strokeStyle = palette.borderStrong;
     ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.moveTo(padX, midY);
     ctx.lineTo(width - padX, midY);
     ctx.stroke();
-    ctx.restore();
+    safeRestore(ctx);
     return false;
   }
 
@@ -298,14 +306,14 @@ function renderWaveCalm(ctx, width, height, progress, opts) {
   const phase = Number.isFinite(Number(options.phase)) ? Number(options.phase) : 0;
 
   // 淡宣纸基线
-  ctx.save();
+  safeSave(ctx);
   ctx.strokeStyle = palette.line;
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(padX, midY);
   ctx.lineTo(width - padX, midY);
   ctx.stroke();
-  ctx.restore();
+  safeRestore(ctx);
 
   // 青瓷柔和回声波
   drawWaveStroke(
@@ -367,14 +375,14 @@ function renderSealStamp(ctx, width, height, label, opts) {
   // 静音锁或高张力态：纯朴无倾斜无装饰文本标记
   if (shouldSuppressFx(options)) {
     if (options.clearOnlyOnQuiet) return false;
-    ctx.save();
+    safeSave(ctx);
     ctx.fillStyle = palette.inkSoft;
     ctx.font = "500 13px sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     const plainText = sublabel ? text + " " + sublabel : text;
     ctx.fillText(plainText, cx, cy);
-    ctx.restore();
+    safeRestore(ctx);
     return false;
   }
 
@@ -392,11 +400,11 @@ function renderSealStamp(ctx, width, height, label, opts) {
         : { stroke: palette.celadon, fill: palette.celadonSoft, text: palette.celadonDeep };
 
   const display = sublabel ? text + " " + sublabel : text;
-  ctx.save();
+  safeSave(ctx);
   ctx.globalAlpha = alpha;
-  ctx.translate(cx, cy);
-  ctx.rotate((-1.5 * Math.PI) / 180);
-  ctx.scale(scale, scale);
+  if (typeof ctx.translate === "function") ctx.translate(cx, cy);
+  if (typeof ctx.rotate === "function") ctx.rotate((-1.5 * Math.PI) / 180);
+  if (typeof ctx.scale === "function") ctx.scale(scale, scale);
 
   ctx.font = "600 13px serif";
   const measured =
@@ -422,7 +430,7 @@ function renderSealStamp(ctx, width, height, label, opts) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(display, 0, 0.5);
-  ctx.restore();
+  safeRestore(ctx);
 
   return true;
 }
