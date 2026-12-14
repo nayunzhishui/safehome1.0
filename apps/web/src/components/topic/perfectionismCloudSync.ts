@@ -1,15 +1,22 @@
 // Author: Antigravity | Date: 2026-12-14 | Tool created by Antigravity
-// 松动完美 10 工坊与内容库收藏统一云同步层（GET/POST /api/perfectionism/state）。
-// 严格对齐 backend/routes/perfectionism.py 全部 22 键，禁止静默丢弃小程序写入的任何键；
-// 遇 409 版本冲突按 id / 文本并集去重合并，workshop_mastery 取非负最大值合并永不倒退。
+// 松动完美 10 工坊与内容库收藏统一云同步层（GET / PATCH merge / 仅 404|405 降级 POST）。
+// 严格对齐 backend/routes/perfectionism.py 全部 22 键，禁止静默丢弃历史沉淀或小程序写入的任何键；
+// 遇 409 版本冲突按操作差分重基（新 Idempotency-Key），503 state_busy 复用原 Idempotency-Key 重试，
+// 413 严禁降级 POST 或截断旧记录，保留本机脏态并明确提示 64 KB 上限。
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getAuthSessionRevision, getToken, getUser, subscribeAuthSession } from "../../services/authState";
 import type { PhraseSwapItem } from "../../services/domains/contentLibraryApi";
 import { DomainApiError } from "../../services/domains/httpClient";
 import {
   getPerfectionismState,
+  mergePerfectionismState,
   savePerfectionismState,
   type PerfectionismCloudState,
+  type PerfectionismListPatchOps,
+  type PerfectionismMasteryDeltaEntry,
+  type PerfectionismMasteryDeltas,
+  type PerfectionismMergePatch,
+  type PerfectionismMergePayload,
   type PerfectionismSnapshot,
 } from "../../services/domains/parentCompanionApi";
 import { SAFE_EXPERIMENTS } from "./MicroExperimentWorkshop";
@@ -17,15 +24,19 @@ import { INITIAL_NOW_SLICES, PIE_SLICE_PALETTE, rebalanceSlices, type PieSlice, 
 
 const CLOUD_META_KEY = "safehome:perfectionism:sync:";
 const SYNC_DEBOUNCE_MS = 1200;
-const WORKSHOP_LIST_LIMIT = 40;
-const PREVENTION_LIST_LIMIT = 50;
+// 持久化上限与后端 perfectionism_merge_service._valid_state 严格对齐（200 / 50 / 12），不在同步层静默截断 40 条历史沉淀。
+const WORKSHOP_LIST_LIMIT = 200;
+const PREVENTION_LIST_LIMIT = 200;
 const ANCHOR_LIST_LIMIT = 50;
-const PHRASE_LIST_LIMIT = 60;
+const PHRASE_LIST_LIMIT = 200;
 const CUSTOM_SCENE_LIMIT = 12;
 const MASTERY_KEY_LIMIT = 20;
 const CARD_ID_LIMIT = 200;
 const OUTER_QUOTES_RE = /^[“"「『]+|[”"」』]+$/g;
 const SYNC_BROADCAST_EVENT = "safehome:perfectionism-state-updated";
+
+export const STATE_BUDGET_EXCEEDED_MESSAGE =
+  "云端记录已达 64 KB 上限，新内容已暂存本机，可先清理不需要的旧条后再同步。";
 
 const VALID_CLUSTER_IDS = new Set(["CL-01", "CL-02", "CL-03", "CL-04", "CL-05", "CL-06", "CL-07"]);
 const VALID_ANCHOR_REVIEW_STATUSES = new Set(["worked", "adjusted", "not_triggered", ""]);
@@ -236,6 +247,38 @@ interface CloudMeta {
   version: number;
   dirty: boolean;
   state: PerfectionismCloudState | null;
+  synced_state?: PerfectionismCloudState | null;
+  budget_exceeded?: boolean;
+  budget_message?: string;
+}
+
+const budgetNoticeByOwner = new Map<string, string>();
+const budgetNoticeListeners = new Set<() => void>();
+
+export function getSyncBudgetNotice(ownerUserId: string): string {
+  return budgetNoticeByOwner.get(ownerUserId) || "";
+}
+
+export function setSyncBudgetNotice(ownerUserId: string, message: string): void {
+  const clean = String(message || "").trim();
+  const prev = budgetNoticeByOwner.get(ownerUserId) || "";
+  if (prev === clean) return;
+  if (clean) budgetNoticeByOwner.set(ownerUserId, clean);
+  else budgetNoticeByOwner.delete(ownerUserId);
+  budgetNoticeListeners.forEach((listener) => {
+    try {
+      listener();
+    } catch {
+      // ignore subscriber errors
+    }
+  });
+}
+
+export function subscribeSyncBudgetNotice(listener: () => void): () => void {
+  budgetNoticeListeners.add(listener);
+  return () => {
+    budgetNoticeListeners.delete(listener);
+  };
 }
 
 export function normalizePhraseText(raw?: unknown): string {
@@ -462,7 +505,11 @@ export function mergeWorkshopMastery(
         } else if (typeof val === "string" && val.trim()) {
           const prev = typeof merged[mKey] === "string" ? String(merged[mKey]) : "";
           const nextVal = val.trim().slice(0, 64);
-          if (!prev || (mKey.startsWith("last_") && nextVal > prev)) {
+          if (
+            !prev ||
+            ((mKey.startsWith("last_") || mKey === "updated_at") && nextVal > prev) ||
+            mKey === "last_stamp_code"
+          ) {
             merged[mKey] = nextVal;
           }
         }
@@ -517,6 +564,7 @@ export function recordWorkshopMastery(
   current: WorkshopMasteryMap | null | undefined,
   workshopKey: string,
   tierKey: WorkshopMasteryTierKey = "l1",
+  stampCode?: string,
 ): WorkshopMasteryMap {
   const wKey = String(workshopKey || "pie").trim().slice(0, 64);
   const tKey: WorkshopMasteryTierKey = tierKey === "l2" || tierKey === "l3" ? tierKey : "l1";
@@ -534,6 +582,11 @@ export function recordWorkshopMastery(
     toSafeNonNegInt(nextEntry.l1) + toSafeNonNegInt(nextEntry.l2) + toSafeNonNegInt(nextEntry.l3),
   );
   nextEntry.last_at = formatDateIsoLocal();
+  nextEntry.updated_at = nowIsoStamp();
+  const cleanStamp = typeof stampCode === "string" ? stampCode.trim().slice(0, 64) : "";
+  if (cleanStamp) {
+    nextEntry.last_stamp_code = cleanStamp;
+  }
   return mergeWorkshopMastery(base, { [wKey]: nextEntry });
 }
 
@@ -675,17 +728,34 @@ function isCurrentOwner(ownerUserId: string, revision: number): boolean {
 }
 
 function readMeta(ownerUserId: string): CloudMeta {
-  const empty: CloudMeta = { owner_user_id: ownerUserId, version: 0, dirty: false, state: null };
+  const empty: CloudMeta = {
+    owner_user_id: ownerUserId,
+    version: 0,
+    dirty: false,
+    state: null,
+    synced_state: null,
+    budget_exceeded: false,
+    budget_message: "",
+  };
   if (typeof window === "undefined") return empty;
   try {
     const raw = window.localStorage.getItem(metaKey(ownerUserId));
     const parsed = raw ? (JSON.parse(raw) as Partial<CloudMeta>) : {};
     if (parsed.owner_user_id !== ownerUserId) return empty;
+    const state = parsed.state ? sanitizeCloudState(parsed.state) : null;
+    const syncedState = parsed.synced_state
+      ? sanitizeCloudState(parsed.synced_state)
+      : !parsed.dirty && state
+        ? state
+        : null;
     return {
       owner_user_id: ownerUserId,
       version: Math.max(0, Number(parsed.version) || 0),
       dirty: Boolean(parsed.dirty),
-      state: parsed.state ? sanitizeCloudState(parsed.state) : null,
+      state,
+      synced_state: syncedState,
+      budget_exceeded: Boolean(parsed.budget_exceeded),
+      budget_message: typeof parsed.budget_message === "string" ? parsed.budget_message : "",
     };
   } catch {
     return empty;
@@ -1682,26 +1752,748 @@ export function patchFromCloud(state: PerfectionismCloudState, currentSlices: Pi
   return patch;
 }
 
-async function pushPatchWithRetry(
-  buildNext: (base: PerfectionismCloudState) => PerfectionismCloudState,
-  base: PerfectionismCloudState | null,
-  version: number,
-  ownerUserId: string,
-  revision: number,
-): Promise<PerfectionismSnapshot> {
-  if (!ownerUserId || !isCurrentOwner(ownerUserId, revision)) throw new Error("Workshop account changed");
-  const candidate = sanitizeCloudState(buildNext(sanitizeCloudState(base)));
+const MERGE_LIST_FIELDS = [
+  "imperfection_list",
+  "repair_records",
+  "pie_snapshots",
+  "custom_swaps",
+  "tonight_phrases",
+  "referee_rewrites",
+  "cool_down_notes",
+  "rule_rewrites",
+  "bedtime_closures",
+  "prevention_notes",
+  "self_check_history",
+  "if_then_anchors",
+  "effective_phrases",
+  "custom_scenes",
+  "saved_knowledge_card_ids",
+  "read_knowledge_card_ids",
+] as const;
+
+type MergeListField = (typeof MERGE_LIST_FIELDS)[number];
+
+export function createMergeIdempotencyKey(prefix = "web-pf"): string {
   try {
-    return await savePerfectionismState(candidate, version);
-  } catch (error) {
-    if (!(error instanceof DomainApiError) || error.status !== 409) throw error;
-    if (!isCurrentOwner(ownerUserId, revision)) throw new Error("Workshop account changed");
-    const details = error.details as PerfectionismSnapshot | undefined;
-    const latest = details && details.state ? details : await getPerfectionismState();
-    if (!isCurrentOwner(ownerUserId, revision)) throw new Error("Workshop account changed");
-    const reapplied = sanitizeCloudState(buildNext(sanitizeCloudState(latest.state)));
-    return savePerfectionismState(reapplied, latest.version);
+    if (
+      typeof window !== "undefined" &&
+      window.crypto &&
+      typeof window.crypto.randomUUID === "function"
+    ) {
+      return `${prefix}-${window.crypto.randomUUID()}`;
+    }
+  } catch {
+    // Fallback to timestamp + random suffix.
   }
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function isValidMergeId(value: unknown): value is string | number {
+  return (
+    (typeof value === "string" && value.trim().length > 0) ||
+    (typeof value === "number" && Number.isSafeInteger(value))
+  );
+}
+
+function sortCanonicalValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(sortCanonicalValue);
+  }
+  if (isPlainRecord(value)) {
+    const sorted: Record<string, unknown> = {};
+    for (const key of Object.keys(value).sort()) {
+      const v = value[key];
+      if (v !== undefined) sorted[key] = sortCanonicalValue(v);
+    }
+    return sorted;
+  }
+  return value;
+}
+
+export function canonicalJson(value: unknown): string {
+  return JSON.stringify(sortCanonicalValue(value));
+}
+
+function isValidWeightMapForMerge(raw: unknown): raw is Record<string, number> {
+  if (!isPlainRecord(raw)) return false;
+  const entries = Object.entries(raw);
+  if (entries.length === 0) return false;
+  let sum = 0;
+  for (const [key, val] of entries) {
+    if (!key.trim() || typeof val !== "number" || !Number.isFinite(val) || val < 0 || val > 100) {
+      return false;
+    }
+    sum += val;
+  }
+  return Math.abs(sum - 100) <= 1e-6;
+}
+
+function getErrorStatus(error: unknown): number {
+  if (error instanceof DomainApiError) return error.status;
+  if (error && typeof error === "object") {
+    const rec = error as { status?: unknown; statusCode?: unknown };
+    if (typeof rec.status === "number") return rec.status;
+    if (typeof rec.statusCode === "number") return rec.statusCode;
+  }
+  return 0;
+}
+
+function getErrorCode(error: unknown): string {
+  if (error instanceof DomainApiError) return String(error.code || "");
+  if (error && typeof error === "object") {
+    const rec = error as { code?: unknown };
+    if (typeof rec.code === "string") return rec.code;
+  }
+  return "";
+}
+
+export function isStateBudgetExceededError(error: unknown): boolean {
+  const status = getErrorStatus(error);
+  const code = getErrorCode(error);
+  return status === 413 || code === "state_budget_exceeded" || code === "payload_too_large";
+}
+
+export function isLegacyMergeFallbackError(error: unknown): boolean {
+  const status = getErrorStatus(error);
+  return status === 404 || status === 405;
+}
+
+export function isIdempotencyConflictError(error: unknown): boolean {
+  return getErrorStatus(error) === 409 && getErrorCode(error) === "idempotency_conflict";
+}
+
+export function isVersionConflictError(error: unknown): boolean {
+  return getErrorStatus(error) === 409 && getErrorCode(error) !== "idempotency_conflict";
+}
+
+export function isTransientBusyError(error: unknown): boolean {
+  return getErrorStatus(error) === 503 && getErrorCode(error) === "state_busy";
+}
+
+function extractConflictSnapshotFromError(error: unknown): PerfectionismSnapshot | null {
+  if (!isVersionConflictError(error)) return null;
+  const details =
+    error instanceof DomainApiError
+      ? (error.details as Partial<PerfectionismSnapshot> | undefined)
+      : error && typeof error === "object"
+        ? ((error as { details?: Partial<PerfectionismSnapshot> }).details)
+        : undefined;
+  if (details && details.state && typeof details.version === "number") {
+    return { state: sanitizeCloudState(details.state), version: details.version };
+  }
+  return null;
+}
+
+function cleanListOps(ops: PerfectionismListPatchOps | undefined): PerfectionismListPatchOps | null {
+  if (!ops) return null;
+  const out: PerfectionismListPatchOps = {};
+  const upsertIds = new Set<string | number>();
+  if (Array.isArray(ops.upsert) && ops.upsert.length > 0) {
+    const deduped: Array<Record<string, unknown> & { id: string | number }> = [];
+    for (const item of ops.upsert) {
+      if (!isPlainRecord(item) || !isValidMergeId(item.id) || upsertIds.has(item.id)) continue;
+      upsertIds.add(item.id);
+      deduped.push(stripUndefinedFields(item) as Record<string, unknown> & { id: string | number });
+    }
+    if (deduped.length > 0) out.upsert = deduped;
+  }
+  if (Array.isArray(ops.remove_ids) && ops.remove_ids.length > 0) {
+    const seenRem = new Set<string | number>();
+    const rem: Array<string | number> = [];
+    for (const id of ops.remove_ids) {
+      if (!isValidMergeId(id) || upsertIds.has(id) || seenRem.has(id)) continue;
+      seenRem.add(id);
+      rem.push(id);
+    }
+    if (rem.length > 0) out.remove_ids = rem;
+  }
+  const addTokens = new Set<string>();
+  if (Array.isArray(ops.add) && ops.add.length > 0) {
+    const adds: Array<Record<string, unknown> | string> = [];
+    for (const item of ops.add) {
+      const valid =
+        typeof item === "string"
+          ? item.trim().length > 0
+          : isPlainRecord(item) && !("id" in item);
+      if (!valid) continue;
+      const cleanItem = isPlainRecord(item) ? stripUndefinedFields(item) : item;
+      const token = canonicalJson(cleanItem);
+      if (addTokens.has(token)) continue;
+      addTokens.add(token);
+      adds.push(cleanItem);
+    }
+    if (adds.length > 0) out.add = adds;
+  }
+  if (Array.isArray(ops.remove) && ops.remove.length > 0) {
+    const seenRemPlain = new Set<string>();
+    const rems: Array<Record<string, unknown> | string> = [];
+    for (const item of ops.remove) {
+      const valid =
+        typeof item === "string" || (isPlainRecord(item) && !("id" in item));
+      if (!valid) continue;
+      const cleanItem = isPlainRecord(item) ? stripUndefinedFields(item) : item;
+      const token = canonicalJson(cleanItem);
+      if (addTokens.has(token) || seenRemPlain.has(token)) continue;
+      seenRemPlain.add(token);
+      rems.push(cleanItem);
+    }
+    if (rems.length > 0) out.remove = rems;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+function diffListField(
+  baseList: ReadonlyArray<unknown> | undefined,
+  nextList: ReadonlyArray<unknown> | undefined,
+  allowRemovals: boolean,
+): PerfectionismListPatchOps | null {
+  const baseArr = Array.isArray(baseList) ? baseList : [];
+  const nextArr = Array.isArray(nextList) ? nextList : [];
+
+  const baseById = new Map<string | number, Record<string, unknown>>();
+  const basePlain = new Map<string, Record<string, unknown> | string>();
+  for (const item of baseArr) {
+    if (isPlainRecord(item)) {
+      if (isValidMergeId(item.id)) {
+        if (!baseById.has(item.id)) baseById.set(item.id, stripUndefinedFields(item));
+      } else if (!("id" in item)) {
+        const clean = stripUndefinedFields(item);
+        const tok = canonicalJson(clean);
+        if (!basePlain.has(tok)) basePlain.set(tok, clean);
+      }
+    } else if (typeof item === "string") {
+      const tok = canonicalJson(item);
+      if (!basePlain.has(tok)) basePlain.set(tok, item);
+    }
+  }
+
+  const nextById = new Map<string | number, Record<string, unknown> & { id: string | number }>();
+  const nextPlain = new Map<string, Record<string, unknown> | string>();
+  for (const item of nextArr) {
+    if (isPlainRecord(item)) {
+      if (isValidMergeId(item.id)) {
+        if (!nextById.has(item.id)) {
+          nextById.set(item.id, stripUndefinedFields(item) as Record<string, unknown> & { id: string | number });
+        }
+      } else if (!("id" in item)) {
+        const clean = stripUndefinedFields(item);
+        const tok = canonicalJson(clean);
+        if (!nextPlain.has(tok)) nextPlain.set(tok, clean);
+      }
+    } else if (typeof item === "string" && item.trim()) {
+      const tok = canonicalJson(item);
+      if (!nextPlain.has(tok)) nextPlain.set(tok, item);
+    }
+  }
+
+  const upsert: Array<Record<string, unknown> & { id: string | number }> = [];
+  const removeIds: Array<string | number> = [];
+  const add: Array<Record<string, unknown> | string> = [];
+  const remove: Array<Record<string, unknown> | string> = [];
+
+  for (const [id, nextItem] of nextById.entries()) {
+    const prevItem = baseById.get(id);
+    if (!prevItem || canonicalJson(prevItem) !== canonicalJson(nextItem)) {
+      upsert.push(nextItem);
+    }
+  }
+  if (allowRemovals) {
+    for (const id of baseById.keys()) {
+      if (!nextById.has(id)) removeIds.push(id);
+    }
+  }
+  for (const [tok, item] of nextPlain.entries()) {
+    if (!basePlain.has(tok)) add.push(item);
+  }
+  if (allowRemovals) {
+    for (const [tok, item] of basePlain.entries()) {
+      if (!nextPlain.has(tok)) remove.push(item);
+    }
+  }
+
+  return cleanListOps({
+    ...(upsert.length > 0 ? { upsert } : {}),
+    ...(removeIds.length > 0 ? { remove_ids: removeIds } : {}),
+    ...(add.length > 0 ? { add } : {}),
+    ...(remove.length > 0 ? { remove } : {}),
+  });
+}
+
+export function computePerfectionismMergePayload(
+  baseInput: PerfectionismCloudState | null,
+  nextInput: PerfectionismCloudState,
+  options: { allowRemovals?: boolean | Set<string>; onlyFields?: Set<string> } = {},
+): { patch: PerfectionismMergePatch; mastery_deltas: PerfectionismMasteryDeltas; hasChanges: boolean } {
+  const base = sanitizeCloudState(baseInput);
+  const next = sanitizeCloudState(nextInput);
+  const patch: PerfectionismMergePatch = {};
+  const masteryDeltas: PerfectionismMasteryDeltas = {};
+  const only = options.onlyFields;
+  const allowRemovalFor = (field: string): boolean => {
+    if (options.allowRemovals === undefined) return true;
+    if (typeof options.allowRemovals === "boolean") return options.allowRemovals;
+    return options.allowRemovals.has(field);
+  };
+  const includeField = (field: string): boolean => !only || only.has(field);
+
+  // 1. Weight maps (must sum to 100 when sent)
+  for (const weightField of ["value_weights", "desired_value_weights"] as const) {
+    if (!includeField(weightField)) continue;
+    const nextMap = next[weightField];
+    const baseMap = base[weightField];
+    if (isValidWeightMapForMerge(nextMap) && canonicalJson(baseMap || {}) !== canonicalJson(nextMap)) {
+      patch[weightField] = { ...nextMap };
+    }
+  }
+
+  // 2. Partial-merge dicts
+  if (includeField("judge_scales")) {
+    const diffScales: Record<string, number> = {};
+    for (const [k, v] of Object.entries(next.judge_scales || {})) {
+      if (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 10 && base.judge_scales?.[k] !== v) {
+        diffScales[k] = v;
+      }
+    }
+    if (Object.keys(diffScales).length > 0) patch.judge_scales = diffScales;
+  }
+
+  if (includeField("self_check_grid")) {
+    const diffGrid: Record<string, boolean> = {};
+    for (const [k, v] of Object.entries(next.self_check_grid || {})) {
+      if (/^[1-9]$/.test(k) && typeof v === "boolean" && base.self_check_grid?.[k] !== v) {
+        diffGrid[k] = v;
+      }
+    }
+    if (Object.keys(diffGrid).length > 0) patch.self_check_grid = diffGrid;
+  }
+
+  if (includeField("weekly_plan_anchors") && isPlainRecord(next.weekly_plan_anchors)) {
+    const baseWpa = isPlainRecord(base.weekly_plan_anchors) ? base.weekly_plan_anchors : {};
+    const diffWpa: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(next.weekly_plan_anchors)) {
+      if (v === undefined) continue;
+      if (canonicalJson(baseWpa[k]) !== canonicalJson(v)) {
+        diffWpa[k] = v;
+      }
+    }
+    if (Object.keys(diffWpa).length > 0) patch.weekly_plan_anchors = diffWpa;
+  }
+
+  // 3. Mastery -> additive mastery_deltas + disjoint non-counter fields if changed
+  if (includeField("workshop_mastery") && next.workshop_mastery) {
+    const baseMastery = base.workshop_mastery || {};
+    const absMastery: Record<string, Record<string, number | string>> = {};
+    for (const [wKey, nextEntry] of Object.entries(next.workshop_mastery)) {
+      if (!wKey.trim() || !isPlainRecord(nextEntry)) continue;
+      const prevEntry = isPlainRecord(baseMastery[wKey]) ? baseMastery[wKey] : {};
+      const deltaEntry: PerfectionismMasteryDeltaEntry = {};
+      const absEntry: Record<string, number | string> = {};
+      for (const [mKey, val] of Object.entries(nextEntry)) {
+        if (isMasteryCounterKey(mKey)) {
+          const prevN = toSafeNonNegInt(prevEntry[mKey]);
+          const nextN = toSafeNonNegInt(val);
+          if (nextN > prevN) {
+            deltaEntry[mKey] = nextN - prevN;
+          }
+        } else if (mKey === "last_stamp_code" || mKey === "updated_at") {
+          if (typeof val === "string" && val.trim() && val.trim() !== String(prevEntry[mKey] || "").trim()) {
+            deltaEntry[mKey] = val.trim().slice(0, 64);
+          }
+        } else if (val !== undefined && val !== prevEntry[mKey]) {
+          absEntry[mKey] = val;
+        }
+      }
+      if (Object.keys(deltaEntry).length > 0) {
+        masteryDeltas[wKey] = deltaEntry;
+      }
+      if (Object.keys(absEntry).length > 0) {
+        absMastery[wKey] = absEntry;
+      }
+    }
+    if (Object.keys(absMastery).length > 0) {
+      patch.workshop_mastery = absMastery;
+    }
+  }
+
+  // 4. All 16 list fields
+  for (const field of MERGE_LIST_FIELDS) {
+    if (!includeField(field)) continue;
+    const ops = diffListField(
+      base[field] as ReadonlyArray<unknown> | undefined,
+      next[field] as ReadonlyArray<unknown> | undefined,
+      allowRemovalFor(field),
+    );
+    if (ops) {
+      (patch as Record<string, unknown>)[field] = ops;
+    }
+  }
+
+  const hasChanges = Object.keys(patch).length > 0 || Object.keys(masteryDeltas).length > 0;
+  return { patch, mastery_deltas: masteryDeltas, hasChanges };
+}
+
+export function rebaseMergePatchForServer(
+  serverStateInput: PerfectionismCloudState,
+  rawPatch?: PerfectionismMergePatch,
+  rawDeltas?: PerfectionismMasteryDeltas,
+): { patch: PerfectionismMergePatch; mastery_deltas: PerfectionismMasteryDeltas; hasChanges: boolean } {
+  const server = sanitizeCloudState(serverStateInput);
+  const patch: PerfectionismMergePatch = {};
+  const masteryDeltas: PerfectionismMasteryDeltas = {};
+
+  if (rawPatch) {
+    for (const weightField of ["value_weights", "desired_value_weights"] as const) {
+      const nextMap = rawPatch[weightField];
+      if (isValidWeightMapForMerge(nextMap) && canonicalJson(server[weightField] || {}) !== canonicalJson(nextMap)) {
+        patch[weightField] = { ...nextMap };
+      }
+    }
+    if (rawPatch.judge_scales && isPlainRecord(rawPatch.judge_scales)) {
+      const diff: Record<string, number> = {};
+      for (const [k, v] of Object.entries(rawPatch.judge_scales)) {
+        if (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 10 && server.judge_scales?.[k] !== v) {
+          diff[k] = v;
+        }
+      }
+      if (Object.keys(diff).length > 0) patch.judge_scales = diff;
+    }
+    if (rawPatch.self_check_grid && isPlainRecord(rawPatch.self_check_grid)) {
+      const diff: Record<string, boolean> = {};
+      for (const [k, v] of Object.entries(rawPatch.self_check_grid)) {
+        if (/^[1-9]$/.test(k) && typeof v === "boolean" && server.self_check_grid?.[k] !== v) {
+          diff[k] = v;
+        }
+      }
+      if (Object.keys(diff).length > 0) patch.self_check_grid = diff;
+    }
+    if (rawPatch.weekly_plan_anchors && isPlainRecord(rawPatch.weekly_plan_anchors)) {
+      const serverWpa = isPlainRecord(server.weekly_plan_anchors) ? server.weekly_plan_anchors : {};
+      const diff: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(rawPatch.weekly_plan_anchors)) {
+        if (v !== undefined && canonicalJson(serverWpa[k]) !== canonicalJson(v)) {
+          diff[k] = v;
+        }
+      }
+      if (Object.keys(diff).length > 0) patch.weekly_plan_anchors = diff;
+    }
+    for (const field of MERGE_LIST_FIELDS) {
+      const ops = rawPatch[field as MergeListField] as PerfectionismListPatchOps | undefined;
+      if (!ops) continue;
+      const serverList = Array.isArray(server[field]) ? (server[field] as unknown[]) : [];
+      const serverIds = new Set<string | number>();
+      const serverPlain = new Set<string>();
+      for (const item of serverList) {
+        if (isPlainRecord(item) && isValidMergeId(item.id)) {
+          serverIds.add(item.id);
+        } else if (typeof item === "string" || (isPlainRecord(item) && !("id" in item))) {
+          serverPlain.add(canonicalJson(isPlainRecord(item) ? stripUndefinedFields(item) : item));
+        }
+      }
+      const nextOps = cleanListOps({
+        ...(ops.upsert ? { upsert: ops.upsert } : {}),
+        ...(ops.remove_ids ? { remove_ids: ops.remove_ids.filter((id) => serverIds.has(id)) } : {}),
+        ...(ops.add
+          ? {
+              add: ops.add.filter((item) => {
+                const tok = canonicalJson(isPlainRecord(item) ? stripUndefinedFields(item) : item);
+                return !serverPlain.has(tok);
+              }),
+            }
+          : {}),
+        ...(ops.remove
+          ? {
+              remove: ops.remove.filter((item) => {
+                const tok = canonicalJson(isPlainRecord(item) ? stripUndefinedFields(item) : item);
+                return serverPlain.has(tok);
+              }),
+            }
+          : {}),
+      });
+      if (nextOps) {
+        (patch as Record<string, unknown>)[field] = nextOps;
+      }
+    }
+  }
+
+  if (rawDeltas && isPlainRecord(rawDeltas)) {
+    for (const [wKey, entry] of Object.entries(rawDeltas)) {
+      if (!wKey.trim() || !isPlainRecord(entry)) continue;
+      const cleanEntry: PerfectionismMasteryDeltaEntry = {};
+      for (const [mKey, val] of Object.entries(entry)) {
+        if (isMasteryCounterKey(mKey)) {
+          const n = toSafeNonNegInt(val);
+          if (n > 0) cleanEntry[mKey] = n;
+        } else if ((mKey === "last_stamp_code" || mKey === "updated_at") && typeof val === "string" && val.trim()) {
+          cleanEntry[mKey] = val.trim().slice(0, 64);
+        }
+      }
+      if (Object.keys(cleanEntry).length > 0) masteryDeltas[wKey] = cleanEntry;
+    }
+  }
+
+  if (rawPatch?.workshop_mastery && isPlainRecord(rawPatch.workshop_mastery)) {
+    const serverMastery = server.workshop_mastery || {};
+    const absMastery: Record<string, Record<string, number | string>> = {};
+    for (const [wKey, entry] of Object.entries(rawPatch.workshop_mastery)) {
+      if (!wKey.trim() || !isPlainRecord(entry)) continue;
+      const sEntry = isPlainRecord(serverMastery[wKey]) ? serverMastery[wKey] : {};
+      const deltaKeys = new Set(Object.keys(masteryDeltas[wKey] || {}));
+      const cleanEntry: Record<string, number | string> = {};
+      for (const [mKey, val] of Object.entries(entry)) {
+        if (deltaKeys.has(mKey)) continue;
+        if (val !== undefined && val !== sEntry[mKey]) cleanEntry[mKey] = val;
+      }
+      if (Object.keys(cleanEntry).length > 0) absMastery[wKey] = cleanEntry;
+    }
+    if (Object.keys(absMastery).length > 0) patch.workshop_mastery = absMastery;
+  }
+
+  const hasChanges = Object.keys(patch).length > 0 || Object.keys(masteryDeltas).length > 0;
+  return { patch, mastery_deltas: masteryDeltas, hasChanges };
+}
+
+function applyListPatchOpsLocally(
+  current: ReadonlyArray<unknown> | undefined,
+  ops: PerfectionismListPatchOps,
+): Array<Record<string, unknown> | string> {
+  const baseArr = Array.isArray(current) ? current : [];
+  const updates = new Map<string | number, Record<string, unknown> | null>();
+  for (const item of ops.upsert || []) {
+    if (isPlainRecord(item) && isValidMergeId(item.id)) {
+      updates.set(item.id, stripUndefinedFields(item));
+    }
+  }
+  for (const id of ops.remove_ids || []) {
+    if (isValidMergeId(id) && !updates.has(id)) {
+      updates.set(id, null);
+    }
+  }
+  const removePlain = new Set<string>();
+  for (const item of ops.remove || []) {
+    removePlain.add(canonicalJson(isPlainRecord(item) ? stripUndefinedFields(item) : item));
+  }
+  const addPlain = new Map<string, Record<string, unknown> | string>();
+  for (const item of ops.add || []) {
+    const clean = isPlainRecord(item) ? stripUndefinedFields(item) : item;
+    const tok = canonicalJson(clean);
+    if (!removePlain.has(tok) && !addPlain.has(tok)) addPlain.set(tok, clean);
+  }
+
+  const result: Array<Record<string, unknown> | string> = [];
+  const seenIds = new Set<string | number>();
+  for (const old of baseArr) {
+    if (isPlainRecord(old) && isValidMergeId(old.id) && updates.has(old.id)) {
+      if (seenIds.has(old.id)) continue;
+      seenIds.add(old.id);
+      const upd = updates.get(old.id);
+      if (upd !== null && upd !== undefined) {
+        result.push({ ...old, ...upd });
+      }
+      continue;
+    }
+    if (removePlain.size > 0 || addPlain.size > 0) {
+      const tok = canonicalJson(isPlainRecord(old) ? stripUndefinedFields(old) : old);
+      if (removePlain.has(tok)) continue;
+      addPlain.delete(tok);
+    }
+    if (typeof old === "string" || isPlainRecord(old)) {
+      result.push(old as Record<string, unknown> | string);
+    }
+  }
+  for (const [id, item] of updates.entries()) {
+    if (!seenIds.has(id) && item !== null) result.push(item);
+  }
+  for (const item of addPlain.values()) {
+    result.push(item);
+  }
+  return result;
+}
+
+/** 在本机镜像应用后端 PATCH /api/perfectionism/state/merge 语义（因为 200 回执仅含 version 与风险字段）。 */
+export function applyMergePatchLocally(
+  baseInput: PerfectionismCloudState | null,
+  patch?: PerfectionismMergePatch,
+  masteryDeltas?: PerfectionismMasteryDeltas,
+): PerfectionismCloudState {
+  const next: PerfectionismCloudState = { ...sanitizeCloudState(baseInput) };
+  if (patch) {
+    if (patch.value_weights) next.value_weights = { ...patch.value_weights };
+    if (patch.desired_value_weights) next.desired_value_weights = { ...patch.desired_value_weights };
+    if (patch.judge_scales) next.judge_scales = { ...next.judge_scales, ...patch.judge_scales };
+    if (patch.self_check_grid) next.self_check_grid = { ...next.self_check_grid, ...patch.self_check_grid };
+    if (patch.weekly_plan_anchors && isPlainRecord(patch.weekly_plan_anchors)) {
+      const prevWpa = isPlainRecord(next.weekly_plan_anchors) ? next.weekly_plan_anchors : {};
+      next.weekly_plan_anchors = { ...prevWpa, ...patch.weekly_plan_anchors };
+    }
+    for (const field of MERGE_LIST_FIELDS) {
+      const ops = patch[field as MergeListField] as PerfectionismListPatchOps | undefined;
+      if (!ops) continue;
+      const mergedList = applyListPatchOpsLocally(
+        next[field] as ReadonlyArray<unknown> | undefined,
+        ops,
+      );
+      (next as unknown as Record<string, unknown>)[field] = mergedList;
+    }
+  }
+  if ((patch && patch.workshop_mastery) || masteryDeltas) {
+    const mastery: WorkshopMasteryMap = mergeWorkshopMastery(next.workshop_mastery, null);
+    if (patch?.workshop_mastery) {
+      for (const [wKey, entry] of Object.entries(patch.workshop_mastery)) {
+        if (!isPlainRecord(entry)) continue;
+        mastery[wKey] = { ...(mastery[wKey] || {}), ...entry };
+      }
+    }
+    if (masteryDeltas) {
+      for (const [wKey, entry] of Object.entries(masteryDeltas)) {
+        if (!isPlainRecord(entry)) continue;
+        const rec: WorkshopMasteryEntry = { ...(mastery[wKey] || {}) };
+        for (const [mKey, val] of Object.entries(entry)) {
+          if (isMasteryCounterKey(mKey)) {
+            rec[mKey] = toSafeNonNegInt(rec[mKey]) + toSafeNonNegInt(val);
+          } else if (typeof val === "string" && val.trim()) {
+            rec[mKey] = val.trim().slice(0, 64);
+          }
+        }
+        mastery[wKey] = rec;
+      }
+    }
+    next.workshop_mastery = sanitizeWorkshopMastery(mastery);
+  }
+  return sanitizeCloudState(next);
+}
+
+function waitBusyBackoff(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const schedule = typeof setTimeout === "function" ? setTimeout : window.setTimeout.bind(window);
+    schedule(resolve, ms);
+  });
+}
+
+export interface MergeCommitBuildResult {
+  patch?: PerfectionismMergePatch;
+  mastery_deltas?: PerfectionismMasteryDeltas;
+  nextState: PerfectionismCloudState;
+  fallbackFullState?: PerfectionismCloudState;
+}
+
+/**
+ * 统一细粒度云端合并提交器：
+ * - 优先走 PATCH /api/perfectionism/state/merge + Idempotency-Key；
+ * - 503 state_busy 复用原 Idempotency-Key 重试；
+ * - 409 version_conflict 用 details.state 重基并生成新 Idempotency-Key 重试；
+ * - 409 idempotency_conflict / 413 state_budget_exceeded / 网络与鉴权错误严禁降级 POST；
+ * - 仅在服务端明确返回 404 或 405 时降级旧版 POST /api/perfectionism/state。
+ */
+export async function commitPerfectionismMerge(options: {
+  buildMutation: (base: PerfectionismCloudState) => MergeCommitBuildResult;
+  initialBase: PerfectionismCloudState | null;
+  initialVersion: number;
+  isCurrent: () => boolean;
+  keyPrefix?: string;
+  maxConflictRetries?: number;
+}): Promise<PerfectionismSnapshot> {
+  const { buildMutation, isCurrent, keyPrefix = "pf-merge", maxConflictRetries = 3 } = options;
+  if (!isCurrent()) throw new Error("Workshop account changed");
+
+  let workingBase = sanitizeCloudState(options.initialBase);
+  let workingVersion = Math.max(0, Math.floor(options.initialVersion) || 0);
+
+  const runLegacyPost = async (): Promise<PerfectionismSnapshot> => {
+    for (let attempt = 0; attempt <= maxConflictRetries; attempt += 1) {
+      if (!isCurrent()) throw new Error("Workshop account changed");
+      const built = buildMutation(workingBase);
+      const candidate = sanitizeCloudState(built.fallbackFullState || built.nextState);
+      try {
+        const saved = await savePerfectionismState(candidate, workingVersion);
+        if (!isCurrent()) throw new Error("Workshop account changed");
+        return {
+          ...saved,
+          state: sanitizeCloudState(saved.state || candidate),
+        };
+      } catch (error) {
+        if (!isCurrent()) throw new Error("Workshop account changed");
+        if (isStateBudgetExceededError(error) || isIdempotencyConflictError(error)) throw error;
+        if (!isVersionConflictError(error) || attempt >= maxConflictRetries) throw error;
+        const conflict = extractConflictSnapshotFromError(error);
+        const latest = conflict || (await getPerfectionismState());
+        if (!isCurrent()) throw new Error("Workshop account changed");
+        workingBase = sanitizeCloudState(latest.state);
+        workingVersion = Math.max(0, Math.floor(latest.version) || 0);
+      }
+    }
+    throw new Error("Workshop sync conflict");
+  };
+
+  if (typeof mergePerfectionismState !== "function") {
+    return runLegacyPost();
+  }
+
+  for (let round = 0; round <= maxConflictRetries; round += 1) {
+    if (!isCurrent()) throw new Error("Workshop account changed");
+    const built = buildMutation(workingBase);
+    const hasPatch = Boolean(built.patch && Object.keys(built.patch).length > 0);
+    const hasDeltas = Boolean(built.mastery_deltas && Object.keys(built.mastery_deltas).length > 0);
+    if (!hasPatch && !hasDeltas) {
+      return { state: workingBase, version: workingVersion };
+    }
+
+    const idempotencyKey = createMergeIdempotencyKey(keyPrefix);
+    const payload: PerfectionismMergePayload = {
+      expected_version: workingVersion,
+      ...(hasPatch ? { patch: built.patch } : {}),
+      ...(hasDeltas ? { mastery_deltas: built.mastery_deltas } : {}),
+    };
+
+    let rebasedForNextRound = false;
+    for (let busyAttempt = 0; busyAttempt < 3; busyAttempt += 1) {
+      if (!isCurrent()) throw new Error("Workshop account changed");
+      try {
+        const receipt = await mergePerfectionismState(payload, idempotencyKey);
+        if (!isCurrent()) throw new Error("Workshop account changed");
+        const mergedState = applyMergePatchLocally(workingBase, built.patch, built.mastery_deltas);
+        return {
+          state: mergedState,
+          version: Math.max(0, Math.floor(receipt.version) || workingVersion + 1),
+          ...(receipt.risk_level ? { risk_level: receipt.risk_level } : {}),
+          ...(receipt.safe_response ? { safe_response: receipt.safe_response } : {}),
+          ...(receipt.risk_assessment ? { risk_assessment: receipt.risk_assessment } : {}),
+        };
+      } catch (error) {
+        if (!isCurrent()) throw new Error("Workshop account changed");
+        // 503 state_busy: 必须复用同一 Idempotency-Key 重试，严禁降级 POST
+        if (isTransientBusyError(error)) {
+          if (busyAttempt < 2) {
+            await waitBusyBackoff(120 * (busyAttempt + 1));
+            continue;
+          }
+          throw error;
+        }
+        // 413 state_budget_exceeded / 409 idempotency_conflict: 严禁降级 POST 或截断旧记录
+        if (isStateBudgetExceededError(error) || isIdempotencyConflictError(error)) {
+          throw error;
+        }
+        // 409 version_conflict: 用服务端最新快照重基，外层循环将生成新的 Idempotency-Key 重试
+        if (isVersionConflictError(error)) {
+          if (round >= maxConflictRetries) throw error;
+          const conflict = extractConflictSnapshotFromError(error);
+          const latest = conflict || (await getPerfectionismState());
+          if (!isCurrent()) throw new Error("Workshop account changed");
+          workingBase = sanitizeCloudState(latest.state);
+          workingVersion = Math.max(0, Math.floor(latest.version) || 0);
+          rebasedForNextRound = true;
+          break;
+        }
+        // 仅当服务端明确返回 HTTP 404 或 405 时允许降级旧版 POST /api/perfectionism/state
+        if (isLegacyMergeFallbackError(error)) {
+          return runLegacyPost();
+        }
+        throw error;
+      }
+    }
+    if (!rebasedForNextRound) break;
+  }
+
+  throw new Error("Workshop sync conflict");
 }
 
 /**
@@ -1710,7 +2502,10 @@ async function pushPatchWithRetry(
 export function usePerfectionismCloudSync(
   local: WorkshopLocalState,
   applyPatch: (patch: WorkshopCloudPatch) => void,
-  options?: { onHighRisk?: (snapshot: PerfectionismSnapshot) => void },
+  options?: {
+    onHighRisk?: (snapshot: PerfectionismSnapshot) => void;
+    onBudgetExceeded?: (message: string) => void;
+  },
 ): CloudSyncStatus {
   const revision = useSyncExternalStore(subscribeAuthSession, getAuthSessionRevision, getAuthSessionRevision);
   const user = getUser();
@@ -1719,12 +2514,15 @@ export function usePerfectionismCloudSync(
   const hydratedRef = useRef(false);
   const skipNextPushRef = useRef(false);
   const baseRef = useRef<PerfectionismCloudState | null>(null);
+  const syncedBaseRef = useRef<PerfectionismCloudState | null>(null);
   const versionRef = useRef(0);
   const timerRef = useRef<number | null>(null);
   const localRef = useRef(local);
   localRef.current = local;
   const onHighRiskRef = useRef(options?.onHighRisk);
   onHighRiskRef.current = options?.onHighRisk;
+  const onBudgetExceededRef = useRef(options?.onBudgetExceeded);
+  onBudgetExceededRef.current = options?.onBudgetExceeded;
 
   useEffect(() => {
     hydratedRef.current = false;
@@ -1732,6 +2530,8 @@ export function usePerfectionismCloudSync(
     const meta = readMeta(userId);
     versionRef.current = meta.version;
     baseRef.current = meta.state;
+    syncedBaseRef.current = meta.synced_state || (!meta.dirty ? meta.state : null);
+    setSyncBudgetNotice(userId, meta.budget_exceeded ? meta.budget_message || STATE_BUDGET_EXCEEDED_MESSAGE : "");
     const resetSlices = INITIAL_NOW_SLICES.map((slice) => ({ ...slice }));
     const reset: WorkshopLocalState = {
       nowSlices: resetSlices,
@@ -1786,23 +2586,96 @@ export function usePerfectionismCloudSync(
       .then(async (remote) => {
         if (!isActive()) return;
         versionRef.current = remote.version;
-        baseRef.current = sanitizeCloudState(remote.state);
+        const remoteClean = sanitizeCloudState(remote.state);
+        syncedBaseRef.current = remoteClean;
+        baseRef.current = remoteClean;
         if (meta.dirty && meta.state) {
-          const saved = await pushPatchWithRetry(
-            (latest) => mergeCloudAndLocal(latest, meta.state!),
-            remote.state,
-            remote.version,
-            meta.owner_user_id,
-            revision,
-          );
-          if (!isActive()) return;
-          if (hasHighRiskReceipt(saved)) onHighRiskRef.current?.(saved);
-          versionRef.current = saved.version;
-          baseRef.current = sanitizeCloudState(saved.state);
-          writeMeta({ owner_user_id: userId, version: saved.version, dirty: false, state: baseRef.current }, false);
+          try {
+            const saved = await commitPerfectionismMerge({
+              buildMutation: (latest) => {
+                const target = mergeCloudAndLocal(latest, meta.state!);
+                const { patch, mastery_deltas } = computePerfectionismMergePayload(latest, target, {
+                  allowRemovals: false,
+                });
+                return { patch, mastery_deltas, nextState: target, fallbackFullState: target };
+              },
+              initialBase: remoteClean,
+              initialVersion: remote.version,
+              isCurrent: isActive,
+              keyPrefix: "web-ws-hydrate",
+            });
+            if (!isActive()) return;
+            if (hasHighRiskReceipt(saved)) onHighRiskRef.current?.(saved);
+            versionRef.current = saved.version;
+            baseRef.current = sanitizeCloudState(saved.state);
+            syncedBaseRef.current = baseRef.current;
+            setSyncBudgetNotice(userId, "");
+            writeMeta(
+              {
+                owner_user_id: userId,
+                version: saved.version,
+                dirty: false,
+                state: baseRef.current,
+                synced_state: baseRef.current,
+                budget_exceeded: false,
+                budget_message: "",
+              },
+              false,
+            );
+          } catch (error) {
+            if (!isActive()) return;
+            const mergedLocal = mergeCloudAndLocal(remoteClean, meta.state);
+            baseRef.current = mergedLocal;
+            if (isStateBudgetExceededError(error)) {
+              setSyncBudgetNotice(userId, STATE_BUDGET_EXCEEDED_MESSAGE);
+              onBudgetExceededRef.current?.(STATE_BUDGET_EXCEEDED_MESSAGE);
+              writeMeta(
+                {
+                  owner_user_id: userId,
+                  version: remote.version,
+                  dirty: true,
+                  state: mergedLocal,
+                  synced_state: remoteClean,
+                  budget_exceeded: true,
+                  budget_message: STATE_BUDGET_EXCEEDED_MESSAGE,
+                },
+                false,
+              );
+            } else {
+              writeMeta(
+                {
+                  owner_user_id: userId,
+                  version: remote.version,
+                  dirty: true,
+                  state: mergedLocal,
+                  synced_state: remoteClean,
+                  budget_exceeded: meta.budget_exceeded,
+                  budget_message: meta.budget_message,
+                },
+                false,
+              );
+            }
+            skipNextPushRef.current = true;
+            applyPatch({ ...reset, ...patchFromCloud(mergedLocal, resetSlices) });
+            hydratedRef.current = true;
+            setStatus("offline");
+            return;
+          }
         } else {
           if (hasHighRiskReceipt(remote)) onHighRiskRef.current?.(remote);
-          writeMeta({ owner_user_id: userId, version: remote.version, dirty: false, state: baseRef.current }, false);
+          setSyncBudgetNotice(userId, "");
+          writeMeta(
+            {
+              owner_user_id: userId,
+              version: remote.version,
+              dirty: false,
+              state: remoteClean,
+              synced_state: remoteClean,
+              budget_exceeded: false,
+              budget_message: "",
+            },
+            false,
+          );
         }
         skipNextPushRef.current = true;
         applyPatch({ ...reset, ...patchFromCloud(baseRef.current || emptyState(), resetSlices) });
@@ -1813,6 +2686,7 @@ export function usePerfectionismCloudSync(
         if (!isActive()) return;
         versionRef.current = meta.version;
         baseRef.current = meta.state;
+        syncedBaseRef.current = meta.synced_state || (!meta.dirty ? meta.state : null);
         hydratedRef.current = true;
         setStatus("offline");
       });
@@ -1859,31 +2733,87 @@ export function usePerfectionismCloudSync(
     const currentBase = latestMeta.state || baseRef.current;
     const next = buildCloudState(localRef.current, currentBase);
     baseRef.current = next;
-    writeMeta({ owner_user_id: userId, version: versionRef.current, dirty: true, state: next });
+    writeMeta({
+      owner_user_id: userId,
+      version: versionRef.current,
+      dirty: true,
+      state: next,
+      synced_state: syncedBaseRef.current,
+      budget_exceeded: latestMeta.budget_exceeded,
+      budget_message: latestMeta.budget_message,
+    });
     if (!userId) return;
 
     const snapshotLocal = localRef.current;
     const timer = window.setTimeout(() => {
       timerRef.current = null;
       if (!isCurrentOwner(userId, revision)) return;
+      const syncedSnapshot = sanitizeCloudState(syncedBaseRef.current);
+      const intendedNext = buildCloudState(snapshotLocal, syncedSnapshot);
+      const userDiff = computePerfectionismMergePayload(syncedSnapshot, intendedNext, {
+        allowRemovals: true,
+      });
+
       setStatus("saving");
-      pushPatchWithRetry(
-        (latest) => buildCloudState(snapshotLocal, latest),
-        baseRef.current,
-        versionRef.current,
-        userId,
-        revision,
-      )
+      commitPerfectionismMerge({
+        buildMutation: (latest) => {
+          const rebased = rebaseMergePatchForServer(latest, userDiff.patch, userDiff.mastery_deltas);
+          const merged = rebased.hasChanges
+            ? applyMergePatchLocally(latest, rebased.patch, rebased.mastery_deltas)
+            : sanitizeCloudState(latest);
+          return {
+            patch: rebased.patch,
+            mastery_deltas: rebased.mastery_deltas,
+            nextState: merged,
+            fallbackFullState: buildCloudState(snapshotLocal, latest),
+          };
+        },
+        initialBase: syncedSnapshot,
+        initialVersion: versionRef.current,
+        isCurrent: () => isCurrentOwner(userId, revision),
+        keyPrefix: "web-ws",
+      })
         .then((saved) => {
           if (!isCurrentOwner(userId, revision)) return;
           if (hasHighRiskReceipt(saved)) onHighRiskRef.current?.(saved);
           versionRef.current = saved.version;
-          baseRef.current = sanitizeCloudState(saved.state);
-          writeMeta({ owner_user_id: userId, version: saved.version, dirty: false, state: baseRef.current }, false);
+          const cleanSaved = sanitizeCloudState(saved.state);
+          baseRef.current = cleanSaved;
+          syncedBaseRef.current = cleanSaved;
+          setSyncBudgetNotice(userId, "");
+          writeMeta(
+            {
+              owner_user_id: userId,
+              version: saved.version,
+              dirty: false,
+              state: cleanSaved,
+              synced_state: cleanSaved,
+              budget_exceeded: false,
+              budget_message: "",
+            },
+            false,
+          );
           setStatus("synced");
         })
-        .catch(() => {
-          if (isCurrentOwner(userId, revision)) setStatus("offline");
+        .catch((error) => {
+          if (!isCurrentOwner(userId, revision)) return;
+          if (isStateBudgetExceededError(error)) {
+            setSyncBudgetNotice(userId, STATE_BUDGET_EXCEEDED_MESSAGE);
+            onBudgetExceededRef.current?.(STATE_BUDGET_EXCEEDED_MESSAGE);
+            writeMeta(
+              {
+                owner_user_id: userId,
+                version: versionRef.current,
+                dirty: true,
+                state: baseRef.current || intendedNext,
+                synced_state: syncedBaseRef.current,
+                budget_exceeded: true,
+                budget_message: STATE_BUDGET_EXCEEDED_MESSAGE,
+              },
+              false,
+            );
+          }
+          setStatus("offline");
         });
     }, SYNC_DEBOUNCE_MS);
     timerRef.current = timer;
@@ -1898,6 +2828,8 @@ export interface LibraryCollectionSyncResult {
   savedCardIds: string[];
   readCardIds: string[];
   syncStatus: CloudSyncStatus;
+  budgetExceeded: boolean;
+  budgetMessage: string;
   toggleTonightPhrase: (phrase: string) => boolean;
   toggleSavedCard: (cardId: string) => boolean;
   toggleReadCard: (cardId: string) => boolean;
@@ -1906,7 +2838,7 @@ export interface LibraryCollectionSyncResult {
 
 /**
  * 内容库收藏闭环 hook（CompanionLibraryPage 使用）：
- * 与松动完美工坊共享同一 `/api/perfectionism/state` 与本机缓存，修改收藏/已读/今晚试一句绝不覆盖工坊记录。
+ * 与松动完美工坊共享同一 `/api/perfectionism/state/merge` 与本机缓存，修改收藏/已读/今晚试一句绝不覆盖工坊记录。
  */
 export function useLibraryCollectionSync(): LibraryCollectionSyncResult {
   const revision = useSyncExternalStore(subscribeAuthSession, getAuthSessionRevision, getAuthSessionRevision);
@@ -1926,8 +2858,16 @@ export function useLibraryCollectionSync(): LibraryCollectionSyncResult {
     return sanitizeStringIds(meta.state?.read_knowledge_card_ids);
   });
   const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>(userId ? "loading" : "guest");
+  const [budgetExceeded, setBudgetExceeded] = useState<boolean>(() => Boolean(readMeta(userId).budget_exceeded));
+  const [budgetMessage, setBudgetMessage] = useState<string>(() => {
+    const meta = readMeta(userId);
+    return meta.budget_exceeded ? meta.budget_message || STATE_BUDGET_EXCEEDED_MESSAGE : "";
+  });
 
   const baseRef = useRef<PerfectionismCloudState | null>(readMeta(userId).state);
+  const syncedBaseRef = useRef<PerfectionismCloudState | null>(
+    readMeta(userId).synced_state || (!readMeta(userId).dirty ? readMeta(userId).state : null),
+  );
   const versionRef = useRef<number>(readMeta(userId).version);
   const timerRef = useRef<number | null>(null);
   const latestListsRef = useRef({ tonightPhrases, savedCardIds, readCardIds });
@@ -1972,6 +2912,9 @@ export function useLibraryCollectionSync(): LibraryCollectionSyncResult {
     };
     const meta = readMeta(userId);
     versionRef.current = meta.version;
+    syncedBaseRef.current = meta.synced_state || (!meta.dirty ? meta.state : null);
+    setBudgetExceeded(Boolean(meta.budget_exceeded));
+    setBudgetMessage(meta.budget_exceeded ? meta.budget_message || STATE_BUDGET_EXCEEDED_MESSAGE : "");
     hydrateFromState(meta.state);
 
     let active = true;
@@ -1999,21 +2942,82 @@ export function useLibraryCollectionSync(): LibraryCollectionSyncResult {
         if (!isActive()) return;
         versionRef.current = remote.version;
         const remoteClean = sanitizeCloudState(remote.state);
+        syncedBaseRef.current = remoteClean;
         if (meta.dirty && meta.state) {
-          const saved = await pushPatchWithRetry(
-            (latest) => mergeCloudAndLocal(latest, meta.state!),
-            remoteClean,
-            remote.version,
-            userId,
-            revision,
-          );
-          if (!isActive()) return;
-          versionRef.current = saved.version;
-          const cleanSaved = sanitizeCloudState(saved.state);
-          writeMeta({ owner_user_id: userId, version: saved.version, dirty: false, state: cleanSaved }, false);
-          hydrateFromState(cleanSaved);
+          try {
+            const saved = await commitPerfectionismMerge({
+              buildMutation: (latest) => {
+                const target = mergeCloudAndLocal(latest, meta.state!);
+                const { patch, mastery_deltas } = computePerfectionismMergePayload(latest, target, {
+                  allowRemovals: false,
+                });
+                return { patch, mastery_deltas, nextState: target, fallbackFullState: target };
+              },
+              initialBase: remoteClean,
+              initialVersion: remote.version,
+              isCurrent: isActive,
+              keyPrefix: "web-lib-hydrate",
+            });
+            if (!isActive()) return;
+            versionRef.current = saved.version;
+            const cleanSaved = sanitizeCloudState(saved.state);
+            syncedBaseRef.current = cleanSaved;
+            setBudgetExceeded(false);
+            setBudgetMessage("");
+            setSyncBudgetNotice(userId, "");
+            writeMeta(
+              {
+                owner_user_id: userId,
+                version: saved.version,
+                dirty: false,
+                state: cleanSaved,
+                synced_state: cleanSaved,
+                budget_exceeded: false,
+                budget_message: "",
+              },
+              false,
+            );
+            hydrateFromState(cleanSaved);
+          } catch (error) {
+            if (!isActive()) return;
+            const mergedLocal = mergeCloudAndLocal(remoteClean, meta.state);
+            if (isStateBudgetExceededError(error)) {
+              setBudgetExceeded(true);
+              setBudgetMessage(STATE_BUDGET_EXCEEDED_MESSAGE);
+              setSyncBudgetNotice(userId, STATE_BUDGET_EXCEEDED_MESSAGE);
+              writeMeta(
+                {
+                  owner_user_id: userId,
+                  version: remote.version,
+                  dirty: true,
+                  state: mergedLocal,
+                  synced_state: remoteClean,
+                  budget_exceeded: true,
+                  budget_message: STATE_BUDGET_EXCEEDED_MESSAGE,
+                },
+                false,
+              );
+            }
+            hydrateFromState(mergedLocal);
+            setSyncStatus("offline");
+            return;
+          }
         } else {
-          writeMeta({ owner_user_id: userId, version: remote.version, dirty: false, state: remoteClean }, false);
+          setBudgetExceeded(false);
+          setBudgetMessage("");
+          setSyncBudgetNotice(userId, "");
+          writeMeta(
+            {
+              owner_user_id: userId,
+              version: remote.version,
+              dirty: false,
+              state: remoteClean,
+              synced_state: remoteClean,
+              budget_exceeded: false,
+              budget_message: "",
+            },
+            false,
+          );
           hydrateFromState(remoteClean);
         }
         setSyncStatus("synced");
@@ -2029,7 +3033,7 @@ export function useLibraryCollectionSync(): LibraryCollectionSyncResult {
     };
   }, [userId, revision, hydrateFromState]);
 
-  const applyLibraryDeltaToBase = useCallback(
+  const buildLibraryMutation = useCallback(
     (
       base: PerfectionismCloudState,
       delta: {
@@ -2040,25 +3044,59 @@ export function useLibraryCollectionSync(): LibraryCollectionSyncResult {
         readAdd: string[];
         readRemove: string[];
       },
-    ): PerfectionismCloudState => {
-      const removeTonight = new Set(delta.tonightRemove.map((s) => normalizePhraseText(s)));
-      const baseTonight = extractTonightPhrases(base).filter((s) => !removeTonight.has(normalizePhraseText(s)));
-      const nextTonight = mergeList(delta.tonightAdd, baseTonight, PHRASE_LIST_LIMIT);
+    ): MergeCommitBuildResult => {
+      const patch: PerfectionismMergePatch = {};
 
-      const removeSaved = new Set(delta.savedRemove);
-      const baseSaved = sanitizeStringIds(base.saved_knowledge_card_ids, CARD_ID_LIMIT).filter((id) => !removeSaved.has(id));
-      const nextSaved = sanitizeStringIds([...delta.savedAdd, ...baseSaved], CARD_ID_LIMIT);
+      // tonight_phrases (supports both plain strings and legacy keyed objects)
+      const baseTonightRaw = Array.isArray(base.tonight_phrases) ? base.tonight_phrases : [];
+      const removeTonightNorm = new Set(delta.tonightRemove.map((s) => normalizePhraseText(s)).filter(Boolean));
+      const existingTonightNorm = new Set(extractTonightPhrases(base).map((s) => normalizePhraseText(s)));
+      const tonightRemovePlain: string[] = [];
+      const tonightRemoveIds: Array<string | number> = [];
+      for (const entry of baseTonightRaw) {
+        if (typeof entry === "string") {
+          if (removeTonightNorm.has(normalizePhraseText(entry))) tonightRemovePlain.push(entry);
+        } else if (isPlainRecord(entry)) {
+          const text = normalizePhraseText(entry.text || entry.phrase);
+          if (text && removeTonightNorm.has(text)) {
+            if (isValidMergeId(entry.id)) tonightRemoveIds.push(entry.id);
+          }
+        }
+      }
+      const tonightAddPlain = delta.tonightAdd
+        .map((s) => normalizePhraseText(s))
+        .filter((s) => s && !removeTonightNorm.has(s) && !existingTonightNorm.has(s));
+      const tonightOps = cleanListOps({
+        ...(tonightAddPlain.length > 0 ? { add: tonightAddPlain } : {}),
+        ...(tonightRemovePlain.length > 0 ? { remove: tonightRemovePlain } : {}),
+        ...(tonightRemoveIds.length > 0 ? { remove_ids: tonightRemoveIds } : {}),
+      });
+      if (tonightOps) patch.tonight_phrases = tonightOps;
 
-      const removeRead = new Set(delta.readRemove);
-      const baseRead = sanitizeStringIds(base.read_knowledge_card_ids, CARD_ID_LIMIT).filter((id) => !removeRead.has(id));
-      const nextRead = sanitizeStringIds([...delta.readAdd, ...baseRead], CARD_ID_LIMIT);
-
-      return {
-        ...base,
-        tonight_phrases: nextTonight,
-        saved_knowledge_card_ids: nextSaved,
-        read_knowledge_card_ids: nextRead,
+      const buildIdListOps = (
+        baseIds: string[] | undefined,
+        addIds: string[],
+        remIds: string[],
+      ): PerfectionismListPatchOps<string> | null => {
+        const curSet = new Set(sanitizeStringIds(baseIds, CARD_ID_LIMIT));
+        const remSet = new Set(remIds.map((id) => id.trim()).filter(Boolean));
+        const adds = sanitizeStringIds(addIds, CARD_ID_LIMIT).filter((id) => !remSet.has(id) && !curSet.has(id));
+        const rems = Array.from(remSet).filter((id) => curSet.has(id));
+        const cleaned = cleanListOps({
+          ...(adds.length > 0 ? { add: adds } : {}),
+          ...(rems.length > 0 ? { remove: rems } : {}),
+        });
+        return cleaned as PerfectionismListPatchOps<string> | null;
       };
+
+      const savedOps = buildIdListOps(base.saved_knowledge_card_ids, delta.savedAdd, delta.savedRemove);
+      if (savedOps) patch.saved_knowledge_card_ids = savedOps;
+
+      const readOps = buildIdListOps(base.read_knowledge_card_ids, delta.readAdd, delta.readRemove);
+      if (readOps) patch.read_knowledge_card_ids = readOps;
+
+      const nextState = applyMergePatchLocally(base, patch);
+      return { patch, nextState, fallbackFullState: nextState };
     },
     [],
   );
@@ -2074,7 +3112,15 @@ export function useLibraryCollectionSync(): LibraryCollectionSyncResult {
         read_knowledge_card_ids: sanitizeStringIds(nextRead, CARD_ID_LIMIT),
       });
       baseRef.current = patched;
-      writeMeta({ owner_user_id: userId, version: versionRef.current, dirty: true, state: patched });
+      writeMeta({
+        owner_user_id: userId,
+        version: versionRef.current,
+        dirty: true,
+        state: patched,
+        synced_state: syncedBaseRef.current,
+        budget_exceeded: latestMeta.budget_exceeded,
+        budget_message: latestMeta.budget_message,
+      });
 
       if (!userId) return;
       const commitSeq = ++deltaSeqRef.current;
@@ -2091,18 +3137,22 @@ export function useLibraryCollectionSync(): LibraryCollectionSyncResult {
           readRemove: Array.from(pendingDeltaRef.current.readRemove),
         };
         setSyncStatus("saving");
-        pushPatchWithRetry(
-          (latest) => applyLibraryDeltaToBase(latest, deltaSnapshot),
-          baseRef.current,
-          versionRef.current,
-          userId,
-          revision,
-        )
+        commitPerfectionismMerge({
+          buildMutation: (latest) => buildLibraryMutation(latest, deltaSnapshot),
+          initialBase: syncedBaseRef.current || currentBase,
+          initialVersion: versionRef.current,
+          isCurrent: () => isCurrentOwner(userId, revision),
+          keyPrefix: "web-lib",
+        })
           .then((saved) => {
             if (!isCurrentOwner(userId, revision)) return;
             versionRef.current = saved.version;
             const cleanSaved = sanitizeCloudState(saved.state);
             baseRef.current = cleanSaved;
+            syncedBaseRef.current = cleanSaved;
+            setBudgetExceeded(false);
+            setBudgetMessage("");
+            setSyncBudgetNotice(userId, "");
             if (deltaSeqRef.current === commitSeq) {
               pendingDeltaRef.current = {
                 tonightAdd: new Set(),
@@ -2113,16 +3163,45 @@ export function useLibraryCollectionSync(): LibraryCollectionSyncResult {
                 readRemove: new Set(),
               };
               hydrateFromState(cleanSaved);
-              writeMeta({ owner_user_id: userId, version: saved.version, dirty: false, state: cleanSaved }, false);
+              writeMeta(
+                {
+                  owner_user_id: userId,
+                  version: saved.version,
+                  dirty: false,
+                  state: cleanSaved,
+                  synced_state: cleanSaved,
+                  budget_exceeded: false,
+                  budget_message: "",
+                },
+                false,
+              );
             }
             setSyncStatus("synced");
           })
-          .catch(() => {
-            if (isCurrentOwner(userId, revision)) setSyncStatus("offline");
+          .catch((error) => {
+            if (!isCurrentOwner(userId, revision)) return;
+            if (isStateBudgetExceededError(error)) {
+              setBudgetExceeded(true);
+              setBudgetMessage(STATE_BUDGET_EXCEEDED_MESSAGE);
+              setSyncBudgetNotice(userId, STATE_BUDGET_EXCEEDED_MESSAGE);
+              writeMeta(
+                {
+                  owner_user_id: userId,
+                  version: versionRef.current,
+                  dirty: true,
+                  state: baseRef.current || patched,
+                  synced_state: syncedBaseRef.current,
+                  budget_exceeded: true,
+                  budget_message: STATE_BUDGET_EXCEEDED_MESSAGE,
+                },
+                false,
+              );
+            }
+            setSyncStatus("offline");
           });
       }, 600);
     },
-    [userId, revision, applyLibraryDeltaToBase, hydrateFromState],
+    [userId, revision, buildLibraryMutation, hydrateFromState],
   );
 
   const toggleTonightPhrase = useCallback(
@@ -2217,6 +3296,8 @@ export function useLibraryCollectionSync(): LibraryCollectionSyncResult {
     savedCardIds,
     readCardIds,
     syncStatus,
+    budgetExceeded,
+    budgetMessage,
     toggleTonightPhrase,
     toggleSavedCard,
     toggleReadCard,
@@ -2241,6 +3322,8 @@ export interface WeeklyPlanAnchorsState {
 export interface WeeklyPlanAnchorsSyncResult {
   planAnchors: WeeklyPlanAnchorsState;
   syncStatus: CloudSyncStatus;
+  budgetExceeded: boolean;
+  budgetMessage: string;
   setWeekStep: (step: 1 | 2 | 3 | 4) => void;
   setSelectedCardIds: (cardIds: string[]) => void;
   toggleSelectedCard: (cardId: string) => boolean;
@@ -2329,7 +3412,7 @@ function serializeWeeklyPlanAnchors(data: WeeklyPlanAnchorsState): Record<string
 
 /**
  * 4 周陪伴节奏周卡槽位与 If-Then 情境锚点云同步 hook（CompanionGrowthPage 使用）：
- * 按需加载（enabled=true 时才拉取云端），仅覆写 weekly_plan_anchors 键，完整保留工坊与内容库全部字段。
+ * 按需加载（enabled=true 时才拉取云端），仅合并 weekly_plan_anchors 变更字段，完整保留工坊与内容库全部字段。
  */
 export function useWeeklyPlanAnchorsSync(enabled = true): WeeklyPlanAnchorsSyncResult {
   const revision = useSyncExternalStore(subscribeAuthSession, getAuthSessionRevision, getAuthSessionRevision);
@@ -2341,8 +3424,16 @@ export function useWeeklyPlanAnchorsSync(enabled = true): WeeklyPlanAnchorsSyncR
     return parseWeeklyPlanAnchors(meta.state?.weekly_plan_anchors);
   });
   const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>(userId ? "synced" : "guest");
+  const [budgetExceeded, setBudgetExceeded] = useState<boolean>(() => Boolean(readMeta(userId).budget_exceeded));
+  const [budgetMessage, setBudgetMessage] = useState<string>(() => {
+    const meta = readMeta(userId);
+    return meta.budget_exceeded ? meta.budget_message || STATE_BUDGET_EXCEEDED_MESSAGE : "";
+  });
 
   const baseRef = useRef<PerfectionismCloudState | null>(readMeta(userId).state);
+  const syncedBaseRef = useRef<PerfectionismCloudState | null>(
+    readMeta(userId).synced_state || (!readMeta(userId).dirty ? readMeta(userId).state : null),
+  );
   const versionRef = useRef<number>(readMeta(userId).version);
   const timerRef = useRef<number | null>(null);
   const fetchedKeyRef = useRef<string>("");
@@ -2380,6 +3471,9 @@ export function useWeeklyPlanAnchorsSync(enabled = true): WeeklyPlanAnchorsSyncR
     };
     const meta = readMeta(userId);
     versionRef.current = meta.version;
+    syncedBaseRef.current = meta.synced_state || (!meta.dirty ? meta.state : null);
+    setBudgetExceeded(Boolean(meta.budget_exceeded));
+    setBudgetMessage(meta.budget_exceeded ? meta.budget_message || STATE_BUDGET_EXCEEDED_MESSAGE : "");
     hydrateFromState(meta.state);
     if (!userId) {
       fetchedKeyRef.current = "";
@@ -2411,21 +3505,82 @@ export function useWeeklyPlanAnchorsSync(enabled = true): WeeklyPlanAnchorsSyncR
         fetchedKeyRef.current = fetchKey;
         versionRef.current = remote.version;
         const remoteClean = sanitizeCloudState(remote.state);
+        syncedBaseRef.current = remoteClean;
         if (meta.dirty && meta.state) {
-          const saved = await pushPatchWithRetry(
-            (latest) => mergeCloudAndLocal(latest, meta.state!),
-            remoteClean,
-            remote.version,
-            userId,
-            revision,
-          );
-          if (!isActive()) return;
-          versionRef.current = saved.version;
-          const cleanSaved = sanitizeCloudState(saved.state);
-          writeMeta({ owner_user_id: userId, version: saved.version, dirty: false, state: cleanSaved }, false);
-          hydrateFromState(cleanSaved);
+          try {
+            const saved = await commitPerfectionismMerge({
+              buildMutation: (latest) => {
+                const target = mergeCloudAndLocal(latest, meta.state!);
+                const { patch, mastery_deltas } = computePerfectionismMergePayload(latest, target, {
+                  allowRemovals: false,
+                });
+                return { patch, mastery_deltas, nextState: target, fallbackFullState: target };
+              },
+              initialBase: remoteClean,
+              initialVersion: remote.version,
+              isCurrent: isActive,
+              keyPrefix: "web-wpa-hydrate",
+            });
+            if (!isActive()) return;
+            versionRef.current = saved.version;
+            const cleanSaved = sanitizeCloudState(saved.state);
+            syncedBaseRef.current = cleanSaved;
+            setBudgetExceeded(false);
+            setBudgetMessage("");
+            setSyncBudgetNotice(userId, "");
+            writeMeta(
+              {
+                owner_user_id: userId,
+                version: saved.version,
+                dirty: false,
+                state: cleanSaved,
+                synced_state: cleanSaved,
+                budget_exceeded: false,
+                budget_message: "",
+              },
+              false,
+            );
+            hydrateFromState(cleanSaved);
+          } catch (error) {
+            if (!isActive()) return;
+            const mergedLocal = mergeCloudAndLocal(remoteClean, meta.state);
+            if (isStateBudgetExceededError(error)) {
+              setBudgetExceeded(true);
+              setBudgetMessage(STATE_BUDGET_EXCEEDED_MESSAGE);
+              setSyncBudgetNotice(userId, STATE_BUDGET_EXCEEDED_MESSAGE);
+              writeMeta(
+                {
+                  owner_user_id: userId,
+                  version: remote.version,
+                  dirty: true,
+                  state: mergedLocal,
+                  synced_state: remoteClean,
+                  budget_exceeded: true,
+                  budget_message: STATE_BUDGET_EXCEEDED_MESSAGE,
+                },
+                false,
+              );
+            }
+            hydrateFromState(mergedLocal);
+            setSyncStatus("offline");
+            return;
+          }
         } else {
-          writeMeta({ owner_user_id: userId, version: remote.version, dirty: false, state: remoteClean }, false);
+          setBudgetExceeded(false);
+          setBudgetMessage("");
+          setSyncBudgetNotice(userId, "");
+          writeMeta(
+            {
+              owner_user_id: userId,
+              version: remote.version,
+              dirty: false,
+              state: remoteClean,
+              synced_state: remoteClean,
+              budget_exceeded: false,
+              budget_message: "",
+            },
+            false,
+          );
           hydrateFromState(remoteClean);
         }
         setSyncStatus("synced");
@@ -2441,7 +3596,7 @@ export function useWeeklyPlanAnchorsSync(enabled = true): WeeklyPlanAnchorsSyncR
     };
   }, [enabled, userId, revision, hydrateFromState]);
 
-  const applyWeeklyDeltaToBase = useCallback(
+  const buildWeeklyMutation = useCallback(
     (
       base: PerfectionismCloudState,
       delta: {
@@ -2452,27 +3607,40 @@ export function useWeeklyPlanAnchorsSync(enabled = true): WeeklyPlanAnchorsSyncR
         anchorsAdd: WeeklyIfThenAnchor[];
         anchorsRemoveIds: string[];
       },
-    ): PerfectionismCloudState => {
+    ): MergeCommitBuildResult => {
       const current = parseWeeklyPlanAnchors(base.weekly_plan_anchors);
       const nextStep = delta.weekStep !== undefined ? delta.weekStep : current.weekStep;
-      let nextCards = delta.replaceCardIds !== undefined
-        ? sanitizeStringIds(delta.replaceCardIds, 3)
-        : current.selectedCardIds.filter((id) => !delta.cardsRemove.includes(id));
+      let nextCards =
+        delta.replaceCardIds !== undefined
+          ? sanitizeStringIds(delta.replaceCardIds, 3)
+          : current.selectedCardIds.filter((id) => !delta.cardsRemove.includes(id));
       if (delta.replaceCardIds === undefined) {
         nextCards = sanitizeStringIds([...nextCards, ...delta.cardsAdd], 3);
       }
       const removeAnchorSet = new Set(delta.anchorsRemoveIds);
       const keptAnchors = current.anchors.filter((item) => !removeAnchorSet.has(item.id));
       const nextAnchors = mergeList(delta.anchorsAdd, keptAnchors, 6);
-      return {
+      const serialized = serializeWeeklyPlanAnchors({
+        weekStep: nextStep,
+        selectedCardIds: nextCards,
+        anchors: nextAnchors,
+        updatedAt: nowIsoStamp(),
+      });
+      const patchFields: Record<string, unknown> = { updatedAt: serialized.updatedAt };
+      if (delta.weekStep !== undefined) patchFields.weekStep = serialized.weekStep;
+      if (delta.replaceCardIds !== undefined || delta.cardsAdd.length > 0 || delta.cardsRemove.length > 0) {
+        patchFields.selectedCardIds = serialized.selectedCardIds;
+      }
+      if (delta.anchorsAdd.length > 0 || delta.anchorsRemoveIds.length > 0) {
+        patchFields.anchors = serialized.anchors;
+      }
+      const patch: PerfectionismMergePatch = { weekly_plan_anchors: patchFields };
+      const prevWpaObj = isPlainRecord(base.weekly_plan_anchors) ? base.weekly_plan_anchors : {};
+      const nextState = sanitizeCloudState({
         ...base,
-        weekly_plan_anchors: serializeWeeklyPlanAnchors({
-          weekStep: nextStep,
-          selectedCardIds: nextCards,
-          anchors: nextAnchors,
-          updatedAt: nowIsoStamp(),
-        }),
-      };
+        weekly_plan_anchors: { ...prevWpaObj, ...patchFields },
+      });
+      return { patch, nextState, fallbackFullState: nextState };
     },
     [],
   );
@@ -2490,13 +3658,22 @@ export function useWeeklyPlanAnchorsSync(enabled = true): WeeklyPlanAnchorsSyncR
 
       const latestMeta = readMeta(userId);
       const currentBase = sanitizeCloudState(latestMeta.state || baseRef.current);
+      const prevWpaObj = isPlainRecord(currentBase.weekly_plan_anchors) ? currentBase.weekly_plan_anchors : {};
       const serialized = serializeWeeklyPlanAnchors(normalized);
       const patched: PerfectionismCloudState = sanitizeCloudState({
         ...currentBase,
-        weekly_plan_anchors: serialized,
+        weekly_plan_anchors: { ...prevWpaObj, ...serialized },
       });
       baseRef.current = patched;
-      writeMeta({ owner_user_id: userId, version: versionRef.current, dirty: true, state: patched });
+      writeMeta({
+        owner_user_id: userId,
+        version: versionRef.current,
+        dirty: true,
+        state: patched,
+        synced_state: syncedBaseRef.current,
+        budget_exceeded: latestMeta.budget_exceeded,
+        budget_message: latestMeta.budget_message,
+      });
 
       if (!userId) return;
       const commitSeq = ++weeklyDeltaSeqRef.current;
@@ -2513,18 +3690,22 @@ export function useWeeklyPlanAnchorsSync(enabled = true): WeeklyPlanAnchorsSyncR
           anchorsRemoveIds: Array.from(pendingWeeklyDeltaRef.current.anchorsRemoveIds),
         };
         setSyncStatus("saving");
-        pushPatchWithRetry(
-          (latest) => applyWeeklyDeltaToBase(latest, deltaSnapshot),
-          baseRef.current,
-          versionRef.current,
-          userId,
-          revision,
-        )
+        commitPerfectionismMerge({
+          buildMutation: (latest) => buildWeeklyMutation(latest, deltaSnapshot),
+          initialBase: syncedBaseRef.current || currentBase,
+          initialVersion: versionRef.current,
+          isCurrent: () => isCurrentOwner(userId, revision),
+          keyPrefix: "web-wpa",
+        })
           .then((saved) => {
             if (!isCurrentOwner(userId, revision)) return;
             versionRef.current = saved.version;
             const cleanSaved = sanitizeCloudState(saved.state);
             baseRef.current = cleanSaved;
+            syncedBaseRef.current = cleanSaved;
+            setBudgetExceeded(false);
+            setBudgetMessage("");
+            setSyncBudgetNotice(userId, "");
             if (weeklyDeltaSeqRef.current === commitSeq) {
               pendingWeeklyDeltaRef.current = {
                 cardsAdd: new Set(),
@@ -2533,16 +3714,45 @@ export function useWeeklyPlanAnchorsSync(enabled = true): WeeklyPlanAnchorsSyncR
                 anchorsRemoveIds: new Set(),
               };
               hydrateFromState(cleanSaved);
-              writeMeta({ owner_user_id: userId, version: saved.version, dirty: false, state: cleanSaved }, false);
+              writeMeta(
+                {
+                  owner_user_id: userId,
+                  version: saved.version,
+                  dirty: false,
+                  state: cleanSaved,
+                  synced_state: cleanSaved,
+                  budget_exceeded: false,
+                  budget_message: "",
+                },
+                false,
+              );
             }
             setSyncStatus("synced");
           })
-          .catch(() => {
-            if (isCurrentOwner(userId, revision)) setSyncStatus("offline");
+          .catch((error) => {
+            if (!isCurrentOwner(userId, revision)) return;
+            if (isStateBudgetExceededError(error)) {
+              setBudgetExceeded(true);
+              setBudgetMessage(STATE_BUDGET_EXCEEDED_MESSAGE);
+              setSyncBudgetNotice(userId, STATE_BUDGET_EXCEEDED_MESSAGE);
+              writeMeta(
+                {
+                  owner_user_id: userId,
+                  version: versionRef.current,
+                  dirty: true,
+                  state: baseRef.current || patched,
+                  synced_state: syncedBaseRef.current,
+                  budget_exceeded: true,
+                  budget_message: STATE_BUDGET_EXCEEDED_MESSAGE,
+                },
+                false,
+              );
+            }
+            setSyncStatus("offline");
           });
       }, 600);
     },
-    [userId, revision, applyWeeklyDeltaToBase, hydrateFromState],
+    [userId, revision, buildWeeklyMutation, hydrateFromState],
   );
 
   const setWeekStep = useCallback(
@@ -2639,6 +3849,8 @@ export function useWeeklyPlanAnchorsSync(enabled = true): WeeklyPlanAnchorsSyncR
   return {
     planAnchors,
     syncStatus,
+    budgetExceeded,
+    budgetMessage,
     setWeekStep,
     setSelectedCardIds,
     toggleSelectedCard,

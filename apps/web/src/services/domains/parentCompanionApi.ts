@@ -1451,6 +1451,70 @@ export interface PerfectionismSnapshot {
   };
 }
 
+export interface PerfectionismListPatchOps<T = Record<string, unknown> | string> {
+  upsert?: Array<Record<string, unknown> & { id: string | number }>;
+  remove_ids?: Array<string | number>;
+  add?: Array<T>;
+  remove?: Array<T>;
+}
+
+export interface PerfectionismMasteryDeltaEntry {
+  l1?: number;
+  l2?: number;
+  l3?: number;
+  count?: number;
+  practice_count?: number;
+  last_stamp_code?: string;
+  updated_at?: string;
+  [metric: string]: number | string | undefined;
+}
+
+export type PerfectionismMasteryDeltas = Record<string, PerfectionismMasteryDeltaEntry>;
+
+export interface PerfectionismMergePatch {
+  value_weights?: Record<string, number>;
+  desired_value_weights?: Record<string, number>;
+  judge_scales?: Record<string, number>;
+  self_check_grid?: Record<string, boolean>;
+  weekly_plan_anchors?: Record<string, unknown>;
+  workshop_mastery?: Record<string, Record<string, number | string>>;
+  imperfection_list?: PerfectionismListPatchOps;
+  repair_records?: PerfectionismListPatchOps;
+  pie_snapshots?: PerfectionismListPatchOps;
+  custom_swaps?: PerfectionismListPatchOps;
+  tonight_phrases?: PerfectionismListPatchOps;
+  referee_rewrites?: PerfectionismListPatchOps;
+  cool_down_notes?: PerfectionismListPatchOps;
+  rule_rewrites?: PerfectionismListPatchOps;
+  bedtime_closures?: PerfectionismListPatchOps;
+  prevention_notes?: PerfectionismListPatchOps;
+  self_check_history?: PerfectionismListPatchOps;
+  if_then_anchors?: PerfectionismListPatchOps;
+  effective_phrases?: PerfectionismListPatchOps;
+  custom_scenes?: PerfectionismListPatchOps;
+  saved_knowledge_card_ids?: PerfectionismListPatchOps<string>;
+  read_knowledge_card_ids?: PerfectionismListPatchOps<string>;
+}
+
+export interface PerfectionismMergePayload {
+  expected_version?: number;
+  patch?: PerfectionismMergePatch;
+  mastery_deltas?: PerfectionismMasteryDeltas;
+}
+
+export interface PerfectionismMergeReceipt {
+  version: number;
+  risk_level?: string;
+  safe_response?: string;
+  risk_assessment?: {
+    risk_level?: string;
+    risk_tier?: string;
+    risk_subtype?: string | null;
+    safe_response?: string;
+    allow_recommended_training_cards?: boolean;
+  };
+}
+
 export function getPerfectionismState(): Promise<PerfectionismSnapshot> {
   return requestDomainJson<PerfectionismSnapshot>("/api/perfectionism/state", {
     fallbackMessage: "工坊云端记录暂时没取到，本机记录照常可用。",
@@ -1462,6 +1526,152 @@ export function savePerfectionismState(state: PerfectionismCloudState, expectedV
     method: "POST",
     body: { state, expected_version: Math.max(0, Math.floor(expectedVersion) || 0) },
     fallbackMessage: "工坊记录暂时没同步到云端，已先保存在本机。",
+  });
+}
+
+export function mergePerfectionismState(
+  payload: PerfectionismMergePayload,
+  idempotencyKey?: string,
+): Promise<PerfectionismMergeReceipt> {
+  const key = String(idempotencyKey || "").trim() || createIdempotencyKey("pf-merge");
+  const body: Record<string, unknown> = {};
+  if (typeof payload.expected_version === "number" && Number.isFinite(payload.expected_version)) {
+    body.expected_version = Math.max(0, Math.floor(payload.expected_version));
+  }
+  if (payload.patch && Object.keys(payload.patch).length > 0) {
+    body.patch = payload.patch;
+  }
+  if (payload.mastery_deltas && Object.keys(payload.mastery_deltas).length > 0) {
+    body.mastery_deltas = payload.mastery_deltas;
+  }
+  return requestDomainJson<PerfectionismMergeReceipt>("/api/perfectionism/state/merge", {
+    method: "PATCH",
+    body,
+    idempotencyKey: key,
+    fallbackMessage: "工坊记录暂时没同步到云端，已先保存在本机。",
+  });
+}
+
+/* ==========================================================================
+   成长水墨长卷只读契约（S17-01 / S17-08）
+   GET /api/progress-summary/ink-scroll?window_days=7|30|90&current_tension=0..10
+   ========================================================================== */
+
+export type InkScrollWindowDays = 7 | 30 | 90;
+
+export interface InkScrollHotlineItem {
+  number: string;
+  official_name: string;
+}
+
+export interface InkScrollWorkshopStamp {
+  workshop_key: string;
+  title: string;
+  count: number;
+  last_date: string | null;
+  undated_count: number;
+  source: "records" | "product_events" | null;
+  step_count: number;
+  lifetime_counters: Record<string, number>;
+}
+
+export interface InkScrollResumeLink {
+  workshop_key: string;
+  path: string;
+}
+
+export interface InkScrollObservationOverview {
+  count: number;
+  measured_count: number;
+  avg: number | null;
+}
+
+export interface InkScrollEffectiveCardItem {
+  card_title: string;
+  completed_count: number;
+  measured_count: number;
+  avg_cooling_delta: number | null;
+  improved_count: number;
+  last_completed_at: string;
+}
+
+export interface InkScrollAssessmentComparison {
+  worksheet_title: string;
+  date_iso: string;
+  comparable_to_previous: boolean;
+  total_delta: number | null;
+}
+
+export type InkScrollChapter =
+  | {
+      key: "observations";
+      thermometer: InkScrollObservationOverview;
+      diaries: InkScrollObservationOverview;
+    }
+  | {
+      key: "practice";
+      effective_cards: InkScrollEffectiveCardItem[];
+      if_then_anchors: {
+        count: number;
+        undated_count: number;
+        worked_count: number;
+      };
+    }
+  | {
+      key: "self_check_history";
+      history_count: number;
+      undated_count: number;
+      available: boolean;
+      eased_tiles: string[];
+      new_tiles: string[];
+    }
+  | {
+      key: "assessments";
+      comparisons: InkScrollAssessmentComparison[];
+    };
+
+export interface InkScrollExportCardSummary {
+  workshop_counts: Record<string, number>;
+  eased_tiles: string[];
+  effective_card_titles: string[];
+}
+
+export interface InkScrollResponse {
+  quiet_safety_mode: boolean;
+  export_allowed: boolean;
+  window_days?: InkScrollWindowDays | number;
+  start_date?: string;
+  end_date?: string;
+  chapters: InkScrollChapter[];
+  workshop_stamps: InkScrollWorkshopStamp[];
+  highlights: string[];
+  resume_links: InkScrollResumeLink[];
+  export_card_summary?: InkScrollExportCardSummary;
+  message?: string;
+  hotlines?: InkScrollHotlineItem[];
+}
+
+export interface GetInkScrollParams {
+  window_days?: InkScrollWindowDays;
+  current_tension?: number;
+}
+
+export function getInkScroll(params: GetInkScrollParams = {}): Promise<InkScrollResponse> {
+  const windowDays =
+    params.window_days === 7 || params.window_days === 30 || params.window_days === 90
+      ? params.window_days
+      : undefined;
+  const rawTension = params.current_tension;
+  const currentTension =
+    typeof rawTension === "number" && Number.isFinite(rawTension)
+      ? Math.max(0, Math.min(10, Math.round(rawTension)))
+      : undefined;
+  const query = buildQuery({
+    window_days: windowDays,
+    current_tension: currentTension,
+  });
+  return requestDomainJson<InkScrollResponse>(`/api/progress-summary/ink-scroll${query}`, {
+    fallbackMessage: "成长长卷暂时没加载出来，请稍后再试。",
   });
 }
 

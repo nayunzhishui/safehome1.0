@@ -1,6 +1,6 @@
 // Author: Antigravity | Date: 2026-12-14 | Tool created by Antigravity
-// 个人能力与情境工具台云端状态同步层（读写 /api/perfectionism/state：workshop_mastery / if_then_anchors / weekly_plan_anchors.selectedCardIds）。
-// 严格遵循 22 键保留与乐观锁 409 合并重试，向下兼容历史 weekly_plan_anchors.anchors，严防跨账号串写。
+// 个人能力与情境工具台云端状态同步层（优先 PATCH /api/perfectionism/state/merge 细粒度合并，仅 404/405 降级 POST）。
+// 严格遵循 22 键保留、409 重基（新 Idempotency-Key）、503 复用原键重试与 413 保留本机脏态不截断，严防跨账号串写。
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   getAuthSessionRevision,
@@ -8,19 +8,28 @@ import {
   getUser,
   subscribeAuthSession,
 } from "../../services/authState";
-import { DomainApiError } from "../../services/domains/httpClient";
 import {
   getPerfectionismState,
-  savePerfectionismState,
   type PerfectionismCloudState,
+  type PerfectionismListPatchOps,
+  type PerfectionismMergePatch,
   type PerfectionismSnapshot,
 } from "../../services/domains/parentCompanionApi";
 import {
+  applyMergePatchLocally,
+  commitPerfectionismMerge,
+  computePerfectionismMergePayload,
+  isStateBudgetExceededError,
+  isValidMergeId,
+  mergeCloudAndLocal,
   mergeWorkshopMastery,
   nowIsoStamp,
   sanitizeCloudState,
+  setSyncBudgetNotice,
+  STATE_BUDGET_EXCEEDED_MESSAGE,
   type CloudSyncStatus,
   type IfThenAnchorRecord,
+  type MergeCommitBuildResult,
   type WorkshopMasteryMap,
 } from "../topic/perfectionismCloudSync";
 
@@ -53,6 +62,8 @@ export interface CapabilityWorkbenchSyncResult {
   selectedCardIds: string[];
   workshopMastery: WorkshopMasteryMap;
   syncStatus: CloudSyncStatus;
+  budgetExceeded: boolean;
+  budgetMessage: string;
   upsertAnchor: (input: UpsertAnchorInput) => { ok: boolean; message?: string };
   setAnchorReviewStatus: (id: string, status: AnchorReviewStatus) => void;
   removeAnchor: (id: string) => void;
@@ -62,7 +73,8 @@ export interface CapabilityWorkbenchSyncResult {
 
 const CLOUD_META_KEY = "safehome:perfectionism:sync:";
 const SYNC_BROADCAST_EVENT = "safehome:perfectionism-state-updated";
-const MAX_ANCHORS = 30;
+// 与后端 perfectionism_merge_service._valid_if_then_anchors 上限 50 对齐，不在持久化层静默截断。
+const MAX_ANCHORS = 50;
 const VALID_REVIEW_STATUSES = new Set<string>(["", "worked", "adjusted", "not_triggered"]);
 
 interface StoredCloudMeta {
@@ -70,6 +82,9 @@ interface StoredCloudMeta {
   version: number;
   dirty: boolean;
   state: PerfectionismCloudState | null;
+  synced_state?: PerfectionismCloudState | null;
+  budget_exceeded?: boolean;
+  budget_message?: string;
 }
 
 function metaKey(userId: string): string {
@@ -77,18 +92,35 @@ function metaKey(userId: string): string {
 }
 
 function readStoredMeta(userId: string): StoredCloudMeta {
-  const empty: StoredCloudMeta = { owner_user_id: userId, version: 0, dirty: false, state: null };
+  const empty: StoredCloudMeta = {
+    owner_user_id: userId,
+    version: 0,
+    dirty: false,
+    state: null,
+    synced_state: null,
+    budget_exceeded: false,
+    budget_message: "",
+  };
   if (typeof window === "undefined") return empty;
   try {
     const raw = window.localStorage.getItem(metaKey(userId));
     if (!raw) return empty;
     const parsed = JSON.parse(raw) as Partial<StoredCloudMeta>;
     if (parsed.owner_user_id !== userId) return empty;
+    const state = parsed.state ? sanitizeCloudState(parsed.state) : null;
+    const syncedState = parsed.synced_state
+      ? sanitizeCloudState(parsed.synced_state)
+      : !parsed.dirty && state
+        ? state
+        : null;
     return {
       owner_user_id: userId,
       version: Math.max(0, Number(parsed.version) || 0),
       dirty: Boolean(parsed.dirty),
-      state: parsed.state ? sanitizeCloudState(parsed.state) : null,
+      state,
+      synced_state: syncedState,
+      budget_exceeded: Boolean(parsed.budget_exceeded),
+      budget_message: typeof parsed.budget_message === "string" ? parsed.budget_message : "",
     };
   } catch {
     return empty;
@@ -237,15 +269,6 @@ function serializeIfThenAnchor(item: WorkbenchAnchorItem): IfThenAnchorRecord {
   return rec;
 }
 
-function extractConflictSnapshot(error: unknown): PerfectionismSnapshot | null {
-  if (!(error instanceof DomainApiError) || error.status !== 409) return null;
-  const details = error.details as Partial<PerfectionismSnapshot> | undefined;
-  if (details && details.state && typeof details.version === "number") {
-    return { state: sanitizeCloudState(details.state), version: details.version };
-  }
-  return null;
-}
-
 function hasHighRiskSnapshot(snapshot: PerfectionismSnapshot | null | undefined): boolean {
   if (!snapshot) return false;
   if (snapshot.risk_level === "high") return true;
@@ -254,6 +277,30 @@ function hasHighRiskSnapshot(snapshot: PerfectionismSnapshot | null | undefined)
     return true;
   }
   return snapshot.risk_assessment?.allow_recommended_training_cards === false;
+}
+
+function findMatchingAnchorRemovals(
+  list: ReadonlyArray<unknown> | undefined,
+  predicate: (entry: WorkbenchAnchorItem, raw: unknown) => boolean,
+): { removeIds: Array<string | number>; removePlain: Array<Record<string, unknown> | string> } {
+  const removeIds: Array<string | number> = [];
+  const removePlain: Array<Record<string, unknown> | string> = [];
+  if (!Array.isArray(list)) return { removeIds, removePlain };
+  list.forEach((entry, idx) => {
+    const norm = normalizeAnchorEntry(entry, `anc-match-${idx}`, false);
+    if (!norm || !predicate(norm, entry)) return;
+    if (entry && typeof entry === "object" && !Array.isArray(entry)) {
+      const obj = entry as Record<string, unknown>;
+      if (isValidMergeId(obj.id)) {
+        if (!removeIds.includes(obj.id)) removeIds.push(obj.id);
+      } else if (!("id" in obj)) {
+        removePlain.push(obj);
+      }
+    } else if (typeof entry === "string") {
+      removePlain.push(entry);
+    }
+  });
+  return { removeIds, removePlain };
 }
 
 export function useCapabilityWorkbenchSync(
@@ -278,8 +325,16 @@ export function useCapabilityWorkbenchSync(
     mergeWorkshopMastery(readStoredMeta(userId).state?.workshop_mastery, null),
   );
   const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>(userId ? "synced" : "guest");
+  const [budgetExceeded, setBudgetExceeded] = useState<boolean>(() => Boolean(readStoredMeta(userId).budget_exceeded));
+  const [budgetMessage, setBudgetMessage] = useState<string>(() => {
+    const meta = readStoredMeta(userId);
+    return meta.budget_exceeded ? meta.budget_message || STATE_BUDGET_EXCEEDED_MESSAGE : "";
+  });
 
   const baseStateRef = useRef<PerfectionismCloudState | null>(readStoredMeta(userId).state);
+  const syncedBaseRef = useRef<PerfectionismCloudState | null>(
+    readStoredMeta(userId).synced_state || (!readStoredMeta(userId).dirty ? readStoredMeta(userId).state : null),
+  );
   const versionRef = useRef<number>(readStoredMeta(userId).version);
   const fetchedKeyRef = useRef<string>("");
   const commitQueueRef = useRef<Promise<void>>(Promise.resolve());
@@ -308,6 +363,9 @@ export function useCapabilityWorkbenchSync(
   useEffect(() => {
     const meta = readStoredMeta(userId);
     versionRef.current = meta.version;
+    syncedBaseRef.current = meta.synced_state || (!meta.dirty ? meta.state : null);
+    setBudgetExceeded(Boolean(meta.budget_exceeded));
+    setBudgetMessage(meta.budget_exceeded ? meta.budget_message || STATE_BUDGET_EXCEEDED_MESSAGE : "");
     hydrateFromCloud(meta.state);
     if (!userId) {
       fetchedKeyRef.current = "";
@@ -315,12 +373,13 @@ export function useCapabilityWorkbenchSync(
     }
   }, [userId, revision, hydrateFromCloud]);
 
-  // Fetch cloud perfectionism state on demand
+  // Fetch cloud perfectionism state on demand (preserves local dirty data on offline / 413)
   useEffect(() => {
     if (!enabled || !userId) return;
     const key = `${userId}:${revision}`;
     if (fetchedKeyRef.current === key) return;
 
+    const meta = readStoredMeta(userId);
     let active = true;
     const isActive = () => active && isCurrentOwner(userId, revision);
     const unsub = subscribeAuthSession(() => {
@@ -329,16 +388,89 @@ export function useCapabilityWorkbenchSync(
 
     setSyncStatus("loading");
     getPerfectionismState()
-      .then((remote) => {
+      .then(async (remote) => {
         if (!isActive()) return;
         fetchedKeyRef.current = key;
         versionRef.current = remote.version;
-        const clean = sanitizeCloudState(remote.state);
-        writeStoredMeta(
-          { owner_user_id: userId, version: remote.version, dirty: false, state: clean },
-          false,
-        );
-        hydrateFromCloud(clean);
+        const cleanRemote = sanitizeCloudState(remote.state);
+        syncedBaseRef.current = cleanRemote;
+        if (meta.dirty && meta.state) {
+          try {
+            const saved = await commitPerfectionismMerge({
+              buildMutation: (latest) => {
+                const target = mergeCloudAndLocal(latest, meta.state!);
+                const { patch, mastery_deltas } = computePerfectionismMergePayload(latest, target, {
+                  allowRemovals: false,
+                });
+                return { patch, mastery_deltas, nextState: target, fallbackFullState: target };
+              },
+              initialBase: cleanRemote,
+              initialVersion: remote.version,
+              isCurrent: isActive,
+              keyPrefix: "web-cw-hydrate",
+            });
+            if (!isActive()) return;
+            versionRef.current = saved.version;
+            const cleanSaved = sanitizeCloudState(saved.state);
+            syncedBaseRef.current = cleanSaved;
+            setBudgetExceeded(false);
+            setBudgetMessage("");
+            setSyncBudgetNotice(userId, "");
+            writeStoredMeta(
+              {
+                owner_user_id: userId,
+                version: saved.version,
+                dirty: false,
+                state: cleanSaved,
+                synced_state: cleanSaved,
+                budget_exceeded: false,
+                budget_message: "",
+              },
+              false,
+            );
+            hydrateFromCloud(cleanSaved);
+          } catch (error) {
+            if (!isActive()) return;
+            const mergedLocal = mergeCloudAndLocal(cleanRemote, meta.state);
+            if (isStateBudgetExceededError(error)) {
+              setBudgetExceeded(true);
+              setBudgetMessage(STATE_BUDGET_EXCEEDED_MESSAGE);
+              setSyncBudgetNotice(userId, STATE_BUDGET_EXCEEDED_MESSAGE);
+              writeStoredMeta(
+                {
+                  owner_user_id: userId,
+                  version: remote.version,
+                  dirty: true,
+                  state: mergedLocal,
+                  synced_state: cleanRemote,
+                  budget_exceeded: true,
+                  budget_message: STATE_BUDGET_EXCEEDED_MESSAGE,
+                },
+                false,
+              );
+            }
+            hydrateFromCloud(mergedLocal);
+            setSyncStatus("offline");
+            return;
+          }
+        } else {
+          setBudgetExceeded(false);
+          setBudgetMessage("");
+          setSyncBudgetNotice(userId, "");
+          writeStoredMeta(
+            {
+              owner_user_id: userId,
+              version: remote.version,
+              dirty: false,
+              state: cleanRemote,
+              synced_state: cleanRemote,
+              budget_exceeded: false,
+              budget_message: "",
+            },
+            false,
+          );
+          hydrateFromCloud(cleanRemote);
+        }
         setSyncStatus("synced");
       })
       .catch(() => {
@@ -352,18 +484,22 @@ export function useCapabilityWorkbenchSync(
     };
   }, [enabled, userId, revision, hydrateFromCloud]);
 
-  // Serialized optimistic-concurrency patch writer (preserves all 22 keys)
+  // Serialized fine-grained PATCH merge writer (409 rebase, 503 same-key retry, 413 preserve-local, 404/405-only POST fallback)
   const enqueueCloudPatch = useCallback(
-    (patcher: (base: PerfectionismCloudState) => PerfectionismCloudState) => {
+    (buildMutation: (base: PerfectionismCloudState) => MergeCommitBuildResult) => {
       const latestMeta = readStoredMeta(userId);
       const localBase = sanitizeCloudState(latestMeta.state || baseStateRef.current);
-      const nextLocal = sanitizeCloudState(patcher(localBase));
+      const localBuilt = buildMutation(localBase);
+      const nextLocal = sanitizeCloudState(localBuilt.nextState);
       baseStateRef.current = nextLocal;
       writeStoredMeta({
         owner_user_id: userId,
         version: versionRef.current,
         dirty: true,
         state: nextLocal,
+        synced_state: syncedBaseRef.current,
+        budget_exceeded: latestMeta.budget_exceeded,
+        budget_message: latestMeta.budget_message,
       });
 
       if (!userId) return;
@@ -376,53 +512,61 @@ export function useCapabilityWorkbenchSync(
         .then(async () => {
           if (!isCurrentOwner(capturedUserId, capturedRevision)) return;
           setSyncStatus("saving");
-          let workingBase = baseStateRef.current || sanitizeCloudState(null);
-          let workingVersion = versionRef.current;
-
-          for (let attempt = 0; attempt < 3; attempt += 1) {
+          try {
+            const saved = await commitPerfectionismMerge({
+              buildMutation,
+              initialBase: syncedBaseRef.current || baseStateRef.current,
+              initialVersion: versionRef.current,
+              isCurrent: () => isCurrentOwner(capturedUserId, capturedRevision),
+              keyPrefix: "web-cw",
+            });
             if (!isCurrentOwner(capturedUserId, capturedRevision)) return;
-            const candidate = sanitizeCloudState(patcher(workingBase));
-            try {
-              const saved = await savePerfectionismState(candidate, workingVersion);
-              if (!isCurrentOwner(capturedUserId, capturedRevision)) return;
-              versionRef.current = saved.version;
-              const cleanSaved = sanitizeCloudState(saved.state);
+            versionRef.current = saved.version;
+            const cleanSaved = sanitizeCloudState(saved.state);
+            syncedBaseRef.current = cleanSaved;
+            setBudgetExceeded(false);
+            setBudgetMessage("");
+            setSyncBudgetNotice(capturedUserId, "");
+            writeStoredMeta(
+              {
+                owner_user_id: capturedUserId,
+                version: saved.version,
+                dirty: false,
+                state: cleanSaved,
+                synced_state: cleanSaved,
+                budget_exceeded: false,
+                budget_message: "",
+              },
+              false,
+            );
+            hydrateFromCloud(cleanSaved);
+            setSyncStatus("synced");
+            if (hasHighRiskSnapshot(saved)) {
+              onHighRiskRef.current?.(
+                saved.safe_response ||
+                  saved.risk_assessment?.safe_response ||
+                  "记录中出现了需要优先照顾安全的内容，请先联系身边可信赖的人或官方求助热线。",
+              );
+            }
+          } catch (error) {
+            if (!isCurrentOwner(capturedUserId, capturedRevision)) return;
+            if (isStateBudgetExceededError(error)) {
+              setBudgetExceeded(true);
+              setBudgetMessage(STATE_BUDGET_EXCEEDED_MESSAGE);
+              setSyncBudgetNotice(capturedUserId, STATE_BUDGET_EXCEEDED_MESSAGE);
               writeStoredMeta(
-                { owner_user_id: capturedUserId, version: saved.version, dirty: false, state: cleanSaved },
+                {
+                  owner_user_id: capturedUserId,
+                  version: versionRef.current,
+                  dirty: true,
+                  state: baseStateRef.current || nextLocal,
+                  synced_state: syncedBaseRef.current,
+                  budget_exceeded: true,
+                  budget_message: STATE_BUDGET_EXCEEDED_MESSAGE,
+                },
                 false,
               );
-              hydrateFromCloud(cleanSaved);
-              setSyncStatus("synced");
-              if (hasHighRiskSnapshot(saved)) {
-                onHighRiskRef.current?.(
-                  saved.safe_response ||
-                    saved.risk_assessment?.safe_response ||
-                    "记录中出现了需要优先照顾安全的内容，请先联系身边可信赖的人或官方求助热线。",
-                );
-              }
-              return;
-            } catch (error) {
-              const conflict = extractConflictSnapshot(error);
-              if (conflict) {
-                workingBase = conflict.state;
-                workingVersion = conflict.version;
-                continue;
-              }
-              if (error instanceof DomainApiError && error.status === 409) {
-                const remote = await getPerfectionismState().catch(() => null);
-                if (remote && isCurrentOwner(capturedUserId, capturedRevision)) {
-                  workingBase = sanitizeCloudState(remote.state);
-                  workingVersion = remote.version;
-                  continue;
-                }
-              }
-              if (isCurrentOwner(capturedUserId, capturedRevision)) {
-                setSyncStatus("offline");
-              }
-              return;
             }
-          }
-          if (isCurrentOwner(capturedUserId, capturedRevision)) {
             setSyncStatus("offline");
           }
         });
@@ -471,20 +615,21 @@ export function useCapabilityWorkbenchSync(
       anchorsRef.current = nextList;
       setAnchors(nextList);
 
+      const serialized = serializeIfThenAnchor(nextItem);
+      const targetPair = anchorPairKey(nextItem);
       enqueueCloudPatch((base) => {
-        const merged = extractMergedAnchors(base);
-        const updated = [
-          nextItem,
-          ...merged.filter(
-            (item) =>
-              item.id !== nextItem.id &&
-              !(item.trigger.trim() === nextItem.trigger && item.action.trim() === nextItem.action),
-          ),
-        ].slice(0, MAX_ANCHORS);
-        return {
-          ...base,
-          if_then_anchors: updated.map(serializeIfThenAnchor),
+        const dupRemovals = findMatchingAnchorRemovals(
+          base.if_then_anchors,
+          (entry) => entry.id !== nextItem.id && anchorPairKey(entry) === targetPair,
+        );
+        const anchorOps: PerfectionismListPatchOps = {
+          upsert: [serialized as Record<string, unknown> & { id: string }],
+          ...(dupRemovals.removeIds.length > 0 ? { remove_ids: dupRemovals.removeIds } : {}),
+          ...(dupRemovals.removePlain.length > 0 ? { remove: dupRemovals.removePlain } : {}),
         };
+        const patch: PerfectionismMergePatch = { if_then_anchors: anchorOps };
+        const nextState = applyMergePatchLocally(base, patch);
+        return { patch, nextState, fallbackFullState: nextState };
       });
 
       return { ok: true, message: existing ? "已更新这条情境锚点并自动同步。" : "已记下这条情境锚点并自动同步。" };
@@ -496,24 +641,36 @@ export function useCapabilityWorkbenchSync(
     (id: string, status: AnchorReviewStatus) => {
       const targetId = String(id || "").trim();
       if (!targetId) return;
+      let toggledItem: WorkbenchAnchorItem | null = null;
       const nextList = anchorsRef.current.map((item) => {
         if (item.id !== targetId) return item;
         const toggled: AnchorReviewStatus = item.review_status === status ? "" : status;
-        return { ...item, review_status: toggled };
+        toggledItem = { ...item, review_status: toggled };
+        return toggledItem;
       });
       anchorsRef.current = nextList;
       setAnchors(nextList);
 
       enqueueCloudPatch((base) => {
-        const merged = extractMergedAnchors(base).map((item) => {
-          if (item.id !== targetId) return item;
-          const toggled: AnchorReviewStatus = item.review_status === status ? "" : status;
-          return { ...item, review_status: toggled };
-        });
-        return {
-          ...base,
-          if_then_anchors: merged.map(serializeIfThenAnchor),
+        const currentMerged = extractMergedAnchors(base);
+        const target = currentMerged.find((item) => item.id === targetId) || toggledItem;
+        if (!target) {
+          return { nextState: base, fallbackFullState: base };
+        }
+        const toggled: AnchorReviewStatus =
+          toggledItem !== null
+            ? toggledItem.review_status
+            : target.review_status === status
+              ? ""
+              : status;
+        const updatedRecord = serializeIfThenAnchor({ ...target, review_status: toggled, fromLegacy: false });
+        const patch: PerfectionismMergePatch = {
+          if_then_anchors: {
+            upsert: [updatedRecord as Record<string, unknown> & { id: string }],
+          },
         };
+        const nextState = applyMergePatchLocally(base, patch);
+        return { patch, nextState, fallbackFullState: nextState };
       });
     },
     [enqueueCloudPatch],
@@ -530,11 +687,18 @@ export function useCapabilityWorkbenchSync(
       setAnchors(nextList);
 
       enqueueCloudPatch((base) => {
-        const merged = extractMergedAnchors(base).filter(
-          (item) => item.id !== targetId && (!removedPair || anchorPairKey(item) !== removedPair),
+        const removals = findMatchingAnchorRemovals(
+          base.if_then_anchors,
+          (entry) => entry.id === targetId || (Boolean(removedPair) && anchorPairKey(entry) === removedPair),
         );
+        const patch: PerfectionismMergePatch = {};
+        if (removals.removeIds.length > 0 || removals.removePlain.length > 0) {
+          patch.if_then_anchors = {
+            ...(removals.removeIds.length > 0 ? { remove_ids: removals.removeIds } : {}),
+            ...(removals.removePlain.length > 0 ? { remove: removals.removePlain } : {}),
+          };
+        }
         const wpa = base.weekly_plan_anchors;
-        let nextWpa = wpa;
         if (wpa && typeof wpa === "object" && !Array.isArray(wpa)) {
           const obj = wpa as Record<string, unknown>;
           const legacyArr = Array.isArray(obj.anchors) ? obj.anchors : [];
@@ -544,14 +708,16 @@ export function useCapabilityWorkbenchSync(
               if (!norm) return false;
               return norm.id !== targetId && (!removedPair || anchorPairKey(norm) !== removedPair);
             });
-            nextWpa = { ...obj, anchors: filteredLegacy };
+            if (filteredLegacy.length !== legacyArr.length) {
+              patch.weekly_plan_anchors = {
+                anchors: filteredLegacy,
+                updatedAt: nowIsoStamp(),
+              };
+            }
           }
         }
-        return {
-          ...base,
-          if_then_anchors: merged.map(serializeIfThenAnchor),
-          ...(nextWpa !== undefined ? { weekly_plan_anchors: nextWpa } : {}),
-        };
+        const nextState = applyMergePatchLocally(base, patch);
+        return { patch, nextState, fallbackFullState: nextState };
       });
     },
     [enqueueCloudPatch],
@@ -563,21 +729,16 @@ export function useCapabilityWorkbenchSync(
       cardsRef.current = clean;
       setSelectedCardIdsState(clean);
 
+      const stamp = nowIsoStamp();
       enqueueCloudPatch((base) => {
-        const prevWpa =
-          base.weekly_plan_anchors &&
-          typeof base.weekly_plan_anchors === "object" &&
-          !Array.isArray(base.weekly_plan_anchors)
-            ? (base.weekly_plan_anchors as Record<string, unknown>)
-            : {};
-        return {
-          ...base,
+        const patch: PerfectionismMergePatch = {
           weekly_plan_anchors: {
-            ...prevWpa,
             selectedCardIds: clean,
-            updatedAt: nowIsoStamp(),
+            updatedAt: stamp,
           },
         };
+        const nextState = applyMergePatchLocally(base, patch);
+        return { patch, nextState, fallbackFullState: nextState };
       });
     },
     [enqueueCloudPatch],
@@ -604,6 +765,8 @@ export function useCapabilityWorkbenchSync(
     selectedCardIds,
     workshopMastery,
     syncStatus,
+    budgetExceeded,
+    budgetMessage,
     upsertAnchor,
     setAnchorReviewStatus,
     removeAnchor,

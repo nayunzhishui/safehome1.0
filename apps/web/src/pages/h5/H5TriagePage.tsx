@@ -23,13 +23,15 @@ import {
   type TriageExpandedSceneItem,
   type TriageRecommendedWorkshop,
 } from "../../services/domains/h5FlowApi";
-import { DomainApiError } from "../../services/domains/httpClient";
+import { createIdempotencyKey, DomainApiError } from "../../services/domains/httpClient";
 import {
   createEmotionThermometer,
   getPerfectionismState,
   isHighRiskTriggered,
+  mergePerfectionismState,
   savePerfectionismState,
   type PerfectionismCloudState,
+  type PerfectionismListPatchOps,
   type PerfectionismSnapshot,
 } from "../../services/domains/parentCompanionApi";
 import {
@@ -52,6 +54,8 @@ const BREATH_CYCLE = 10; // 4 秒吸气 + 6 秒呼气
 const QUICK_TEMP_MARKS = [0, 3, 5, 8, 10] as const;
 const CUSTOM_SCENES_MAX = 12;
 const CUSTOM_SCENE_MAX_LEN = 40;
+const CUSTOM_SCENE_BUDGET_MSG =
+  "云端记录已达 64 KB 上限，新内容已暂存本机，可先清理不需要的旧条后再同步。";
 const INTERNAL_CODE_RE = /(?:CL|K)-\d+/gi;
 const VALID_CLUSTER_IDS = new Set(["CL-01", "CL-02", "CL-03", "CL-04", "CL-05", "CL-06", "CL-07"]);
 
@@ -549,44 +553,184 @@ export function H5TriagePage() {
     setSelectedCustomSceneId(scene.id);
   }
 
+  function applyCustomSceneOpsLocally(
+    current: Array<Record<string, unknown> | string>,
+    ops: PerfectionismListPatchOps,
+  ): Array<Record<string, unknown> | string> {
+    const updates = new Map<string | number, Record<string, unknown> | null>();
+    for (const item of ops.upsert || []) {
+      updates.set(item.id, item);
+    }
+    for (const id of ops.remove_ids || []) {
+      if (!updates.has(id)) updates.set(id, null);
+    }
+    const removePlain = new Set((ops.remove || []).map((item) => JSON.stringify(item)));
+    const addPlain: Array<Record<string, unknown> | string> = [];
+    const seenAdd = new Set<string>();
+    for (const item of ops.add || []) {
+      const tok = JSON.stringify(item);
+      if (!removePlain.has(tok) && !seenAdd.has(tok)) {
+        seenAdd.add(tok);
+        addPlain.push(item);
+      }
+    }
+    const out: Array<Record<string, unknown> | string> = [];
+    const seenIds = new Set<string | number>();
+    for (const entry of current) {
+      if (entry && typeof entry === "object" && !Array.isArray(entry)) {
+        const rawId = (entry as Record<string, unknown>).id;
+        const validId =
+          (typeof rawId === "string" && rawId.trim().length > 0) ||
+          (typeof rawId === "number" && Number.isSafeInteger(rawId));
+        if (validId && updates.has(rawId as string | number)) {
+          const key = rawId as string | number;
+          if (seenIds.has(key)) continue;
+          seenIds.add(key);
+          const nextItem = updates.get(key);
+          if (nextItem) out.push({ ...entry, ...nextItem });
+          continue;
+        }
+      }
+      if (removePlain.size > 0 || addPlain.length > 0) {
+        const tok = JSON.stringify(entry);
+        if (removePlain.has(tok)) continue;
+        const dupIdx = addPlain.findIndex((item) => JSON.stringify(item) === tok);
+        if (dupIdx >= 0) addPlain.splice(dupIdx, 1);
+      }
+      out.push(entry);
+    }
+    for (const [id, item] of updates.entries()) {
+      if (!seenIds.has(id) && item) out.push(item);
+    }
+    out.push(...addPlain);
+    return out;
+  }
+
   async function commitCustomScenesToCloud(
-    mutate: (existing: Array<Record<string, unknown> | string>) => Array<Record<string, unknown> | string>,
+    buildOps: (existing: Array<Record<string, unknown> | string>) => {
+      ops: PerfectionismListPatchOps | null;
+      fallbackNext: Array<Record<string, unknown> | string>;
+    },
   ): Promise<PerfectionismSnapshot> {
+    const capturedUserId = userId;
+    const capturedRevision = authSessionRevision;
+    const isSameSession = () =>
+      getAuthSessionRevision() === capturedRevision &&
+      (getToken() ? getUser()?.id || "" : "") === capturedUserId;
+
     let baseSnap = cloudSnapRef.current;
     if (!baseSnap) {
       baseSnap = await getPerfectionismState();
+      if (!isSameSession()) throw new Error("登录状态已变更，请重新操作。");
       cloudSnapRef.current = baseSnap;
     }
     let attemptState = baseSnap.state;
     let attemptVersion = baseSnap.version;
     for (let attempt = 0; attempt < 4; attempt += 1) {
+      if (!isSameSession()) throw new Error("登录状态已变更，请重新操作。");
       const currentList = Array.isArray(attemptState.custom_scenes) ? attemptState.custom_scenes : [];
-      const nextCustomScenes = mutate(currentList).slice(0, CUSTOM_SCENES_MAX);
-      const mergedPayload: PerfectionismCloudState = {
-        ...attemptState,
-        custom_scenes: nextCustomScenes,
-      };
-      try {
-        const saved = await savePerfectionismState(mergedPayload, attemptVersion);
-        cloudSnapRef.current = saved;
-        return saved;
-      } catch (err) {
-        if (err instanceof DomainApiError && err.status === 409) {
-          const details = err.details as Partial<PerfectionismSnapshot> | undefined;
-          if (details?.state && typeof details.version === "number") {
-            attemptState = details.state;
-            attemptVersion = details.version;
-            cloudSnapRef.current = { state: details.state, version: details.version };
-            continue;
-          }
-          const fresh = await getPerfectionismState();
-          attemptState = fresh.state;
-          attemptVersion = fresh.version;
-          cloudSnapRef.current = fresh;
-          continue;
-        }
-        throw err;
+      const { ops, fallbackNext } = buildOps(currentList);
+      if (!ops) {
+        const noopSnap: PerfectionismSnapshot = { state: attemptState, version: attemptVersion };
+        cloudSnapRef.current = noopSnap;
+        return noopSnap;
       }
+
+      const idempotencyKey = createIdempotencyKey("triage-cs");
+      let rebased = false;
+      for (let busyAttempt = 0; busyAttempt < 3; busyAttempt += 1) {
+        try {
+          const receipt = await mergePerfectionismState(
+            {
+              expected_version: attemptVersion,
+              patch: { custom_scenes: ops },
+            },
+            idempotencyKey,
+          );
+          if (!isSameSession()) throw new Error("登录状态已变更，请重新操作。");
+          const nextScenes = applyCustomSceneOpsLocally(currentList, ops);
+          const mergedSnap: PerfectionismSnapshot = {
+            state: { ...attemptState, custom_scenes: nextScenes },
+            version: Math.max(0, Math.floor(receipt.version) || attemptVersion + 1),
+            ...(receipt.risk_level ? { risk_level: receipt.risk_level } : {}),
+            ...(receipt.safe_response ? { safe_response: receipt.safe_response } : {}),
+            ...(receipt.risk_assessment ? { risk_assessment: receipt.risk_assessment } : {}),
+          };
+          cloudSnapRef.current = mergedSnap;
+          return mergedSnap;
+        } catch (err) {
+          if (!isSameSession()) throw new Error("登录状态已变更，请重新操作。");
+          if (err instanceof DomainApiError) {
+            // 503 state_busy: 复用同一 Idempotency-Key 短退避重试，严禁降级 POST
+            if (err.status === 503 && err.code === "state_busy") {
+              if (busyAttempt < 2) {
+                await new Promise((resolve) => window.setTimeout(resolve, 120 * (busyAttempt + 1)));
+                continue;
+              }
+              throw err;
+            }
+            // 413 state_budget_exceeded: 严禁降级 POST，严禁截断历史记录
+            if (err.status === 413 || err.code === "state_budget_exceeded" || err.code === "payload_too_large") {
+              throw new Error(CUSTOM_SCENE_BUDGET_MSG);
+            }
+            // 409 idempotency_conflict: 严禁降级 POST
+            if (err.status === 409 && err.code === "idempotency_conflict") {
+              throw new Error("这条同步请求状态已变化，请刷新后再试。");
+            }
+            // 409 version_conflict: 用最新服务端状态重基，下一轮生成新的 Idempotency-Key
+            if (err.status === 409) {
+              const details = err.details as Partial<PerfectionismSnapshot> | undefined;
+              if (details?.state && typeof details.version === "number") {
+                attemptState = details.state;
+                attemptVersion = details.version;
+                cloudSnapRef.current = { state: details.state, version: details.version };
+                rebased = true;
+                break;
+              }
+              const fresh = await getPerfectionismState();
+              if (!isSameSession()) throw new Error("登录状态已变更，请重新操作。");
+              attemptState = fresh.state;
+              attemptVersion = fresh.version;
+              cloudSnapRef.current = fresh;
+              rebased = true;
+              break;
+            }
+            // 仅当服务端明确返回 404 或 405 时降级旧版 POST /api/perfectionism/state
+            if (err.status === 404 || err.status === 405) {
+              const mergedPayload: PerfectionismCloudState = {
+                ...attemptState,
+                custom_scenes: fallbackNext,
+              };
+              try {
+                const saved = await savePerfectionismState(mergedPayload, attemptVersion);
+                if (!isSameSession()) throw new Error("登录状态已变更，请重新操作。");
+                cloudSnapRef.current = saved;
+                return saved;
+              } catch (postErr) {
+                if (
+                  postErr instanceof DomainApiError &&
+                  (postErr.status === 413 || postErr.code === "state_budget_exceeded" || postErr.code === "payload_too_large")
+                ) {
+                  throw new Error(CUSTOM_SCENE_BUDGET_MSG);
+                }
+                if (postErr instanceof DomainApiError && postErr.status === 409) {
+                  const details = postErr.details as Partial<PerfectionismSnapshot> | undefined;
+                  if (details?.state && typeof details.version === "number") {
+                    attemptState = details.state;
+                    attemptVersion = details.version;
+                    cloudSnapRef.current = { state: details.state, version: details.version };
+                    rebased = true;
+                    break;
+                  }
+                }
+                throw postErr;
+              }
+            }
+          }
+          throw err;
+        }
+      }
+      if (!rebased) break;
     }
     throw new Error("云端保存冲突，请稍后重试。");
   }
@@ -620,7 +764,7 @@ export function H5TriagePage() {
         ? selectedClusterId
         : "CL-01";
     const newId = `cs_${Date.now().toString(36)}`;
-    const newRecord: Record<string, unknown> = {
+    const newRecord: Record<string, unknown> & { id: string } = {
       id: newId,
       label: cleanLabel,
       cluster_id: bindCid,
@@ -629,12 +773,46 @@ export function H5TriagePage() {
     setCustomSaving(true);
     try {
       const saved = await commitCustomScenesToCloud((existing) => {
-        const filtered = existing.filter((entry) => {
-          if (typeof entry === "string") return entry.trim() !== cleanLabel;
-          const obj = entry as Record<string, unknown>;
-          return String(obj.label || obj.name || "").trim() !== cleanLabel;
-        });
-        return [newRecord, ...filtered].slice(0, CUSTOM_SCENES_MAX);
+        const removeIds: Array<string | number> = [];
+        const removePlain: Array<Record<string, unknown> | string> = [];
+        const kept: Array<Record<string, unknown> | string> = [];
+        for (const entry of existing) {
+          if (typeof entry === "string") {
+            if (sanitizeSceneLabelText(entry) === cleanLabel) {
+              removePlain.push(entry);
+            } else {
+              kept.push(entry);
+            }
+          } else if (entry && typeof entry === "object" && !Array.isArray(entry)) {
+            const obj = entry as Record<string, unknown>;
+            const labelMatch = sanitizeSceneLabelText(String(obj.label || obj.name || "")) === cleanLabel;
+            if (labelMatch) {
+              const rawId = obj.id;
+              const validId =
+                (typeof rawId === "string" && rawId.trim().length > 0) ||
+                (typeof rawId === "number" && Number.isSafeInteger(rawId));
+              if (validId && rawId !== newId) {
+                removeIds.push(rawId as string | number);
+              } else if (!("id" in obj)) {
+                removePlain.push(obj);
+              }
+            } else {
+              kept.push(obj);
+            }
+          }
+        }
+        if (kept.length >= CUSTOM_SCENES_MAX) {
+          throw new Error("已达到 12 条自定义画面上限，可先删掉不常用的一条再添加。");
+        }
+        const ops: PerfectionismListPatchOps = {
+          upsert: [newRecord],
+          ...(removeIds.length > 0 ? { remove_ids: removeIds } : {}),
+          ...(removePlain.length > 0 ? { remove: removePlain } : {}),
+        };
+        return {
+          ops,
+          fallbackNext: [newRecord, ...kept],
+        };
       });
       const parsed = parseCustomScenesFromCloud(saved.state?.custom_scenes);
       setCustomScenes(parsed);
@@ -668,15 +846,48 @@ export function H5TriagePage() {
     setCustomNotice("");
     setCustomSaving(true);
     try {
-      const saved = await commitCustomScenesToCloud((existing) =>
-        existing.filter((entry) => {
-          if (typeof entry === "string") return sanitizeSceneLabelText(entry) !== scene.label;
-          const obj = entry as Record<string, unknown>;
-          const idMatch = typeof obj.id === "string" && obj.id === scene.id;
-          const labelMatch = sanitizeSceneLabelText(String(obj.label || obj.name || "")) === scene.label;
-          return !idMatch && !labelMatch;
-        }),
-      );
+      const saved = await commitCustomScenesToCloud((existing) => {
+        const removeIds: Array<string | number> = [];
+        const removePlain: Array<Record<string, unknown> | string> = [];
+        const kept: Array<Record<string, unknown> | string> = [];
+        for (const entry of existing) {
+          if (typeof entry === "string") {
+            if (sanitizeSceneLabelText(entry) === scene.label) {
+              removePlain.push(entry);
+            } else {
+              kept.push(entry);
+            }
+          } else if (entry && typeof entry === "object" && !Array.isArray(entry)) {
+            const obj = entry as Record<string, unknown>;
+            const idMatch = typeof obj.id === "string" && obj.id === scene.id;
+            const labelMatch = sanitizeSceneLabelText(String(obj.label || obj.name || "")) === scene.label;
+            if (idMatch || labelMatch) {
+              const rawId = obj.id;
+              const validId =
+                (typeof rawId === "string" && rawId.trim().length > 0) ||
+                (typeof rawId === "number" && Number.isSafeInteger(rawId));
+              if (validId) {
+                removeIds.push(rawId as string | number);
+              } else if (!("id" in obj)) {
+                removePlain.push(obj);
+              }
+            } else {
+              kept.push(obj);
+            }
+          }
+        }
+        const ops: PerfectionismListPatchOps | null =
+          removeIds.length > 0 || removePlain.length > 0
+            ? {
+                ...(removeIds.length > 0 ? { remove_ids: removeIds } : {}),
+                ...(removePlain.length > 0 ? { remove: removePlain } : {}),
+              }
+            : null;
+        return {
+          ops,
+          fallbackNext: kept,
+        };
+      });
       setCustomScenes(parseCustomScenesFromCloud(saved.state?.custom_scenes));
       if (selectedCustomSceneId === scene.id) {
         setSelectedCustomSceneId("");
