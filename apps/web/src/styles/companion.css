@@ -21513,3 +21513,629 @@ h2.cp-card-title {
     grid-template-columns: repeat(10, minmax(0, 1fr));
   }
 }
+
+/* ==========================================================================
+   Stage 17 S17-01: 宣纸墨韵 × 青瓷微光 局部触感交互基元 (.ink-*)
+   作用域隔离，严守米纸青瓷色板，零深色夜景、零装饰左竖条、零高危动效
+   ========================================================================== */
+
+.ink-fx-host {
+  position: relative;
+}
+
+.ink-particle-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* 1. 宣纸克制印章 (InkStampSeal) */
+@keyframes ink-seal-press {
+  0% {
+    opacity: 0;
+    transform: rotate(-1.5deg) scale(1.07);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(-1.5deg) scale(1);
+  }
+}
+
+.ink-seal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  padding: 2px;
+  border-radius: 6px;
+  border: 1.5px solid var(--cp-primary);
+  background: var(--cp-surface);
+  color: var(--cp-primary-deep);
+  font-family: var(--cp-font-serif);
+  line-height: 1.25;
+  letter-spacing: 0.06em;
+  transform: rotate(-1.5deg);
+  user-select: none;
+}
+
+.ink-seal-frame {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  border: 1px solid var(--cp-teal-line);
+}
+
+.ink-seal-label {
+  font-size: 13px;
+  font-weight: var(--cp-fw-semibold);
+}
+
+.ink-seal-sublabel {
+  font-size: 12px;
+  font-weight: var(--cp-fw-regular);
+  opacity: 0.86;
+}
+
+.ink-seal--sm .ink-seal-frame {
+  padding: 2px 8px;
+  gap: 4px;
+}
+
+.ink-seal--sm .ink-seal-label {
+  font-size: 12px;
+}
+
+.ink-seal--sm .ink-seal-sublabel {
+  font-size: 11px;
+}
+
+.ink-seal--celadon {
+  border-color: var(--cp-primary);
+  background: var(--cp-mist);
+  color: var(--cp-primary-deep);
+}
+
+.ink-seal--celadon .ink-seal-frame {
+  border-color: var(--cp-teal-line);
+}
+
+.ink-seal--vermilion {
+  border-color: var(--cp-danger-ink);
+  background: var(--cp-danger-bg);
+  color: var(--cp-danger-ink);
+}
+
+.ink-seal--vermilion .ink-seal-frame {
+  border-color: var(--cp-danger-border);
+}
+
+.ink-seal--ink {
+  border-color: var(--cp-ink);
+  background: var(--cp-surface-soft);
+  color: var(--cp-ink);
+}
+
+.ink-seal--ink .ink-seal-frame {
+  border-color: var(--cp-border-strong);
+}
+
+.ink-seal--stamped {
+  animation: ink-seal-press 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ink-seal--pending {
+  opacity: 0.56;
+  border-style: dashed;
+  background: transparent;
+  transform: none;
+}
+
+.ink-seal--pending .ink-seal-frame {
+  border-color: transparent;
+}
+
+.ink-seal-plain {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+  color: var(--cp-ink-soft);
+  font-family: var(--cp-font-sans);
+  font-size: 13px;
+  font-weight: var(--cp-fw-medium);
+  line-height: 1.4;
+}
+
+.ink-seal-plain-sub {
+  font-size: 12px;
+  color: var(--cp-muted);
+}
+
+/* 2. 前后对比宣纸拉幕 (InkCurtainCompare) */
+.ink-curtain {
+  display: grid;
+  gap: 10px;
+}
+
+.ink-curtain-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ink-curtain-tab {
+  appearance: none;
+  border: 1px solid var(--cp-line);
+  border-radius: 999px;
+  background: var(--cp-surface);
+  color: var(--cp-ink-soft);
+  min-height: 44px;
+  padding: 8px 14px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: var(--cp-fw-medium);
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+}
+
+.ink-curtain-tab:hover {
+  border-color: var(--cp-teal-line);
+  color: var(--cp-ink);
+}
+
+.ink-curtain-tab.is-emphasized {
+  border-color: var(--cp-primary);
+  background: var(--cp-soft);
+  color: var(--cp-primary-deep);
+  font-weight: var(--cp-fw-semibold);
+}
+
+.ink-curtain-tab:focus-visible {
+  outline: 2px solid var(--cp-primary);
+  outline-offset: 2px;
+}
+
+.ink-curtain-hint {
+  font-size: 12px;
+  color: var(--cp-muted);
+  text-align: center;
+}
+
+.ink-curtain-stage {
+  position: relative;
+  border-radius: 14px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+}
+
+.ink-curtain-layers {
+  display: grid;
+  border-radius: 13px;
+  overflow: hidden;
+}
+
+.ink-curtain-layer {
+  grid-area: 1 / 1;
+  min-width: 0;
+  background: var(--cp-surface);
+}
+
+.ink-curtain-layer--before {
+  z-index: 1;
+  background: var(--cp-paper);
+}
+
+.ink-curtain-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 44px;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.ink-curtain-divider:focus-visible {
+  outline: none;
+}
+
+.ink-curtain-divider:focus-visible .ink-curtain-handle {
+  outline: 2px solid var(--cp-primary);
+  outline-offset: 2px;
+}
+
+.ink-curtain-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  background: var(--cp-primary);
+  opacity: 0.72;
+}
+
+.ink-curtain-handle {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 1.5px solid var(--cp-primary);
+  background: var(--cp-surface);
+  color: var(--cp-primary-deep);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 10px rgba(23, 60, 67, 0.12);
+  transition: transform 0.14s ease, background-color 0.14s ease;
+}
+
+.ink-curtain--dragging .ink-curtain-handle {
+  background: var(--cp-soft);
+  transform: scale(1.04);
+}
+
+/* 3. 呼吸平缓墨韵波纹 (InkBreathWave) */
+.ink-wave {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+}
+
+.ink-wave-svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.ink-wave-baseline {
+  stroke: var(--cp-line);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+
+.ink-wave-hairline {
+  stroke: var(--cp-border-strong);
+  stroke-width: 1.25;
+}
+
+.ink-wave-echo {
+  stroke: var(--cp-teal-mid);
+  opacity: 0.28;
+}
+
+.ink-wave-primary {
+  transition: stroke 0.28s ease;
+}
+
+.ink-wave-caption {
+  font-size: 13px;
+  color: var(--cp-muted);
+  text-align: center;
+}
+
+/* 4. 宣纸手账整理卡片叠 (InkSwipeCardDeck) */
+.ink-deck {
+  display: grid;
+  gap: 14px;
+}
+
+.ink-deck-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--cp-muted);
+}
+
+.ink-deck-stage {
+  position: relative;
+  display: grid;
+  padding-bottom: 16px;
+}
+
+.ink-deck-card {
+  grid-area: 1 / 1;
+  position: relative;
+  border-radius: 16px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+  padding: 20px;
+  box-shadow: 0 4px 16px rgba(23, 60, 67, 0.05);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease, border-color 0.16s ease;
+}
+
+.ink-deck-card--back-1 {
+  z-index: 1;
+  background: var(--cp-surface-soft);
+  transform: translateY(8px) scale(0.975);
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.ink-deck-card--back-2 {
+  z-index: 0;
+  background: var(--cp-paper);
+  transform: translateY(15px) scale(0.95);
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+.ink-deck-card--front {
+  z-index: 2;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.ink-deck-card--front:focus-visible {
+  outline: 2px solid var(--cp-primary);
+  outline-offset: 3px;
+}
+
+.ink-deck-card--dragging {
+  cursor: grabbing;
+  border-color: var(--cp-teal-line);
+  box-shadow: 0 10px 26px rgba(23, 60, 67, 0.09);
+}
+
+.ink-deck-card--exit-left {
+  transform: translate3d(-110px, 8px, 0) rotate(-6deg);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ink-deck-card--exit-right {
+  transform: translate3d(110px, 8px, 0) rotate(6deg);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ink-deck-card--exit-up {
+  transform: translate3d(0, -88px, 0) scale(0.97);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ink-deck-stamp-hint {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--cp-teal-line);
+  background: var(--cp-mist);
+  color: var(--cp-primary-deep);
+  font-family: var(--cp-font-serif);
+  font-size: 12px;
+  font-weight: var(--cp-fw-semibold);
+  letter-spacing: 0.04em;
+  pointer-events: none;
+}
+
+.ink-deck-stamp-hint--warm {
+  border-color: var(--cp-warm-line);
+  background: var(--cp-warm-bg);
+  color: var(--cp-warm-ink);
+}
+
+.ink-deck-stamp-hint--neutral {
+  border-color: var(--cp-border-strong);
+  background: var(--cp-surface-soft);
+  color: var(--cp-ink-soft);
+}
+
+.ink-deck-default-body {
+  display: grid;
+  gap: 8px;
+}
+
+.ink-deck-kicker {
+  font-size: 12px;
+  color: var(--cp-primary);
+  font-weight: var(--cp-fw-medium);
+}
+
+.ink-deck-title {
+  font-size: 17px;
+  line-height: 1.45;
+  color: var(--cp-ink);
+  font-weight: var(--cp-fw-semibold);
+}
+
+.ink-deck-body {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--cp-ink-soft);
+}
+
+.ink-deck-foot {
+  font-size: 13px;
+  color: var(--cp-muted);
+}
+
+.ink-deck-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ink-deck-action {
+  flex: 1 1 116px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+  color: var(--cp-ink);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: var(--cp-fw-medium);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.ink-deck-action:focus-visible {
+  outline: 2px solid var(--cp-primary);
+  outline-offset: 2px;
+}
+
+.ink-deck-action--celadon {
+  border-color: var(--cp-teal-line);
+  background: var(--cp-mist);
+  color: var(--cp-primary-deep);
+}
+
+.ink-deck-action--celadon:hover {
+  border-color: var(--cp-primary);
+  background: var(--cp-soft);
+}
+
+.ink-deck-action--warm {
+  border-color: var(--cp-warm-line);
+  background: var(--cp-warm-bg);
+  color: var(--cp-warm-ink);
+}
+
+.ink-deck-action--warm:hover {
+  background: var(--cp-warm-soft);
+}
+
+.ink-deck-action--neutral:hover {
+  border-color: var(--cp-border-strong);
+  background: var(--cp-surface-soft);
+}
+
+.ink-deck-action-hint {
+  font-size: 12px;
+  color: var(--cp-muted);
+  font-weight: var(--cp-fw-regular);
+}
+
+.ink-deck-empty {
+  margin: 0;
+  padding: 20px 16px;
+  border-radius: 14px;
+  border: 1px dashed var(--cp-line);
+  background: var(--cp-surface-soft);
+  color: var(--cp-muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+/* 5. 宣纸青瓷克制辅助类 */
+.ink-paper-card {
+  border-radius: 16px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+  box-shadow: 0 2px 12px rgba(23, 60, 67, 0.04);
+}
+
+.ink-celadon-sheen {
+  border-color: var(--cp-teal-line);
+  background: var(--cp-mist);
+}
+
+/* 6. 静音安全锁 ([data-quiet-safety="true"]) 与系统减少动效：立即剥离全部装饰动画 */
+[data-quiet-safety="true"] .ink-particle-canvas,
+.ink-particle-canvas[data-quiet-safety="true"] {
+  display: none !important;
+}
+
+[data-quiet-safety="true"] .ink-seal,
+[data-quiet-safety="true"] .ink-seal--stamped,
+[data-quiet-safety="true"] .ink-curtain-tab,
+[data-quiet-safety="true"] .ink-curtain-handle,
+[data-quiet-safety="true"] .ink-wave-primary,
+[data-quiet-safety="true"] .ink-deck-card,
+[data-quiet-safety="true"] .ink-deck-action {
+  animation: none !important;
+  transition: none !important;
+}
+
+[data-quiet-safety="true"] .ink-seal {
+  transform: none !important;
+  border-color: var(--cp-line);
+  background: var(--cp-surface);
+  color: var(--cp-ink-soft);
+}
+
+[data-quiet-safety="true"] .ink-deck-stage {
+  padding-bottom: 0;
+}
+
+[data-quiet-safety="true"] .ink-deck-card--front {
+  cursor: default;
+  transform: none !important;
+  box-shadow: none;
+}
+
+[data-quiet-safety="true"] .ink-curtain-handle {
+  box-shadow: none;
+  transform: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ink-particle-canvas {
+    display: none !important;
+  }
+
+  .ink-seal,
+  .ink-seal--stamped,
+  .ink-curtain-tab,
+  .ink-curtain-handle,
+  .ink-wave-primary,
+  .ink-deck-card,
+  .ink-deck-action {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .ink-seal {
+    transform: none;
+  }
+
+  .ink-curtain--dragging .ink-curtain-handle {
+    transform: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .ink-curtain-hint {
+    order: 3;
+    width: 100%;
+    text-align: left;
+  }
+
+  .ink-deck-card {
+    padding: 16px;
+  }
+
+  .ink-deck-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  }
+}
