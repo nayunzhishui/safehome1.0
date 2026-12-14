@@ -24440,5 +24440,1014 @@ h2.cp-card-title {
   }
 }
 
+/* ==========================================================================
+   Stage 17 S17-05: Workshops 6-10 Tactile Toys (.s17-w610-*)
+   Strict --cp-* tokens only, zero raw #hex, zero border-left stripes,
+   zero dark-mode night backgrounds, pure-white crisis lock & reduced-motion safe.
+   ========================================================================== */
+
+.s17-w610-kicker {
+  font-size: var(--cp-text-kicker);
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-primary);
+  letter-spacing: 0.04em;
+}
+
+.s17-w610-slider-wrap {
+  display: grid;
+  gap: 8px;
+}
+
+.s17-w610-slider-ends {
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------- Workshop 6: Rule Lever, 3-Layer Drawers, 4-Sector Wheel & Sticker Wall ---------- */
+.s17-w610-loosen-stage {
+  display: grid;
+  gap: 14px;
+  padding: 16px 18px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface-soft);
+  transition: border-radius 220ms ease, border-color 220ms ease, background-color 220ms ease;
+}
+
+.s17-w610-loosen-stage.is-rigid {
+  border-color: var(--cp-warm-line);
+  background: var(--cp-warm-bg);
+}
+
+.s17-w610-loosen-stage.is-soft {
+  border-color: var(--cp-teal-line);
+  background: var(--cp-mist);
+}
+
+.s17-w610-loosen-heading {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.s17-w610-tension-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+  color: var(--cp-ink-soft);
+  font-size: var(--cp-text-kicker);
+  font-weight: var(--cp-fw-semibold);
+}
+
+.s17-w610-tension-badge.is-rigid {
+  border-color: var(--cp-warm-line);
+  background: var(--cp-warm-soft);
+  color: var(--cp-warm-ink);
+}
+
+.s17-w610-tension-badge.is-soft {
+  border-color: var(--cp-teal-line);
+  background: var(--cp-teal-soft);
+  color: var(--cp-primary-deep);
+}
+
+.s17-w610-loosen-paper {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+  transition: border-radius 220ms ease;
+}
+
+.s17-w610-loosen-quote {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.65;
+  color: var(--cp-ink);
+}
+
+.s17-w610-loosen-range {
+  width: 100%;
+}
+
+.s17-w610-drawer-stack {
+  display: grid;
+  gap: 10px;
+}
+
+.s17-w610-drawer-tier {
+  border-radius: 14px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+  overflow: hidden;
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+
+.s17-w610-drawer-tier.is-open {
+  border-color: var(--cp-teal-line);
+  background: var(--cp-surface-soft);
+}
+
+.s17-w610-drawer-head {
+  appearance: none;
+  width: 100%;
+  min-height: 54px;
+  padding: 12px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--cp-ink);
+  font: inherit;
+  text-align: left;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.s17-w610-drawer-head:hover {
+  background: var(--cp-mist);
+}
+
+.s17-w610-drawer-index {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid var(--cp-teal-line);
+  background: var(--cp-teal-soft);
+  color: var(--cp-primary-deep);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--cp-text-kicker);
+  font-weight: var(--cp-fw-semibold);
+}
+
+.s17-w610-drawer-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.s17-w610-drawer-pull {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+  color: var(--cp-muted);
+  font-size: var(--cp-text-kicker);
+  white-space: nowrap;
+}
+
+.s17-w610-drawer-body {
+  padding: 12px 14px 16px;
+  border-top: 1px dashed var(--cp-line);
+  background: var(--cp-surface);
+}
+
+.s17-w610-wheel-stage {
+  display: grid;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface-soft);
+}
+
+.s17-w610-wheel-layout {
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+}
+
+.s17-w610-wheel-svg {
+  width: 220px;
+  height: 220px;
+  display: block;
+}
+
+.s17-w610-wheel-sector {
+  cursor: pointer;
+}
+
+.s17-w610-wheel-sector:focus-visible {
+  outline: none;
+}
+
+.s17-w610-wheel-label {
+  fill: var(--cp-ink-soft);
+  font-size: 14px;
+  font-weight: var(--cp-fw-semibold);
+  pointer-events: none;
+}
+
+.s17-w610-wheel-label.is-active {
+  fill: var(--cp-primary-deep);
+}
+
+.s17-w610-wheel-needle {
+  transform-origin: 110px 110px;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.s17-w610-wheel-hub-main {
+  fill: var(--cp-ink);
+  font-size: 13px;
+  font-weight: var(--cp-fw-semibold);
+  pointer-events: none;
+}
+
+.s17-w610-wheel-hub-sub {
+  fill: var(--cp-warm-ink);
+  font-size: 10.5px;
+  pointer-events: none;
+}
+
+.s17-w610-wheel-side {
+  min-width: 0;
+}
+
+.s17-w610-sticker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(236px, 1fr));
+  gap: 12px;
+}
+
+.s17-w610-sticker-card {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+  align-content: start;
+}
+
+.s17-w610-sticker-card.is-guide {
+  border-color: var(--cp-teal-line);
+  background: var(--cp-mist);
+}
+
+.s17-w610-sticker-card.is-exception {
+  border-color: var(--cp-warm-line);
+  background: var(--cp-warm-bg);
+}
+
+.s17-w610-sticker-origin {
+  margin: 0;
+  text-decoration: line-through;
+}
+
+.s17-w610-sticker-body {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--cp-ink);
+}
+
+/* ---------- Workshop 7: Warm Rice-Paper Wood Drawer, Morning Sort & Bedtime Book ---------- */
+.s17-w610-bedtime-paper {
+  background: transparent;
+}
+
+.s17-w610-wood-drawer-stage {
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px solid var(--cp-warm-line);
+  background: var(--cp-warm-bg);
+}
+
+.s17-w610-wood-drawer {
+  position: relative;
+  display: grid;
+  gap: 0;
+  border-radius: 14px;
+  border: 1px solid var(--cp-warm-line);
+  background: var(--cp-surface);
+  overflow: hidden;
+}
+
+.s17-w610-drawer-slot {
+  padding: 14px 16px 6px;
+  background: var(--cp-surface-soft);
+  transition: padding 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.s17-w610-worry-slip {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px dashed var(--cp-warm-line);
+  background: var(--cp-surface);
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease;
+}
+
+.s17-w610-slip-text {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.6;
+  color: var(--cp-ink);
+}
+
+.s17-w610-wood-drawer.is-tucked .s17-w610-drawer-slot {
+  padding-top: 6px;
+  padding-bottom: 0;
+}
+
+.s17-w610-wood-drawer.is-tucked .s17-w610-worry-slip {
+  transform: translateY(22px) scale(0.96);
+  opacity: 0.72;
+}
+
+.s17-w610-drawer-front {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 14px 16px;
+  border-top: 1px solid var(--cp-warm-line);
+  background: linear-gradient(180deg, var(--cp-warm-bg) 0%, var(--cp-warm-soft) 100%);
+  text-align: center;
+}
+
+.s17-w610-drawer-plate {
+  font-size: var(--cp-text-kicker);
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-warm-ink);
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--cp-warm-line);
+  background: var(--cp-surface);
+}
+
+.s17-w610-drawer-handle {
+  width: 44px;
+  height: 8px;
+  border-radius: 999px;
+  border: 1.5px solid var(--cp-warm-ink);
+  background: var(--cp-surface);
+}
+
+.s17-w610-bedtime-exhale {
+  display: grid;
+  gap: 10px;
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-line);
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+
+.s17-w610-bedtime-exhale-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.s17-w610-exhale-ring-wrap {
+  flex-shrink: 0;
+}
+
+.s17-w610-exhale-ring-svg {
+  width: 60px;
+  height: 60px;
+  display: block;
+}
+
+.s17-w610-exhale-sec {
+  fill: var(--cp-primary-deep);
+  font-size: 13px;
+  font-weight: var(--cp-fw-semibold);
+}
+
+.s17-w610-exhale-copy {
+  min-width: 0;
+}
+
+.s17-w610-morning-card {
+  display: grid;
+  gap: 10px;
+}
+
+.s17-w610-morning-worry {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.65;
+  color: var(--cp-ink);
+}
+
+.s17-w610-bedtime-book {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.s17-w610-bedtime-folio {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--cp-warm-line);
+  background: var(--cp-warm-bg);
+}
+
+.s17-w610-folio-quote {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.65;
+  color: var(--cp-ink);
+}
+
+.s17-w610-folio-sub {
+  margin: 0;
+  padding-top: 6px;
+  border-top: 1px dashed var(--cp-line);
+}
+
+/* ---------- Workshop 8: Compare Breath Ring, Slice Flip, Noise Filter & Ebb Chart ---------- */
+.s17-w610-crisis-ground {
+  background: var(--cp-surface-pure);
+  border-color: var(--cp-danger-border);
+  box-shadow: none;
+}
+
+.s17-w610-compare-breath {
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px solid var(--cp-teal-line);
+  background: var(--cp-mist);
+}
+
+.s17-w610-breath-arena {
+  display: grid;
+  gap: 12px;
+}
+
+.s17-w610-noise-cloud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.s17-w610-noise-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px dashed var(--cp-warm-line);
+  background: var(--cp-warm-bg);
+  color: var(--cp-warm-ink);
+  font-size: var(--cp-text-kicker);
+  transition: opacity 420ms ease;
+}
+
+.s17-w610-breath-ring-box {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.s17-w610-breath-svg {
+  width: 96px;
+  height: 96px;
+  flex-shrink: 0;
+  display: block;
+}
+
+.s17-w610-breath-num {
+  fill: var(--cp-primary-deep);
+  font-size: 18px;
+  font-weight: var(--cp-fw-semibold);
+}
+
+.s17-w610-breath-phase {
+  fill: var(--cp-muted);
+  font-size: 11px;
+}
+
+.s17-w610-slice-card {
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+  cursor: pointer;
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+
+.s17-w610-slice-card.is-highlight {
+  border-color: var(--cp-warm-line);
+  background: var(--cp-warm-bg);
+}
+
+.s17-w610-slice-card.is-reality {
+  border-color: var(--cp-teal-line);
+  background: var(--cp-mist);
+}
+
+.s17-w610-slice-quote {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.65;
+  color: var(--cp-ink);
+}
+
+.s17-w610-filter-stage {
+  display: grid;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface-soft);
+}
+
+.s17-w610-filter-readout {
+  font-size: var(--cp-text-meta);
+  color: var(--cp-primary-deep);
+}
+
+.s17-w610-feed-preview {
+  display: grid;
+  gap: 8px;
+}
+
+.s17-w610-feed-item {
+  display: grid;
+  gap: 4px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+  transition: opacity 220ms ease, border-color 220ms ease;
+}
+
+.s17-w610-feed-item.is-notice {
+  border-color: var(--cp-teal-line);
+  background: var(--cp-mist);
+}
+
+.s17-w610-feed-item.is-noise {
+  border-style: dashed;
+  border-color: var(--cp-warm-line);
+  background: var(--cp-warm-bg);
+}
+
+.s17-w610-feed-item.is-filtered .s17-w610-feed-text {
+  text-decoration: line-through;
+}
+
+.s17-w610-feed-text {
+  margin: 0;
+  font-size: var(--cp-text-meta);
+  line-height: 1.55;
+  color: var(--cp-ink);
+}
+
+.s17-w610-ebb-chart {
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface-soft);
+}
+
+.s17-w610-ebb-rows {
+  display: grid;
+  gap: 12px;
+}
+
+.s17-w610-ebb-row {
+  display: grid;
+  gap: 6px;
+}
+
+.s17-w610-ebb-title {
+  font-size: var(--cp-text-meta);
+  font-weight: var(--cp-fw-medium);
+  color: var(--cp-ink);
+}
+
+.s17-w610-ebb-bars {
+  display: grid;
+  gap: 5px;
+}
+
+.s17-w610-ebb-track {
+  height: 12px;
+  border-radius: 999px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+}
+
+.s17-w610-ebb-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 240ms ease;
+}
+
+.s17-w610-ebb-fill.is-before {
+  background: var(--cp-warm-line);
+}
+
+.s17-w610-ebb-fill.is-after {
+  background: var(--cp-primary);
+}
+
+.s17-w610-ebb-pending {
+  padding-left: 8px;
+  font-size: 11px;
+  color: var(--cp-muted);
+}
+
+.s17-w610-inline-post {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface-soft);
+}
+
+/* ---------- Workshop 9: Handoff Scale, Breather Hourglass, 3-Stamp Desk & Ledger ---------- */
+.s17-w610-dv-gate {
+  display: grid;
+  gap: 10px;
+}
+
+.s17-w610-handoff-stage {
+  display: grid;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px solid var(--cp-teal-line);
+  background: var(--cp-surface-soft);
+}
+
+.s17-w610-scale-hourglass-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+}
+
+.s17-w610-scale-card,
+.s17-w610-hourglass-card {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+}
+
+.s17-w610-scale-card {
+  justify-items: center;
+  text-align: center;
+}
+
+.s17-w610-scale-svg {
+  width: 224px;
+  height: 124px;
+  display: block;
+}
+
+.s17-w610-scale-beam {
+  transform-origin: 120px 38px;
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.s17-w610-scale-caption {
+  fill: var(--cp-ink-soft);
+  font-size: 11px;
+  font-weight: var(--cp-fw-medium);
+}
+
+.s17-w610-hourglass-card {
+  grid-template-columns: 76px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+.s17-w610-hourglass-svg {
+  width: 74px;
+  height: 98px;
+  display: block;
+}
+
+.s17-w610-hourglass-controls {
+  min-width: 0;
+}
+
+.s17-w610-stamp-card {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+}
+
+.s17-w610-stamp-desk {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.s17-w610-stamp-pad {
+  appearance: none;
+  min-height: 52px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px dashed var(--cp-line);
+  background: var(--cp-surface-soft);
+  color: var(--cp-ink-soft);
+  font: inherit;
+  font-size: var(--cp-text-kicker);
+  font-weight: var(--cp-fw-medium);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease, transform 140ms ease;
+}
+
+.s17-w610-stamp-pad:hover {
+  border-color: var(--cp-primary);
+  background: var(--cp-mist);
+}
+
+.s17-w610-stamp-pad.is-stamped.is-celadon {
+  border-style: solid;
+  border-color: var(--cp-primary);
+  background: var(--cp-teal-soft);
+  color: var(--cp-primary-deep);
+}
+
+.s17-w610-stamp-pad.is-stamped.is-vermilion {
+  border-style: solid;
+  border-color: var(--cp-warm-line);
+  background: var(--cp-warm-soft);
+  color: var(--cp-warm-ink);
+}
+
+.s17-w610-stamp-pad.is-stamped.is-ink {
+  border-style: solid;
+  border-color: var(--cp-ink-soft);
+  background: var(--cp-tag-muted-bg);
+  color: var(--cp-ink);
+}
+
+.s17-w610-stamp-pad-seal {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid currentColor;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--cp-font-serif);
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.s17-w610-stamp-pad-text {
+  line-height: 1.3;
+}
+
+.s17-w610-handoff-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 12px;
+}
+
+.s17-w610-handoff-card {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--cp-teal-line);
+  background: var(--cp-surface);
+  align-content: start;
+}
+
+/* ---------- Workshop 10: Repair 3-Piece Puzzle, Rice-Paper Envelope & Warmth Folio ---------- */
+.s17-w610-puzzle-stage {
+  display: grid;
+  gap: 0;
+}
+
+.s17-w610-puzzle-strip {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+}
+
+.s17-w610-puzzle-strip.is-step-1 {
+  border-color: var(--cp-warm-line);
+  background: var(--cp-warm-bg);
+}
+
+.s17-w610-puzzle-strip.is-step-2 {
+  border-color: var(--cp-teal-line);
+  background: var(--cp-mist);
+}
+
+.s17-w610-puzzle-strip.is-step-3 {
+  border-color: var(--cp-border-strong);
+  background: var(--cp-surface-soft);
+}
+
+.s17-w610-puzzle-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-ink);
+}
+
+.s17-w610-puzzle-num {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-teal-line);
+  color: var(--cp-primary-deep);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--cp-text-kicker);
+}
+
+.s17-w610-puzzle-joiner {
+  display: flex;
+  justify-content: center;
+  padding: 4px 0;
+}
+
+.s17-w610-puzzle-joiner span {
+  padding: 1px 10px;
+  border-radius: 999px;
+  border: 1px dashed var(--cp-teal-line);
+  background: var(--cp-surface);
+  color: var(--cp-muted);
+  font-size: 11px;
+}
+
+.s17-w610-assembled-card {
+  display: grid;
+  gap: 8px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px solid var(--cp-teal-line);
+  background: linear-gradient(165deg, var(--cp-surface) 0%, var(--cp-mist) 100%);
+}
+
+.s17-w610-assembled-quote {
+  margin: 0;
+  font-size: 16.5px;
+  line-height: 1.7;
+  color: var(--cp-ink);
+}
+
+.s17-w610-envelope-stage {
+  position: relative;
+  border-radius: 16px;
+  border: 1px solid var(--cp-warm-line);
+  background: var(--cp-warm-bg);
+  overflow: hidden;
+}
+
+.s17-w610-envelope-flap {
+  height: 18px;
+  border-bottom: 1px dashed var(--cp-warm-line);
+  background: var(--cp-warm-soft);
+  transition: height 260ms ease, background-color 260ms ease;
+}
+
+.s17-w610-envelope-stage.is-sealed .s17-w610-envelope-flap {
+  height: 28px;
+  background: var(--cp-teal-soft);
+  border-bottom-color: var(--cp-teal-line);
+}
+
+.s17-w610-envelope-body {
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px;
+}
+
+.s17-w610-diary-bridge {
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface-soft);
+}
+
+.s17-w610-repair-folio-list {
+  display: grid;
+  gap: 12px;
+}
+
+.s17-w610-repair-folio {
+  display: grid;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--cp-teal-line);
+  background: var(--cp-surface);
+}
+
+/* ---------- Pure-White Zero-Decoration Crisis Lock & Reduced Motion ---------- */
+.s17-w610-quiet-lock,
+.s17-w610-quiet-lock .s17-w610-loosen-stage,
+.s17-w610-quiet-lock .s17-w610-wheel-stage,
+.s17-w610-quiet-lock .s17-w610-wood-drawer-stage,
+.s17-w610-quiet-lock .s17-w610-drawer-front,
+.s17-w610-quiet-lock .s17-w610-compare-breath,
+.s17-w610-quiet-lock .s17-w610-filter-stage,
+.s17-w610-quiet-lock .s17-w610-handoff-stage,
+.s17-w610-quiet-lock .s17-w610-assembled-card,
+.s17-w610-quiet-lock .s17-w610-envelope-stage,
+.s17-w610-quiet-lock .s17-w610-crisis-ground {
+  background: var(--cp-surface-pure);
+  background-image: none;
+  box-shadow: none;
+}
+
+[data-quiet-safety="true"] .s17-w610-loosen-stage,
+[data-quiet-safety="true"] .s17-w610-loosen-paper,
+[data-quiet-safety="true"] .s17-w610-wheel-needle,
+[data-quiet-safety="true"] .s17-w610-worry-slip,
+[data-quiet-safety="true"] .s17-w610-drawer-slot,
+[data-quiet-safety="true"] .s17-w610-noise-chip,
+[data-quiet-safety="true"] .s17-w610-feed-item,
+[data-quiet-safety="true"] .s17-w610-ebb-fill,
+[data-quiet-safety="true"] .s17-w610-scale-beam,
+[data-quiet-safety="true"] .s17-w610-stamp-pad,
+[data-quiet-safety="true"] .s17-w610-envelope-flap {
+  animation: none !important;
+  transition: none !important;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .s17-w610-loosen-stage,
+  .s17-w610-loosen-paper,
+  .s17-w610-drawer-tier,
+  .s17-w610-wheel-needle,
+  .s17-w610-worry-slip,
+  .s17-w610-drawer-slot,
+  .s17-w610-noise-chip,
+  .s17-w610-slice-card,
+  .s17-w610-feed-item,
+  .s17-w610-ebb-fill,
+  .s17-w610-scale-beam,
+  .s17-w610-stamp-pad,
+  .s17-w610-envelope-flap {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
+@media (max-width: 720px) {
+  .s17-w610-wheel-layout,
+  .s17-w610-scale-hourglass-grid,
+  .s17-w610-stamp-desk {
+    grid-template-columns: 1fr;
+  }
+
+  .s17-w610-wheel-svg,
+  .s17-w610-scale-svg {
+    margin: 0 auto;
+  }
+
+  .s17-w610-breath-ring-box,
+  .s17-w610-bedtime-exhale-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+
 
 

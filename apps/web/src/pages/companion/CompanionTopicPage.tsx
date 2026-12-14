@@ -139,6 +139,22 @@ const STAMP_CODE_LABELS: Record<string, string> = {
   phrases_guide_saved: "已存接话",
   phrases_marked_effective: "我家管用",
   phrases_tweaked: "顺口改写",
+  rule_guide_loosen: "已松动指南",
+  rule_error_layers: "三层已拆清",
+  rule_exception_seal: "弹性例外",
+  rule_book_copy: "已抄家规页",
+  bedtime_drawer_tuck: "已收抽屉",
+  bedtime_morning_sort: "晨间已分拣",
+  bedtime_steady_copy: "摘录留存",
+  compare_cooldown_save: "扣屏已降温",
+  compare_filter_seal: "减噪锚点",
+  compare_ebb_log: "回落已记",
+  handoff_scale_seal: "守住底线",
+  handoff_review_stamp: "轻复盘落印",
+  handoff_book_copy: "交接句已抄",
+  repair_card_save: "温和修复",
+  repair_tonight_seal: "已封缄收藏",
+  repair_warmth_seal: "回暖留痕",
 };
 
 const PIE_SNAPSHOT_KEY = "safehome:web:topicPieSnapshots";
@@ -1283,6 +1299,22 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
     () => ifThenAnchors.filter((item) => item.source === "up_l2_brake"),
     [ifThenAnchors],
   );
+  const compareBoundaryAnchors = useMemo(
+    () => ifThenAnchors.filter((item) => item.source === "compare_l2_boundary"),
+    [ifThenAnchors],
+  );
+  const ruleExceptionRecords = useMemo(
+    () => ruleRewrites.filter((item) => item.kind === "exception"),
+    [ruleRewrites],
+  );
+  const bedtimeReviewedRecords = useMemo(
+    () => bedtimeClosures.filter((item) => Boolean(item.morning_status)),
+    [bedtimeClosures],
+  );
+  const handoffReviewedRecords = useMemo(
+    () => handoffNotes.filter((item) => Boolean(item.review_status)),
+    [handoffNotes],
+  );
 
   const matchedRightPreview = useMemo(() => {
     if (
@@ -1374,6 +1406,7 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
     if (activeWorkshop === "pie") return pieSnapshots.length + pieBudgetAnchors.length;
     if (activeWorkshop === "up") return coolDownNotes.length + upBrakeAnchors.length;
     if (activeWorkshop === "phrases") return customSwaps.length + effectivePhrases.length;
+    if (activeWorkshop === "compare") return compareNotes.length + compareBoundaryAnchors.length;
     return activeHistoryCount;
   }, [
     activeWorkshop,
@@ -1383,6 +1416,8 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
     upBrakeAnchors.length,
     customSwaps.length,
     effectivePhrases.length,
+    compareNotes.length,
+    compareBoundaryAnchors.length,
     activeHistoryCount,
   ]);
 
@@ -1709,12 +1744,16 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
               tier={activeTier}
               childStage={childStage}
               disableEffects={isHighStressOrRisk}
+              quietSafetyMode={isHighStressOrRisk}
+              currentTension={activeTension}
               tierBar={tierBar}
               guideTrigger={guideTrigger}
               guideDrawer={guideDrawer}
               onSwitchWorkshop={switchWorkshop}
               onSwitchTier={switchTier}
+              onTierActionComplete={handleTierActionComplete}
               onRecordMastery={handleRecordWorkshopMastery}
+              onPreviewChange={setTierRightPreview}
               onCopyText={(k, t) => void handleCopyInline(k, t)}
               copiedKey={copiedKey}
               onSaveTonightPhrase={saveTonightPhrase}
@@ -2459,10 +2498,112 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
                   )
                 )}
 
-                {!isCoreWorkshopKey(activeWorkshop) && (
-                  <p className="cp-help">
-                    已留存本工坊记录 {activeHistoryCount} 条；可随时点上方按钮切到「沉淀」完整回看。
-                  </p>
+                {activeWorkshop === "rule" && (
+                  ruleExceptionRecords.length > 0 ? (
+                    <div className="cp-topic-history-list">
+                      {ruleExceptionRecords.slice(0, 4).map((rec) => (
+                        <div key={rec.id} className="cp-topic-history-item">
+                          <strong className="cp-topic-snapshot-title">
+                            {rec.scene || "日常"}低电量例外
+                          </strong>
+                          <p className="cp-topic-snapshot-note">{rec.exception_clause}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="cp-help">转动左侧四情境转盘并落印，你的低电量疲惫例外会立刻同步到这里。</p>
+                  )
+                )}
+
+                {activeWorkshop === "bedtime" && (
+                  bedtimeReviewedRecords.length > 0 ? (
+                    <div className="cp-topic-history-list">
+                      {bedtimeReviewedRecords.slice(0, 4).map((rec) => (
+                        <div key={rec.id} className="cp-topic-history-item">
+                          <strong className="cp-topic-snapshot-title">
+                            {rec.morning_status === "handled"
+                              ? "已顺手处理"
+                              : rec.morning_status === "not_serious"
+                                ? "白天看没那么重"
+                                : "再往后缓一步"}
+                          </strong>
+                          <p className="cp-topic-snapshot-note">{rec.worry_text}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="cp-help">在左侧轻划次日晨间抽屉纸笺后，分拣记录会温和留在这里。</p>
+                  )
+                )}
+
+                {activeWorkshop === "compare" && (
+                  compareBoundaryAnchors.length > 0 ? (
+                    <div className="cp-topic-history-list">
+                      {compareBoundaryAnchors.slice(0, 4).map((anc) => (
+                        <div key={anc.id} className="cp-topic-history-item">
+                          <strong className="cp-topic-snapshot-title">看群减噪锚点</strong>
+                          <p className="cp-topic-snapshot-note">{anc.action}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="cp-help">拖动左侧社媒噪声滤网并落印锚点，你的减噪边界会同步到这里。</p>
+                  )
+                )}
+
+                {activeWorkshop === "handoff" && (
+                  handoffReviewedRecords.length > 0 ? (
+                    <div className="cp-topic-history-list">
+                      {handoffReviewedRecords.slice(0, 4).map((rec) => (
+                        <div key={rec.id} className="cp-topic-history-item">
+                          <strong className="cp-topic-snapshot-title">{rec.task_title}</strong>
+                          <p className="cp-topic-snapshot-note">
+                            {rec.review_status === "held_line"
+                              ? "守住底线没返工"
+                              : rec.review_status === "rested_ten_min"
+                                ? "多歇了十分钟"
+                                : "改做自我降级"}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="cp-help">在左侧印章台为已完成的放手小约定盖印后，轻复盘痕迹会留在这里。</p>
+                  )
+                )}
+
+                {activeWorkshop === "repair" && (
+                  repairRecords.length > 0 ? (
+                    <div className="cp-topic-history-list">
+                      {repairRecords.slice(0, 4).map((rec) => {
+                        const copyId = `aside-l2-rep-${rec.id}`;
+                        const phrase = rec.full_phrase || rec.step1_ack || "";
+                        return (
+                          <div key={rec.id} className="cp-topic-history-item">
+                            <div className="cp-row-between">
+                              <strong className="cp-topic-snapshot-title">
+                                {rec.temp !== null && rec.temp !== undefined
+                                  ? `降温 ${rec.temp} 分后修复`
+                                  : "温和修复"}
+                              </strong>
+                              {phrase ? (
+                                <button
+                                  type="button"
+                                  className="cp-topic-inline-action"
+                                  onClick={() => void handleCopyInline(copyId, phrase)}
+                                >
+                                  {copiedKey === copyId ? "已复制" : "复制"}
+                                </button>
+                              ) : null}
+                            </div>
+                            <p className="cp-topic-snapshot-note">“{phrase}”</p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="cp-help">确认温度降到 7 分及以下并封缄收藏后，你的修复话术会留在这里。</p>
+                  )
                 )}
               </section>
             </div>
