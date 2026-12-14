@@ -108,6 +108,8 @@ Page({
     uiThemeClass: getUiThemeClass(),
     quietSafetyLocked: initReducedMotion,
     upCrisisLocked: false,
+    compareCrisisLocked: false,
+    repairCrisisLocked: false,
     quietSafetyReason: initReducedMotion ? "reduced_motion" : "",
     reducedMotion: initReducedMotion,
     dk09Hotlines: inkStageHelper.DK09_CRISIS_HOTLINES,
@@ -378,9 +380,21 @@ Page({
       reducedMotion: merged.reducedMotion,
     });
     if (this.inkStage) this.inkStage.syncSafety(lockInfo);
+    const activeW = merged.activeWorkshop || this.data.activeWorkshop;
+    const cmpT = ext.parseOptionalTemp(merged.compareTemp);
+    const repT = ext.parseOptionalTemp(merged.repairTemp);
+    const compareCrisisLocked = Boolean((cmpT !== null && cmpT >= 8) || lockInfo.liveCrisis);
+    const repairCrisisLocked = Boolean((repT !== null && repT >= 8) || lockInfo.liveCrisis);
+    const pageCrisisPure = Boolean(
+      lockInfo.upCrisisLocked
+      || (activeW === "compare" && compareCrisisLocked)
+      || (activeW === "repair" && repairCrisisLocked),
+    );
     return {
       quietSafetyLocked: lockInfo.locked,
-      upCrisisLocked: lockInfo.upCrisisLocked,
+      upCrisisLocked: pageCrisisPure,
+      compareCrisisLocked,
+      repairCrisisLocked,
       quietSafetyReason: lockInfo.reason,
       cftMistWave: visuals.buildRefereeMistWaveState({
         clearedLayers: merged.cftClearedLayers,
@@ -395,6 +409,8 @@ Page({
     if (
       patch.quietSafetyLocked !== this.data.quietSafetyLocked
       || patch.upCrisisLocked !== this.data.upCrisisLocked
+      || patch.compareCrisisLocked !== this.data.compareCrisisLocked
+      || patch.repairCrisisLocked !== this.data.repairCrisisLocked
       || patch.quietSafetyReason !== this.data.quietSafetyReason
     ) {
       this.setData(patch);
@@ -895,6 +911,12 @@ Page({
       currentMasterySummary: engine.formatMasterySummary(saved, this.data.activeWorkshop),
     });
     return saved;
+  },
+
+  trackWorkshopStep(workshopKey, tierKey) {
+    if (typeof api.trackProductEvent === "function") {
+      api.trackProductEvent("workshop_step_completed", { workshop_key: workshopKey, tier: tierKey }).catch(() => {});
+    }
   },
 
   /* ---------- 顶栏导航、三阶切换、学段抽屉 ---------- */

@@ -296,12 +296,126 @@
 .wh-keepsake-list { display: flex; flex-direction: column; gap: 16rpx; }
 .wh-keepsake-card { display: flex; flex-direction: column; gap: 14rpx; padding: 22rpx 24rpx; border-radius: var(--p3-radius-control); background: var(--p3-journal-celadon-card); }
 
+/* 通用手账虚线分割与手账折页卡 */
+.wh-dashed-rule { width: 100%; height: 0; border-top: 1rpx var(--p3-journal-dash-style) var(--p3-journal-dash); }
+.wh-folio-list { display: flex; flex-direction: column; gap: 16rpx; }
+.wh-folio-card { display: flex; flex-direction: column; gap: 12rpx; padding: 22rpx 24rpx; border-radius: var(--p3-radius-control); background: var(--p3-journal-paper); }
+
+/* 工坊 6：物理松紧拉杆、三层抽屉、四情境转盘、弹性家规贴纸墙 */
+.wh-lever-panel { display: flex; flex-direction: column; gap: 16rpx; padding: 22rpx; border-radius: var(--p3-radius-control); background: var(--p3-journal-paper); }
+.wh-lever-presets { display: flex; align-items: center; gap: 10rpx; flex-wrap: wrap; }
+.wh-lever-preset { flex: 1 0 0; min-width: 170rpx; min-height: 88rpx; margin: 0; padding: 0 12rpx; border: 1rpx solid var(--p3-choice-border); border-radius: var(--p3-radius-capsule); background: var(--p3-journal-sheet); color: var(--p3-journal-ink-soft); font-size: 26rpx; line-height: 36rpx; display: flex; align-items: center; justify-content: center; text-align: center; }
+.wh-lever-preset--active { border-color: var(--p3-choice-active-border); background: var(--p3-journal-celadon-card); color: var(--p3-primary); font-weight: 500; }
+
+.wh-rule-frame { display: flex; flex-direction: column; gap: 12rpx; padding: 22rpx 24rpx; transition: border-radius 0.25s ease, background-color 0.25s ease, border-color 0.25s ease; }
+.wh-rule-frame--rigid { border: 2rpx solid var(--p3-journal-clay-border); border-radius: 10rpx; background: var(--p3-journal-clay-bg); }
+.wh-rule-frame--gap { border: 2rpx dashed var(--p3-warm-line); border-radius: 18rpx; background: var(--p3-journal-warm-card); }
+.wh-rule-frame--guide { border: 2rpx dashed var(--p3-celadon-line); border-radius: 26rpx; background: var(--p3-journal-celadon-card); }
+.wh-rule-frame__text { color: var(--p3-ink); font-family: var(--p3-font-serif-open); font-size: 30rpx; line-height: 48rpx; }
+
+.wh-error-drawer { display: flex; flex-direction: column; gap: 14rpx; padding: 22rpx; border-radius: var(--p3-radius-control); background: var(--p3-journal-paper); }
+.wh-error-drawer--celadon { background: var(--p3-journal-celadon-card); }
+.wh-error-drawer__head { display: flex; align-items: flex-start; gap: 14rpx; }
+.wh-error-drawer__num { flex: 0 0 auto; min-width: 56rpx; height: 56rpx; border-radius: 50%; background: var(--p3-journal-sheet); color: var(--p3-primary); font-family: var(--p3-font-serif); font-size: 28rpx; line-height: 56rpx; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+.wh-error-drawer__copy { flex: 1 0 0; min-width: 0; display: flex; flex-direction: column; gap: 4rpx; }
+
+.wh-wheel-board { display: flex; flex-direction: column; gap: 14rpx; padding: 20rpx; border-radius: var(--p3-radius-control); background: var(--p3-journal-paper); }
+.wh-wheel-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12rpx; }
+.wh-wheel-sector { display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; gap: 8rpx; box-sizing: border-box; width: 100%; min-height: 156rpx; margin: 0; padding: 18rpx 18rpx; border: 1rpx solid var(--p3-choice-border); border-radius: var(--p3-radius-control); background: var(--p3-journal-sheet); text-align: left; transition: background-color 0.22s ease, border-color 0.22s ease; }
+.wh-wheel-sector:nth-child(1) { border-top-left-radius: 36rpx; }
+.wh-wheel-sector:nth-child(2) { border-top-right-radius: 36rpx; }
+.wh-wheel-sector:nth-child(3) { border-bottom-left-radius: 36rpx; }
+.wh-wheel-sector:nth-child(4) { border-bottom-right-radius: 36rpx; }
+.wh-wheel-sector--active { border-color: var(--p3-primary); background: var(--p3-journal-celadon-card); }
+.wh-wheel-sector__num { color: var(--p3-primary); font-family: var(--p3-font-serif); font-size: 26rpx; line-height: 36rpx; font-weight: 600; font-variant-numeric: tabular-nums; }
+.wh-wheel-sector__count { color: var(--p3-journal-ink-soft); font-size: 26rpx; line-height: 36rpx; }
+.wh-wheel-sector__scene { color: var(--p3-ink); font-family: var(--p3-font-serif); font-size: 32rpx; line-height: 44rpx; font-weight: 500; }
+.wh-wheel-sector__hint { color: var(--p3-journal-ink-soft); font-size: 26rpx; line-height: 36rpx; white-space: normal; }
+.wh-wheel-hub { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; padding: 14rpx 20rpx; border-radius: var(--p3-radius-capsule); background: var(--p3-journal-sheet); }
+
+.wh-sticker-wall { display: flex; flex-direction: column; gap: 14rpx; }
+.wh-sticker-card { display: flex; flex-direction: column; gap: 12rpx; padding: 22rpx 24rpx; border-radius: var(--p3-radius-control); background: var(--p3-journal-celadon-card); }
+.wh-sticker-card--warm { background: var(--p3-journal-warm-card); }
+
+/* 工坊 7：暖米纸宣纸木抽屉与次日三向轻滑分拣卡（全程暖米纸，零深色夜景） */
+.wh-wood-drawer { display: flex; flex-direction: column; gap: 0; padding: 18rpx 18rpx 0; border-radius: var(--p3-radius-control); background: var(--p3-journal-paper); overflow: hidden; }
+.wh-drawer-slip { display: flex; flex-direction: column; gap: 10rpx; padding: 20rpx 22rpx; border-radius: var(--p3-radius-control) var(--p3-radius-control) 8rpx 8rpx; background: var(--p3-journal-sheet); transition: transform 0.28s ease, background-color 0.28s ease; }
+.wh-drawer-slip--tucked { transform: translateY(10rpx) scale(0.97); background: var(--p3-journal-celadon-card); }
+.wh-drawer-front { display: flex; flex-direction: column; align-items: center; gap: 10rpx; margin: 0 -18rpx; padding: 18rpx 22rpx 20rpx; border-top: 2rpx solid var(--p3-warm-line); background: var(--p3-warm-soft); }
+.wh-drawer-handle { width: 88rpx; height: 12rpx; border-radius: var(--p3-radius-capsule); background: var(--p3-warm-line); }
+.wh-drawer-front__label { color: var(--p3-warm-ink); font-size: 26rpx; line-height: 38rpx; font-weight: 500; text-align: center; }
+
+.wh-sort-deck { display: flex; flex-direction: column; gap: 16rpx; padding: 20rpx; border-radius: var(--p3-radius-control); background: var(--p3-journal-paper); }
+.wh-sort-card { display: flex; flex-direction: column; gap: 14rpx; padding: 24rpx 22rpx; border-radius: var(--p3-radius-control); background: var(--p3-journal-sheet); }
+.wh-sort-actions { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10rpx; }
+.wh-sort-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4rpx; box-sizing: border-box; width: 100%; min-height: 108rpx; margin: 0; padding: 12rpx 8rpx; border: 1rpx solid var(--p3-choice-border); border-radius: var(--p3-radius-control); background: var(--p3-journal-sheet); text-align: center; }
+.wh-sort-btn--active { border-color: var(--p3-primary); background: var(--p3-journal-celadon-card); }
+.wh-sort-btn__dir { color: var(--p3-primary); font-size: 26rpx; line-height: 34rpx; font-weight: 500; }
+.wh-sort-btn__label { color: var(--p3-ink); font-size: 26rpx; line-height: 36rpx; white-space: normal; }
+
+/* 工坊 8：水墨滤镜杂音标签、现实切片翻卡、社媒噪声滤网、退潮水位柱 */
+.wh-noise-chips { display: flex; flex-wrap: wrap; gap: 10rpx; transition: opacity 0.35s ease; }
+.wh-noise-chip { padding: 6rpx 16rpx; border-radius: var(--p3-radius-capsule); background: var(--p3-journal-clay-bg); color: var(--p3-journal-clay-ink); font-size: 26rpx; line-height: 36rpx; }
+
+.wh-reality-flip { display: flex; flex-direction: column; align-items: stretch; gap: 12rpx; box-sizing: border-box; width: 100%; min-height: 120rpx; margin: 0; padding: 20rpx 22rpx; border: 1rpx solid var(--p3-warm-line); border-radius: var(--p3-radius-control); background: var(--p3-journal-warm-card); text-align: left; transition: background-color 0.24s ease, border-color 0.24s ease; }
+.wh-reality-flip--back { border-color: var(--p3-celadon-line); background: var(--p3-journal-celadon-card); }
+.wh-reality-flip__text { color: var(--p3-ink); font-size: 28rpx; line-height: 44rpx; white-space: normal; }
+
+.wh-filter-feed { display: flex; flex-direction: column; gap: 12rpx; }
+.wh-filter-msg { display: flex; flex-direction: column; gap: 8rpx; padding: 18rpx 20rpx; border-radius: var(--p3-radius-control); transition: opacity 0.25s ease; }
+.wh-filter-msg--notice { background: var(--p3-journal-celadon-card); }
+.wh-filter-msg--noise { background: var(--p3-journal-warm-card); }
+.wh-ebb-panel { display: flex; flex-direction: column; gap: 14rpx; padding: 22rpx; border-radius: var(--p3-radius-control); background: var(--p3-journal-paper); }
+
+/* 工坊 9：交接天平、喘息沙漏、三态印章台 */
+.wh-balance-board { display: flex; flex-direction: column; gap: 16rpx; padding: 22rpx; border-radius: var(--p3-radius-control); background: var(--p3-journal-paper); }
+.wh-balance-beam { display: flex; align-items: stretch; gap: 12rpx; }
+.wh-balance-pan { flex: 1 0 0; min-width: 0; display: flex; flex-direction: column; gap: 8rpx; padding: 16rpx; border-radius: var(--p3-radius-control); background: var(--p3-journal-sheet); }
+.wh-balance-pan--celadon { background: var(--p3-journal-celadon-card); }
+.wh-balance-pan__text { color: var(--p3-ink); font-size: 26rpx; line-height: 38rpx; white-space: normal; }
+
+.wh-hourglass { flex: 0 0 64rpx; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4rpx; }
+.wh-hourglass__top { position: relative; width: 52rpx; height: 52rpx; border-radius: 10rpx 10rpx 26rpx 26rpx; border: 2rpx solid var(--p3-primary); background: var(--p3-journal-sheet); overflow: hidden; display: flex; align-items: flex-end; }
+.wh-hourglass__sand-top { width: 100%; background: var(--p3-warm-line); transition: height 0.25s ease; }
+.wh-hourglass__neck { width: 12rpx; height: 10rpx; border-radius: var(--p3-radius-capsule); background: var(--p3-primary); }
+.wh-hourglass__bottom { position: relative; width: 52rpx; height: 52rpx; border-radius: 26rpx 26rpx 10rpx 10rpx; border: 2rpx solid var(--p3-primary); background: var(--p3-journal-sheet); overflow: hidden; display: flex; align-items: flex-end; }
+.wh-hourglass__sand-bottom { width: 100%; background: var(--p3-primary); transition: height 0.25s ease; }
+
+.wh-stamp-pad-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10rpx; }
+.wh-stamp-pad { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6rpx; box-sizing: border-box; width: 100%; min-height: 112rpx; margin: 0; padding: 12rpx 8rpx; border: 1rpx dashed var(--p3-journal-dash); border-radius: var(--p3-radius-control); background: var(--p3-journal-paper); text-align: center; transition: background-color 0.22s ease, border-color 0.22s ease; }
+.wh-stamp-pad--stamped { border-style: solid; border-color: var(--p3-primary); background: var(--p3-journal-celadon-card); }
+.wh-stamp-pad__seal { color: var(--p3-primary); font-size: 26rpx; line-height: 34rpx; font-weight: 500; }
+.wh-stamp-pad__label { color: var(--p3-ink); font-size: 26rpx; line-height: 36rpx; white-space: normal; }
+
+/* 工坊 10：三块温润拼接修复卡、宣纸封缄台 */
+.wh-repair-puzzle { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+.wh-repair-tile { display: flex; flex-direction: column; gap: 12rpx; padding: 20rpx 22rpx; border: 1rpx dashed var(--p3-journal-dash); border-radius: var(--p3-radius-control); background: var(--p3-journal-paper); transition: background-color 0.22s ease, border-color 0.22s ease; }
+.wh-repair-tile--ready { border-style: solid; border-color: var(--p3-celadon-line); background: var(--p3-journal-sheet); }
+.wh-repair-joint { width: 12rpx; height: 22rpx; margin: 0 auto; background: var(--p3-journal-dash); border-radius: var(--p3-radius-capsule); transition: background-color 0.22s ease; }
+.wh-repair-joint--linked { background: var(--p3-primary); }
+.wh-repair-assembled { display: flex; flex-direction: column; gap: 14rpx; padding: 24rpx; border-radius: var(--p3-radius-control); background: var(--p3-journal-celadon-card); }
+
+.wh-seal-envelope { display: flex; flex-direction: column; gap: 14rpx; padding: 24rpx; border: 1rpx dashed var(--p3-journal-dash); border-radius: var(--p3-radius-control); background: var(--p3-journal-paper); transition: background-color 0.24s ease, border-color 0.24s ease; }
+.wh-seal-envelope--sealed { border-style: solid; border-color: var(--p3-primary); background: var(--p3-journal-celadon-card); }
+
 .wh-page--quiet-safety .wh-wave-bar,
 .wh-page--quiet-safety .wh-body-node,
 .wh-page--quiet-safety .wh-elastic-ruler__pointer,
 .wh-page--quiet-safety .wh-mist-card,
 .wh-page--quiet-safety .wh-swap-box,
-.wh-page--quiet-safety .wh-calm-breath-bar__wave {
+.wh-page--quiet-safety .wh-calm-breath-bar__wave,
+.wh-page--quiet-safety .wh-rule-frame,
+.wh-page--quiet-safety .wh-wheel-sector,
+.wh-page--quiet-safety .wh-drawer-slip,
+.wh-page--quiet-safety .wh-noise-chips,
+.wh-page--quiet-safety .wh-reality-flip,
+.wh-page--quiet-safety .wh-filter-msg,
+.wh-page--quiet-safety .wh-hourglass__sand-top,
+.wh-page--quiet-safety .wh-hourglass__sand-bottom,
+.wh-page--quiet-safety .wh-stamp-pad,
+.wh-page--quiet-safety .wh-repair-tile,
+.wh-page--quiet-safety .wh-repair-joint,
+.wh-page--quiet-safety .wh-seal-envelope {
   transition: none;
   animation: none;
 }
@@ -317,7 +431,19 @@
   .wh-paper-cell,
   .wh-elastic-ruler__pointer,
   .wh-body-node,
-  .wh-calm-breath-bar__wave {
+  .wh-calm-breath-bar__wave,
+  .wh-rule-frame,
+  .wh-wheel-sector,
+  .wh-drawer-slip,
+  .wh-noise-chips,
+  .wh-reality-flip,
+  .wh-filter-msg,
+  .wh-hourglass__sand-top,
+  .wh-hourglass__sand-bottom,
+  .wh-stamp-pad,
+  .wh-repair-tile,
+  .wh-repair-joint,
+  .wh-seal-envelope {
     transition: none;
     animation: none;
   }

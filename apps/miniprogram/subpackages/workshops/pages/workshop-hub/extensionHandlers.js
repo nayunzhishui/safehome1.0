@@ -1,5 +1,5 @@
-// Author: Antigravity | Date: 2026-12-12 | Tool created by Antigravity
-// 独立工坊分包扩展处理器：承载 6 到 10 号工坊（规则松动 / 合上今天 / 断比较 / 放手分工 / 温和修复）的状态、提交规整与交互事件。
+// Author: Antigravity | Date: 2026-12-12 | Updated: 2026-12-15 | Tool created by Antigravity
+// 独立工坊分包扩展处理器：承载 6 到 10 号工坊（规则松动 / 合上今天 / 断比较 / 放手分工 / 温和修复）全三阶触感互动状态、安全锁与事件处理。
 
 const pf = require("../../../../utils/perfectionismFlow");
 const ws = require("../../../../utils/perfectionismWorkshops");
@@ -44,6 +44,13 @@ function createExtensionInitialData(stageProfile) {
   const initRestPlan = ext.HANDOFF_REST_PRESETS[0];
   const repairTpl = ext.getRepairTemplateForStage(stageId);
 
+  const initRuleTensionState = ext.buildRuleTensionState({
+    tensionPct: 15,
+    rigidRule: initRigid,
+    exceptionClause: initExc,
+  });
+  const initRepairFullPhrase = ext.buildRepairThreeStepPhrase(repairTpl);
+
   return {
     // 顶部 4 能力筛选与完整 10 工坊
     capabilityFilters: ext.CAPABILITY_FILTERS,
@@ -53,10 +60,13 @@ function createExtensionInitialData(stageProfile) {
     // 工坊 6：规则松动与失误三层拆解
     ruleSubMode: "guide",
     rulePresets,
+    ruleFlexibilityPresets: ext.RULE_FLEXIBILITY_PRESETS,
+    ruleTensionPct: 15,
+    ruleTensionState: initRuleTensionState,
     ruleRigidText: initRigid,
     ruleDetectedWords: ws.detectRigidWords(initRigid),
     ruleExceptionText: initExc,
-    rulePreviewText: ws.buildFlexibleGuidePreview({ rigidRule: initRigid, exceptionClause: initExc }),
+    rulePreviewText: initRuleTensionState.previewText,
     userEditedRuleText: false,
     userEditedRuleException: false,
     errorFactText: "",
@@ -71,9 +81,12 @@ function createExtensionInitialData(stageProfile) {
     errorChildAcceptedText: ext.ERROR_CHILD_ACCEPTED_PRESETS[0],
     ruleExceptionScenes: ext.RULE_EXCEPTION_SCENES,
     activeRuleExceptionScene: ext.RULE_EXCEPTION_SCENES[0],
+    ruleExceptionWheelSectors: ext.buildRuleExceptionWheelSectors([], ext.RULE_EXCEPTION_SCENES[0]),
     ruleExceptionLibrary: ext.buildFatigueExceptionLibrary([], ext.RULE_EXCEPTION_SCENES[0]),
     ruleCustomExceptionInput: "",
-    flexibleGuideBook: ext.buildFlexibleFamilyGuideBook([]),
+    ruleWallFilters: ext.RULE_WALL_FILTERS,
+    activeRuleWallFilter: "全部",
+    flexibleGuideBook: ext.buildFlexibleFamilyGuideBook([], "全部"),
     recentRuleRewrites: [],
 
     // 工坊 7：睡前 90 秒合上今天
@@ -84,17 +97,21 @@ function createExtensionInitialData(stageProfile) {
     bedtimeWorryText: "",
     bedtimeSteadyText: "",
     bedtimeDrawerPut: false,
+    bedtimeBreathSkipped: false,
     userEditedBedtimeWorry: false,
     userEditedBedtimeSteady: false,
     bedtimeSlip: ws.buildBedtimeClosureSlip(),
     morningReviewStatuses: ext.MORNING_REVIEW_STATUSES,
     morningDrawerReview: ext.buildMorningDrawerReviewList([]),
+    morningDeckIndex: 0,
+    currentMorningCard: null,
     steadyThingsWall: [],
     recentBedtimeClosures: [],
 
     // 工坊 8：刷群 60 秒降温断比较
     compareTriggerSources: ext.COMPARE_TRIGGER_SOURCES,
     compareTriggerSource: ext.COMPARE_TRIGGER_SOURCES[0],
+    compareNoiseChips: ext.COMPARE_NOISE_CHIPS,
     compareTemp: 6,
     compareGroundingActive: false,
     compareGroundingRunning: false,
@@ -102,21 +119,27 @@ function createExtensionInitialData(stageProfile) {
     compareGroundingCompletedNotice: false,
     compareBreathRunning: false,
     compareBreathLeft: 60,
+    compareBreathFadeOpacity: "1",
     compareBreathPhaseKind: "",
     compareBreathPhaseText: "准备开始 60 秒扣屏慢呼",
     compareBreathSkipped: false,
     compareRealityPresets: ext.COMPARE_REALITY_CHECK_PRESETS,
+    compareRealityFlipCards: ext.COMPARE_REALITY_FLIP_CARDS,
+    compareFlippedCardsMap: {},
     compareRealityNote: ext.COMPARE_REALITY_CHECK_PRESETS[0],
     compareNoiseLayers: ext.COMPARE_NOISE_LAYERS,
     compareNextStepPresets: ext.COMPARE_NEXT_STEP_PRESETS,
     compareNextStep: ext.COMPARE_NEXT_STEP_PRESETS[0],
+    compareFilterPresets: ext.COMPARE_FILTER_PRESETS,
+    compareFilterLevel: 75,
+    compareFilterPreview: ext.buildCompareFilterPreview(75),
     compareBoundaryPresets: ext.COMPARE_BOUNDARY_PRESETS,
     compareSelectedBoundaries: [ext.COMPARE_BOUNDARY_PRESETS[0]],
     compareSelectedBoundaryMap: buildMap([ext.COMPARE_BOUNDARY_PRESETS[0]]),
     compareCustomBoundary: "",
     compareSyncAnchor: true,
     compareBoundaryAnchors: [],
-    compareAfterScoreChoices: [0, 2, 4, 6, 8],
+    compareAfterScoreChoices: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
     compareDropSummary: ext.summarizeComparisonDrop([]),
 
     // 工坊 9：低风险放手分工小约定
@@ -128,8 +151,12 @@ function createExtensionInitialData(stageProfile) {
     handoffTaskTitle: initHandoffTask,
     handoffBottomLinePresets: ext.HANDOFF_BOTTOM_LINE_PRESETS,
     handoffBottomLine: initBottomLine,
+    handoffLineLocked: true,
     handoffAllowDiffPresets: ext.HANDOFF_ALLOW_DIFF_PRESETS,
     handoffAllowDiff: initAllowDiff,
+    handoffRestMinutesOptions: ext.HANDOFF_REST_MINUTES,
+    handoffRestMinutes: 20,
+    handoffHourglass: ext.buildHandoffHourglassState(20),
     handoffRestPresets: ext.HANDOFF_REST_PRESETS,
     handoffRestPlan: initRestPlan,
     handoffPhrase: ext.buildHandoffNonBlamePhrase({
@@ -150,11 +177,18 @@ function createExtensionInitialData(stageProfile) {
     repairGroundingRunning: false,
     repairGroundingLeft: 60,
     repairBoundaryReminders: ext.REPAIR_BOUNDARY_REMINDERS,
+    repairSixStepPreview: ext.REPAIR_SIX_STEP_PREVIEW,
     repairStep1Ack: repairTpl.step1Ack,
     repairStep2Separate: repairTpl.step2Separate,
     repairStep3Next: repairTpl.step3Next,
+    repairStep1Ready: Boolean(repairTpl.step1Ack),
+    repairStep2Ready: Boolean(repairTpl.step2Separate),
+    repairStep3Ready: Boolean(repairTpl.step3Next),
+    repairAllStepsJoined: Boolean(repairTpl.step1Ack && repairTpl.step2Separate && repairTpl.step3Next),
     userEditedRepairSteps: false,
-    repairFullPhrase: ext.buildRepairThreeStepPhrase(repairTpl),
+    repairFullPhrase: initRepairFullPhrase,
+    repairBackfireGuard: ext.checkRepairAntiBackfire(initRepairFullPhrase),
+    repairPhraseSealed: false,
     repairWarmthTags: ext.REPAIR_WARMTH_TAGS,
     repairHistory: [],
     repairLatestSavedPhrase: "",
@@ -168,12 +202,21 @@ function buildExtensionDerivedPatch(data) {
   const repairs = pf.loadRepairRecords();
   const anchors = pf.loadIfThenAnchors();
   const repairHistory = ext.buildRepairHistoryView(repairs);
+  const activeRuleScene = data.activeRuleExceptionScene || ext.RULE_EXCEPTION_SCENES[0];
+  const morningDrawerReview = ext.buildMorningDrawerReviewList(bedtimes);
+  const morningItems = morningDrawerReview.items || [];
+  const nextMorningIdx = morningItems.length
+    ? Math.max(0, Math.min(morningItems.length - 1, Number(data.morningDeckIndex) || 0))
+    : 0;
   return {
     recentRuleRewrites: ws.formatRecentRuleRewrites(rules, 6),
-    ruleExceptionLibrary: ext.buildFatigueExceptionLibrary(rules, data.activeRuleExceptionScene || ext.RULE_EXCEPTION_SCENES[0]),
-    flexibleGuideBook: ext.buildFlexibleFamilyGuideBook(rules),
+    ruleExceptionWheelSectors: ext.buildRuleExceptionWheelSectors(rules, activeRuleScene),
+    ruleExceptionLibrary: ext.buildFatigueExceptionLibrary(rules, activeRuleScene),
+    flexibleGuideBook: ext.buildFlexibleFamilyGuideBook(rules, data.activeRuleWallFilter || "全部"),
     recentBedtimeClosures: ws.formatRecentBedtimeClosures(bedtimes, 6),
-    morningDrawerReview: ext.buildMorningDrawerReviewList(bedtimes),
+    morningDrawerReview,
+    morningDeckIndex: nextMorningIdx,
+    currentMorningCard: morningItems[nextMorningIdx] || null,
     steadyThingsWall: ext.buildSteadyThingsWall(bedtimes),
     compareDropSummary: ext.summarizeComparisonDrop(prevNotes),
     compareBoundaryAnchors: anchors.filter((a) => a && a.source === "compare_l2_boundary").slice(0, 6),
@@ -200,7 +243,13 @@ function buildExtensionStagePatch(data, profile) {
     patch.ruleDetectedWords = ws.detectRigidWords(nextRigid);
   }
   if (!data.userEditedRuleException) patch.ruleExceptionText = nextExc;
-  patch.rulePreviewText = ws.buildFlexibleGuidePreview({ rigidRule: nextRigid, exceptionClause: nextExc });
+  const nextRuleTension = ext.buildRuleTensionState({
+    tensionPct: data.ruleTensionPct !== undefined ? data.ruleTensionPct : 15,
+    rigidRule: nextRigid,
+    exceptionClause: nextExc,
+  });
+  patch.ruleTensionState = nextRuleTension;
+  patch.rulePreviewText = nextRuleTension.previewText;
 
   if (!data.handoffSoloFallback && !data.userEditedHandoffPhrase) {
     patch.handoffTaskTitle = handoffCands[0];
@@ -213,10 +262,16 @@ function buildExtensionStagePatch(data, profile) {
     });
   }
   if (!data.userEditedRepairSteps) {
+    const fullPhrase = ext.buildRepairThreeStepPhrase(repairTpl);
     patch.repairStep1Ack = repairTpl.step1Ack;
     patch.repairStep2Separate = repairTpl.step2Separate;
     patch.repairStep3Next = repairTpl.step3Next;
-    patch.repairFullPhrase = ext.buildRepairThreeStepPhrase(repairTpl);
+    patch.repairStep1Ready = Boolean(repairTpl.step1Ack);
+    patch.repairStep2Ready = Boolean(repairTpl.step2Separate);
+    patch.repairStep3Ready = Boolean(repairTpl.step3Next);
+    patch.repairAllStepsJoined = Boolean(repairTpl.step1Ack && repairTpl.step2Separate && repairTpl.step3Next);
+    patch.repairFullPhrase = fullPhrase;
+    patch.repairBackfireGuard = ext.checkRepairAntiBackfire(fullPhrase);
   }
   return patch;
 }
@@ -333,7 +388,14 @@ function buildExtensionSubmissionSpec(page) {
     const rigidRule = String(d.ruleRigidText || "").trim();
     if (!rigidRule) return { error: "请先写下或点选一条死规条" };
     const exceptionClause = String(d.ruleExceptionText || "").trim();
-    const flexibleGuide = String(d.rulePreviewText || "").trim() || ws.buildFlexibleGuidePreview({ rigidRule, exceptionClause });
+    const tensionState = ext.buildRuleTensionState({
+      tensionPct: d.ruleTensionPct !== undefined ? d.ruleTensionPct : 15,
+      rigidRule,
+      exceptionClause,
+    });
+    const flexibleGuide = tensionState.key === "rigid"
+      ? tensionState.flexibleGuideText
+      : (String(tensionState.previewText || "").trim() || tensionState.flexibleGuideText);
     return {
       kind: "pp_rule",
       text: [rigidRule, exceptionClause, flexibleGuide].filter(Boolean).join("；"),
@@ -350,6 +412,7 @@ function buildExtensionSubmissionSpec(page) {
           rigid_words: ws.detectRigidWords(rigidRule),
           exception_clause: exceptionClause,
           flexible_guide: flexibleGuide,
+          tension_pct: tensionState.pct,
         });
         pf.appendPracticeLog({ kind: "rule", subMode: "guide", title: "必须改为灵活指南", body: `旧规条：${rigidRule} / 灵活指南：${flexibleGuide}`, thought: rigidRule });
         return true;
@@ -520,6 +583,7 @@ function buildExtensionSubmissionSpec(page) {
           allow_diff: allowDiff,
           handoff_phrase: phrase,
           rest_plan: restPlan,
+          rest_minutes: Number(d.handoffRestMinutes) || 20,
           solo_fallback: solo,
           safety_confirmed: true,
           review_status: "",
@@ -593,13 +657,50 @@ const EXTENSION_PAGE_METHODS = {
     this.setData(patch);
   },
   applyRuleFields(rigid, exc, extra = {}) {
+    const nextPct = extra.ruleTensionPct !== undefined ? extra.ruleTensionPct : (this.data.ruleTensionPct !== undefined ? this.data.ruleTensionPct : 15);
+    const tensionState = ext.buildRuleTensionState({
+      tensionPct: nextPct,
+      rigidRule: rigid,
+      exceptionClause: exc,
+    });
     this.setData({
       ruleRigidText: rigid,
       ruleExceptionText: exc,
+      ruleTensionPct: tensionState.pct,
+      ruleTensionState: tensionState,
       ruleDetectedWords: ws.detectRigidWords(rigid),
-      rulePreviewText: ws.buildFlexibleGuidePreview({ rigidRule: rigid, exceptionClause: exc }),
+      rulePreviewText: tensionState.previewText,
       ...extra,
     });
+  },
+  setRuleTensionPreset(e) {
+    const pct = Number(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.pct);
+    if (!Number.isFinite(pct)) return;
+    const prevPct = Number(this.data.ruleTensionPct) || 15;
+    vibrateLight();
+    this.applyRuleFields(this.data.ruleRigidText, this.data.ruleExceptionText, { ruleTensionPct: pct, instantFeedbackMode: "" });
+    if (pct < prevPct || pct <= 50) {
+      if (typeof this.triggerWorkshopInkFx === "function") this.triggerWorkshopInkFx("mist-clear", { x: 0.5, y: 0.34 });
+    }
+  },
+  onRuleTensionSliderChange(e) {
+    const pct = Math.max(15, Math.min(100, Math.round(Number(e && e.detail && e.detail.value) || 15)));
+    const prevKey = (this.data.ruleTensionState && this.data.ruleTensionState.key) || "guide";
+    const nextState = ext.buildRuleTensionState({
+      tensionPct: pct,
+      rigidRule: this.data.ruleRigidText,
+      exceptionClause: this.data.ruleExceptionText,
+    });
+    this.setData({
+      ruleTensionPct: nextState.pct,
+      ruleTensionState: nextState,
+      rulePreviewText: nextState.previewText,
+      instantFeedbackMode: "",
+    });
+    if (nextState.key !== prevKey && nextState.key !== "rigid") {
+      vibrateLight();
+      if (typeof this.triggerWorkshopInkFx === "function") this.triggerWorkshopInkFx("mist-clear", { x: 0.5, y: 0.34 });
+    }
   },
   pickRulePreset(e) {
     const t = String((e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.text) || "").trim();
@@ -624,33 +725,55 @@ const EXTENSION_PAGE_METHODS = {
     this.setData({ errorSelectedLoads: next, errorSelectedLoadsMap: buildMap(next), errorLoadsText: next.join(" / ") });
   },
   onErrorConvictionInput(e) { this.setData({ errorConvictionText: e.detail.value, instantFeedbackMode: "" }); },
-  toggleStripErrorConviction() { vibrateLight(); this.setData({ errorConvictionStripped: !this.data.errorConvictionStripped }); },
+  toggleStripErrorConviction() {
+    const next = !this.data.errorConvictionStripped;
+    vibrateLight();
+    this.setData({ errorConvictionStripped: next });
+    if (next && typeof this.triggerWorkshopInkFx === "function") {
+      this.triggerWorkshopInkFx("mist-clear", { x: 0.5, y: 0.4 });
+    }
+  },
   onErrorNextStepInput(e) { this.setData({ errorNextStepText: e.detail.value, instantFeedbackMode: "" }); },
   pickErrorChildAccepted(e) {
     const t = String((e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.text) || "").trim();
-    if (t) this.setData({ errorChildAcceptedText: t });
+    if (t) {
+      this.setData({ errorChildAcceptedText: t });
+      if (typeof this.triggerWorkshopInkFx === "function") this.triggerWorkshopInkFx("celadon-spark", { x: 0.5, y: 0.42 });
+    }
   },
   onErrorChildAcceptedInput(e) { this.setData({ errorChildAcceptedText: e.detail.value }); },
   selectRuleExceptionScene(e) {
     const scene = String((e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.scene) || ext.RULE_EXCEPTION_SCENES[0]);
+    const rules = pf.loadRuleRewrites();
+    vibrateLight();
     this.setData({
       activeRuleExceptionScene: scene,
-      ruleExceptionLibrary: ext.buildFatigueExceptionLibrary(pf.loadRuleRewrites(), scene),
+      ruleExceptionWheelSectors: ext.buildRuleExceptionWheelSectors(rules, scene),
+      ruleExceptionLibrary: ext.buildFatigueExceptionLibrary(rules, scene),
     });
+    if (typeof this.triggerWorkshopInkFx === "function") this.triggerWorkshopInkFx("warm-seal", { x: 0.5, y: 0.34 });
   },
   onRuleCustomExceptionInput(e) { this.setData({ ruleCustomExceptionInput: e.detail.value }); },
   applyExceptionToRuleL1(e) {
     const text = String((e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.text) || "").trim();
     if (!text) return;
+    const nextTension = ext.buildRuleTensionState({
+      tensionPct: 15,
+      rigidRule: this.data.ruleRigidText,
+      exceptionClause: text,
+    });
     const nextPatch = {
       activeTier: "l1",
       ruleSubMode: "guide",
+      ruleTensionPct: 15,
+      ruleTensionState: nextTension,
       ruleExceptionText: text,
       userEditedRuleException: true,
-      rulePreviewText: ws.buildFlexibleGuidePreview({ rigidRule: this.data.ruleRigidText, exceptionClause: text }),
+      rulePreviewText: nextTension.previewText,
     };
     Object.assign(nextPatch, this.computePrimarySubmitPatch({ ...this.data, ...nextPatch }));
     this.setData(nextPatch);
+    if (typeof this.triggerWorkshopInkFx === "function") this.triggerWorkshopInkFx("celadon-spark", { x: 0.5, y: 0.36 });
     toastNone("已带入这条疲惫例外条款");
   },
   deleteCustomRuleException(e) {
@@ -662,6 +785,14 @@ const EXTENSION_PAGE_METHODS = {
     this.scheduleCloudSync(this._cloudHydrated ? ["rule_rewrites"] : []);
     toastNone("已删除这条自定义例外条款");
   },
+  selectRuleWallFilter(e) {
+    const filter = String((e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.filter) || "全部");
+    vibrateLight();
+    this.setData({
+      activeRuleWallFilter: filter,
+      flexibleGuideBook: ext.buildFlexibleFamilyGuideBook(pf.loadRuleRewrites(), filter),
+    });
+  },
   copyFlexibleRulesBook() {
     const text = (this.data.flexibleGuideBook && this.data.flexibleGuideBook.copyText) || "";
     if (!text) { toastNone("先在「入门」保存 1 条灵活指南即可复制"); return; }
@@ -670,7 +801,9 @@ const EXTENSION_PAGE_METHODS = {
       wx.setClipboardData({ data: text, success: () => toastNone("已复制我的弹性家规") });
     }
     this.recordMastery("rule", "l3");
+    if (typeof this.trackWorkshopStep === "function") this.trackWorkshopStep("rule", "l3");
     this.scheduleCloudSync();
+    if (typeof this.triggerWorkshopInkFx === "function") this.triggerWorkshopInkFx("warm-seal", { x: 0.5, y: 0.36 });
   },
 
   /* ---------- 工坊 7：睡前 90 秒合上今天 ---------- */
@@ -702,16 +835,58 @@ const EXTENSION_PAGE_METHODS = {
       toastNone("请先选或写一件今晚打转的小事");
       return;
     }
+    const nextPut = !this.data.bedtimeDrawerPut;
     vibrateLight();
-    this.updateBedtimeState({ bedtimeDrawerPut: !this.data.bedtimeDrawerPut });
+    this.updateBedtimeState({ bedtimeDrawerPut: nextPut });
+    if (nextPut && typeof this.triggerWorkshopInkFx === "function") {
+      this.triggerWorkshopInkFx("warm-seal", { x: 0.5, y: 0.34 });
+    }
   },
   pickBedtimeSteady(e) {
     const t = String((e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.text) || "").trim();
-    if (t) this.updateBedtimeState({ bedtimeSteadyText: t, userEditedBedtimeSteady: false, instantFeedbackMode: "" });
+    if (t) {
+      vibrateLight();
+      this.updateBedtimeState({ bedtimeSteadyText: t, userEditedBedtimeSteady: false, instantFeedbackMode: "" });
+      if (typeof this.triggerWorkshopInkFx === "function") this.triggerWorkshopInkFx("celadon-spark", { x: 0.5, y: 0.42 });
+    }
   },
   onBedtimeSteadyInput(e) {
     const v = e.detail.value;
     this.updateBedtimeState({ bedtimeSteadyText: v, userEditedBedtimeSteady: Boolean(String(v || "").trim()), instantFeedbackMode: "" });
+  },
+  skipBedtimeBreath() {
+    this.stopActiveCountdown();
+    this.setData({ bedtimeBreathSkipped: true, breathPhaseKind: "", breathPhaseText: "已跳过呼气，直接合上今天" });
+  },
+  jumpMorningCard(nextIdx) {
+    const items = (this.data.morningDrawerReview && this.data.morningDrawerReview.items) || [];
+    if (!items.length) return;
+    const safe = ((nextIdx % items.length) + items.length) % items.length;
+    vibrateLight();
+    this.setData({ morningDeckIndex: safe, currentMorningCard: items[safe] });
+  },
+  prevMorningCard() { this.jumpMorningCard((Number(this.data.morningDeckIndex) || 0) - 1); },
+  nextMorningCard() { this.jumpMorningCard((Number(this.data.morningDeckIndex) || 0) + 1); },
+  onMorningCardTouchStart(e) {
+    const t = e && e.touches && e.touches[0];
+    this._morningTouchStart = t && typeof t.clientX === "number" && typeof t.clientY === "number"
+      ? { x: t.clientX, y: t.clientY }
+      : null;
+  },
+  onMorningCardTouchEnd(e) {
+    const start = this._morningTouchStart;
+    this._morningTouchStart = null;
+    const card = this.data.currentMorningCard;
+    const t = e && e.changedTouches && e.changedTouches[0];
+    if (!start || !card || !t || typeof t.clientX !== "number" || typeof t.clientY !== "number") return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    let status = "";
+    if (dy <= -44 && Math.abs(dy) > Math.abs(dx)) status = "not_serious";
+    else if (dx >= 44) status = "handled";
+    else if (dx <= -44) status = "deferred";
+    if (!status) return;
+    this.markMorningDrawerStatus({ currentTarget: { dataset: { id: card.id, status } } });
   },
   markMorningDrawerStatus(e) {
     const ds = (e && e.currentTarget && e.currentTarget.dataset) || {};
@@ -724,8 +899,15 @@ const EXTENSION_PAGE_METHODS = {
     vibrateLight();
     pf.saveBedtimeClosure({ ...target, morning_status: status });
     this.recordMastery("bedtime", "l2");
+    if (typeof this.trackWorkshopStep === "function") this.trackWorkshopStep("bedtime", "l2");
     this.refreshAllDerivedCollections();
+    const items = (this.data.morningDrawerReview && this.data.morningDrawerReview.items) || [];
+    const nextUnreviewed = items.findIndex((item) => item && !item.morningStatus);
+    if (nextUnreviewed >= 0) {
+      this.setData({ morningDeckIndex: nextUnreviewed, currentMorningCard: items[nextUnreviewed] });
+    }
     this.scheduleCloudSync();
+    if (typeof this.triggerWorkshopInkFx === "function") this.triggerWorkshopInkFx("mist-clear", { x: 0.5, y: 0.36 });
     toastNone("已更新次日晨间抽屉状态");
   },
 
@@ -738,6 +920,7 @@ const EXTENSION_PAGE_METHODS = {
     const val = Math.max(0, Math.min(10, Math.round(Number(e.detail.value) || 0)));
     const shouldGround = val >= 8;
     if (shouldGround || this.activeCountdownKind === "compare_grounding") this.stopActiveCountdown();
+    if (shouldGround && this.inkStage) this.inkStage.pause();
     const patch = {
       compareTemp: val,
       compareGroundingActive: shouldGround,
@@ -746,6 +929,7 @@ const EXTENSION_PAGE_METHODS = {
     };
     Object.assign(patch, this.computePrimarySubmitPatch({ ...this.data, ...patch }));
     this.setData(patch);
+    if (typeof this.syncQuietSafetyState === "function") this.syncQuietSafetyState({ ...this.data, ...patch });
   },
   toggleCompareGrounding() {
     if (this.data.compareGroundingRunning) { this.stopActiveCountdown(); return; }
@@ -774,12 +958,20 @@ const EXTENSION_PAGE_METHODS = {
       const next = this.data.compareBreathLeft - 1;
       if (next <= 0) {
         this.stopActiveCountdown();
-        this.setData({ compareBreathLeft: 0, compareBreathPhaseKind: "", compareBreathPhaseText: "已完成 60 秒扣屏降温" });
+        this.setData({
+          compareBreathLeft: 0,
+          compareBreathFadeOpacity: "0.18",
+          compareBreathPhaseKind: "",
+          compareBreathPhaseText: "已完成 60 秒扣屏降温",
+        });
+        if (typeof this.triggerWorkshopInkFx === "function") this.triggerWorkshopInkFx("mist-clear", { x: 0.5, y: 0.34 });
         return;
       }
       const inhale = (60 - next) % 10 < 4;
+      const fade = Math.max(0.18, 1 - ((60 - next) / 60) * 0.82).toFixed(2);
       this.setData({
         compareBreathLeft: next,
+        compareBreathFadeOpacity: fade,
         compareBreathPhaseKind: inhale ? "inhale" : "exhale",
         compareBreathPhaseText: inhale ? "慢慢吸气（4 秒）" : "拉长呼气（6 秒）",
       });
@@ -787,13 +979,33 @@ const EXTENSION_PAGE_METHODS = {
       compareBreathRunning: true,
       compareBreathSkipped: false,
       compareBreathLeft: startSec,
+      compareBreathFadeOpacity: startSec === 60 ? "1" : this.data.compareBreathFadeOpacity,
       compareBreathPhaseKind: "inhale",
       compareBreathPhaseText: "慢慢吸气（4 秒）",
     });
   },
   skipCompareBreath() {
     this.stopActiveCountdown();
-    this.setData({ compareBreathSkipped: true, compareBreathPhaseKind: "", compareBreathPhaseText: "已提前跳过，直接核对现实切片" });
+    this.setData({
+      compareBreathSkipped: true,
+      compareBreathFadeOpacity: "0.28",
+      compareBreathPhaseKind: "",
+      compareBreathPhaseText: "已提前跳过，直接核对现实切片",
+    });
+  },
+  toggleCompareRealityCard(e) {
+    const id = String((e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.id) || "");
+    if (!id) return;
+    const card = (ext.COMPARE_REALITY_FLIP_CARDS || []).find((c) => c.id === id);
+    const prev = this.data.compareFlippedCardsMap || {};
+    const nextFlipped = !prev[id];
+    vibrateLight();
+    const patch = { compareFlippedCardsMap: { ...prev, [id]: nextFlipped } };
+    if (nextFlipped && card) patch.compareRealityNote = card.backText;
+    this.setData(patch);
+    if (nextFlipped && typeof this.triggerWorkshopInkFx === "function") {
+      this.triggerWorkshopInkFx("mist-clear", { x: 0.5, y: 0.38 });
+    }
   },
   pickCompareReality(e) {
     const t = String((e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.text) || "").trim();
@@ -805,6 +1017,44 @@ const EXTENSION_PAGE_METHODS = {
     if (t) this.setData({ compareNextStep: t });
   },
   onCompareNextStepInput(e) { this.setData({ compareNextStep: e.detail.value }); },
+  onCompareFilterChange(e) {
+    const level = Math.max(0, Math.min(100, Math.round(Number(e && e.detail && e.detail.value) || 0)));
+    const prevLevel = Number(this.data.compareFilterLevel) || 0;
+    this.setData({
+      compareFilterLevel: level,
+      compareFilterPreview: ext.buildCompareFilterPreview(level),
+    });
+    if (level >= 80 && prevLevel < 80 && typeof this.triggerWorkshopInkFx === "function") {
+      vibrateLight();
+      this.triggerWorkshopInkFx("mist-clear", { x: 0.5, y: 0.34 });
+    }
+  },
+  pickCompareFilterPreset(e) {
+    const level = Math.max(0, Math.min(100, Math.round(Number(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.level) || 0)));
+    vibrateLight();
+    this.setData({
+      compareFilterLevel: level,
+      compareFilterPreview: ext.buildCompareFilterPreview(level),
+    });
+    if (level >= 60 && typeof this.triggerWorkshopInkFx === "function") {
+      this.triggerWorkshopInkFx("mist-clear", { x: 0.5, y: 0.34 });
+    }
+  },
+  stampCompareFilterAnchor() {
+    const anchor = ext.buildCompareBoundaryAnchor({
+      selectedRules: this.data.compareSelectedBoundaries,
+      customRule: this.data.compareCustomBoundary,
+    });
+    if (!anchor) { toastNone("请先至少勾选或写下 1 条减噪边界"); return; }
+    vibrateLight();
+    pf.saveIfThenAnchor(anchor);
+    this.recordMastery("compare", "l2");
+    if (typeof this.trackWorkshopStep === "function") this.trackWorkshopStep("compare", "l2");
+    this.refreshAllDerivedCollections();
+    this.scheduleCloudSync();
+    if (typeof this.triggerWorkshopInkFx === "function") this.triggerWorkshopInkFx("celadon-spark", { x: 0.5, y: 0.38 });
+    toastNone("已盖章写入「如果就」减噪锚点");
+  },
   toggleCompareBoundary(e) {
     const text = String((e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.text) || "").trim();
     if (!text) return;
@@ -825,8 +1075,10 @@ const EXTENSION_PAGE_METHODS = {
     vibrateLight();
     pf.savePreventionNote({ ...target, after_temp: score });
     this.recordMastery("compare", "l3");
+    if (typeof this.trackWorkshopStep === "function") this.trackWorkshopStep("compare", "l3");
     this.refreshAllDerivedCollections();
     this.scheduleCloudSync();
+    if (typeof this.triggerWorkshopInkFx === "function") this.triggerWorkshopInkFx("mist-clear", { x: 0.5, y: 0.38 });
     toastNone(`已补记降温后心慌 ${score} 分`);
   },
 
@@ -839,6 +1091,7 @@ const EXTENSION_PAGE_METHODS = {
     const patch = { handoffSafetyConfirmed: true };
     Object.assign(patch, this.computePrimarySubmitPatch({ ...this.data, ...patch }));
     this.setData(patch);
+    if (typeof this.triggerWorkshopInkFx === "function") this.triggerWorkshopInkFx("celadon-spark", { x: 0.5, y: 0.36 });
   },
   syncHandoffPhrase(patch = {}) {
     const d = { ...this.data, ...patch };
@@ -855,6 +1108,30 @@ const EXTENSION_PAGE_METHODS = {
     }
     Object.assign(next, this.computePrimarySubmitPatch({ ...d, ...next }));
     this.setData(next);
+  },
+  selectHandoffRestMinutes(e) {
+    const mins = Number(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.minutes);
+    const hg = ext.buildHandoffHourglassState(mins);
+    const curRest = String(this.data.handoffRestPlan || "");
+    const updatedRest = /\d{1,2}\s*分钟/.test(curRest)
+      ? curRest.replace(/\d{1,2}\s*分钟/, `${hg.minutes} 分钟`)
+      : curRest;
+    vibrateLight();
+    this.syncHandoffPhrase({
+      handoffRestMinutes: hg.minutes,
+      handoffHourglass: hg,
+      ...(updatedRest !== curRest ? { handoffRestPlan: updatedRest } : {}),
+    });
+    if (typeof this.triggerWorkshopInkFx === "function") this.triggerWorkshopInkFx("ink-bloom", { x: 0.5, y: 0.36 });
+  },
+  toggleHandoffLineLock() {
+    const nextLocked = !this.data.handoffLineLocked;
+    vibrateLight();
+    this.setData({ handoffLineLocked: nextLocked });
+    if (nextLocked) {
+      if (typeof this.triggerWorkshopInkFx === "function") this.triggerWorkshopInkFx("warm-seal", { x: 0.5, y: 0.38 });
+      toastNone("已锁定唯一底线，不附带步骤清单");
+    }
   },
   toggleHandoffSoloFallback() {
     const nextSolo = !this.data.handoffSoloFallback;
@@ -873,7 +1150,7 @@ const EXTENSION_PAGE_METHODS = {
   onHandoffTaskInput(e) { this.syncHandoffPhrase({ handoffTaskTitle: e.detail.value }); },
   pickHandoffBottomLine(e) {
     const text = String((e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.text) || "").trim();
-    if (text) this.syncHandoffPhrase({ handoffBottomLine: text });
+    if (text) this.syncHandoffPhrase({ handoffBottomLine: text, handoffLineLocked: true });
   },
   onHandoffBottomLineInput(e) { this.syncHandoffPhrase({ handoffBottomLine: e.detail.value }); },
   pickHandoffAllowDiff(e) {
@@ -883,7 +1160,11 @@ const EXTENSION_PAGE_METHODS = {
   onHandoffAllowDiffInput(e) { this.syncHandoffPhrase({ handoffAllowDiff: e.detail.value }); },
   pickHandoffRestPlan(e) {
     const text = String((e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.text) || "").trim();
-    if (text) this.syncHandoffPhrase({ handoffRestPlan: text });
+    if (text) {
+      const mins = ext.extractHandoffRestMinutes({ rest_plan: text });
+      const hg = ext.buildHandoffHourglassState(mins);
+      this.syncHandoffPhrase({ handoffRestPlan: text, handoffRestMinutes: hg.minutes, handoffHourglass: hg });
+    }
   },
   onHandoffRestPlanInput(e) { this.syncHandoffPhrase({ handoffRestPlan: e.detail.value }); },
   onHandoffPhraseInput(e) {
@@ -904,9 +1185,11 @@ const EXTENSION_PAGE_METHODS = {
     vibrateLight();
     pf.savePreventionNote({ ...target, review_status: status });
     this.recordMastery("handoff", "l2");
+    if (typeof this.trackWorkshopStep === "function") this.trackWorkshopStep("handoff", "l2");
     this.refreshAllDerivedCollections();
     this.scheduleCloudSync();
-    toastNone("已记录本次分工轻复盘");
+    if (typeof this.triggerWorkshopInkFx === "function") this.triggerWorkshopInkFx("warm-seal", { x: 0.5, y: 0.38 });
+    toastNone("已盖章记录本次分工轻复盘");
   },
 
   /* ---------- 工坊 10：失控后 3 步去羞耻修复 ---------- */
@@ -914,6 +1197,10 @@ const EXTENSION_PAGE_METHODS = {
     const parsed = ext.parseOptionalTemp(rawValue);
     const guard = ext.evaluateRepairCoolingGuard(parsed);
     if (!guard.needsGrounding && this.activeCountdownKind === "repair_grounding") this.stopActiveCountdown();
+    if (guard.needsGrounding) {
+      this.stopActiveCountdown();
+      if (this.inkStage) this.inkStage.pause();
+    }
     const patch = {
       repairTemp: parsed,
       repairGuard: guard,
@@ -921,6 +1208,7 @@ const EXTENSION_PAGE_METHODS = {
     };
     Object.assign(patch, this.computePrimarySubmitPatch({ ...this.data, ...patch }));
     this.setData(patch);
+    if (typeof this.syncQuietSafetyState === "function") this.syncQuietSafetyState({ ...this.data, ...patch });
   },
   onRepairTempChange(e) { this.applyRepairTemp(e.detail.value); },
   pickRepairTempPreset(e) { vibrateLight(); this.applyRepairTemp(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.value); },
@@ -943,20 +1231,41 @@ const EXTENSION_PAGE_METHODS = {
       step2Separate: patch.repairStep2Separate !== undefined ? patch.repairStep2Separate : this.data.repairStep2Separate,
       step3Next: patch.repairStep3Next !== undefined ? patch.repairStep3Next : this.data.repairStep3Next,
     };
-    this.setData({ ...patch, userEditedRepairSteps: true, repairFullPhrase: ext.buildRepairThreeStepPhrase(next) });
+    const fullPhrase = ext.buildRepairThreeStepPhrase(next);
+    const r1 = Boolean(String(next.step1Ack || "").trim());
+    const r2 = Boolean(String(next.step2Separate || "").trim());
+    const r3 = Boolean(String(next.step3Next || "").trim());
+    this.setData({
+      ...patch,
+      userEditedRepairSteps: true,
+      repairStep1Ready: r1,
+      repairStep2Ready: r2,
+      repairStep3Ready: r3,
+      repairAllStepsJoined: r1 && r2 && r3,
+      repairFullPhrase: fullPhrase,
+      repairBackfireGuard: ext.checkRepairAntiBackfire(fullPhrase),
+    });
   },
   onRepairStep1Input(e) { this.updateRepairSteps({ repairStep1Ack: e.detail.value }); },
   onRepairStep2Input(e) { this.updateRepairSteps({ repairStep2Separate: e.detail.value }); },
   onRepairStep3Input(e) { this.updateRepairSteps({ repairStep3Next: e.detail.value }); },
   applyStageRepairTemplate() {
     const tpl = ext.getRepairTemplateForStage(this.data.activeChildStage);
+    const fullPhrase = ext.buildRepairThreeStepPhrase(tpl);
+    vibrateLight();
     this.setData({
       repairStep1Ack: tpl.step1Ack,
       repairStep2Separate: tpl.step2Separate,
       repairStep3Next: tpl.step3Next,
+      repairStep1Ready: Boolean(tpl.step1Ack),
+      repairStep2Ready: Boolean(tpl.step2Separate),
+      repairStep3Ready: Boolean(tpl.step3Next),
+      repairAllStepsJoined: Boolean(tpl.step1Ack && tpl.step2Separate && tpl.step3Next),
       userEditedRepairSteps: false,
-      repairFullPhrase: ext.buildRepairThreeStepPhrase(tpl),
+      repairFullPhrase: fullPhrase,
+      repairBackfireGuard: ext.checkRepairAntiBackfire(fullPhrase),
     });
+    if (typeof this.triggerWorkshopInkFx === "function") this.triggerWorkshopInkFx("celadon-spark", { x: 0.5, y: 0.36 });
     toastNone("已套用当前学段 3 步话术");
   },
   saveRepairPhraseTonight(e) {
@@ -965,13 +1274,17 @@ const EXTENSION_PAGE_METHODS = {
     if (!text) { toastNone("请先在「入门」生成或保存一句修复话术"); return; }
     vibrateLight();
     pf.saveTonightPhrase(text);
+    this.setData({ repairPhraseSealed: true });
     this.recordMastery("repair", "l2");
+    if (typeof this.trackWorkshopStep === "function") this.trackWorkshopStep("repair", "l2");
     this.refreshAllDerivedCollections();
     this.scheduleCloudSync();
-    toastNone("已存入「今晚试一句」");
+    if (typeof this.triggerWorkshopInkFx === "function") this.triggerWorkshopInkFx("warm-seal", { x: 0.5, y: 0.36 });
+    toastNone("已宣纸封缄存入「今晚试一句」");
   },
   openSixStepDiary() {
     this.recordMastery("repair", "l2");
+    if (typeof this.trackWorkshopStep === "function") this.trackWorkshopStep("repair", "l2");
     this.scheduleCloudSync();
     navigateSafe("/pages/diary-form/index?mode=six_step");
   },
@@ -988,8 +1301,10 @@ const EXTENSION_PAGE_METHODS = {
     const nextTags = cur.includes(tag) ? cur.filter((t) => t !== tag) : cur.concat(tag);
     pf.saveRepairRecord({ ...target, warmth_tags: nextTags });
     this.recordMastery("repair", "l3");
+    if (typeof this.trackWorkshopStep === "function") this.trackWorkshopStep("repair", "l3");
     this.refreshAllDerivedCollections();
     this.scheduleCloudSync();
+    if (typeof this.triggerWorkshopInkFx === "function") this.triggerWorkshopInkFx("warm-seal", { x: 0.5, y: 0.38 });
     toastNone("已更新亲子回暖轻标记");
   },
 };

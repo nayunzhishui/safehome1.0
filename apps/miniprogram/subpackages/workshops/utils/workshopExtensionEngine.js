@@ -1,5 +1,5 @@
-// Author: Antigravity | Date: 2026-12-12 | Tool created by Antigravity
-// 独立工坊分包扩展领域引擎：完整 10 工坊全集、4 能力筛选、6 到 10 号工坊三阶（入门 / 深化 / 沉淀）纯函数与安全守卫。
+// Author: Antigravity | Date: 2026-12-12 | Updated: 2026-12-15 | Tool created by Antigravity
+// 独立工坊分包扩展领域引擎：完整 10 工坊全集、4 能力筛选、6 到 10 号工坊三阶（入门 / 深化 / 沉淀）触感互动纯函数与安全守卫。
 
 const pf = require("../../../utils/perfectionismFlow");
 const ws = require("../../../utils/perfectionismWorkshops");
@@ -159,9 +159,95 @@ function parseOptionalTemp(value) {
   return Number.isFinite(n) ? Math.max(0, Math.min(10, Math.round(n))) : null;
 }
 
-/* ==================== 工坊 6：规则松动与失误三层拆解（E-113） ==================== */
+/* ==================== 工坊 6：规则松动与失误三层拆解 ==================== */
+
+const RULE_FLEXIBILITY_PRESETS = [
+  { key: "rigid", pct: 100, label: "100% 刚性必须", shortLabel: "刚性必须", badge: "紧绷死规条", tone: "clay", hint: "非黑即白、不容商量，一累就容易连环自责" },
+  { key: "gap", pct: 50, label: "50% 留条门缝", shortLabel: "留条门缝", badge: "留条门缝", tone: "warm", hint: "守住大方向，允许按真实精力缓半步" },
+  { key: "guide", pct: 15, label: "15% 弹性指南", shortLabel: "弹性指南", badge: "弹性指南", tone: "celadon", hint: "遇到疲惫自动切入例外条款，不拿日常琐事定罪" },
+];
+
+const RULE_WALL_FILTERS = ["全部", "家规松动", "作业", "睡前", "吃饭", "周末"];
 
 const RULE_EXCEPTION_SCENES = ["作业", "睡前", "吃饭", "周末"];
+
+function inferRuleSceneTag(text = "") {
+  const s = String(text || "");
+  if (/作业|错题|默写|练习|写字|题|考试|预习/.test(s)) return "作业";
+  if (/睡前|绘本|玩具|洗漱|关灯|上床|晚睡/.test(s)) return "睡前";
+  if (/晚饭|吃饭|摆盘|碗筷|做菜|加菜|营养|厨房/.test(s)) return "吃饭";
+  if (/周末|外出|打卡|客厅|外出|放假|周日/.test(s)) return "周末";
+  return "日常";
+}
+
+function buildRuleTensionState({ tensionPct = 15, rigidRule = "", exceptionClause = "" } = {}) {
+  const raw = Number(tensionPct);
+  const pct = Number.isFinite(raw) ? Math.max(15, Math.min(100, Math.round(raw))) : 15;
+  const rigid = String(rigidRule || "").trim();
+  const exc = String(exceptionClause || "").trim();
+  const fullFlexible = ws.buildFlexibleGuidePreview({ rigidRule: rigid, exceptionClause: exc });
+
+  let preset = RULE_FLEXIBILITY_PRESETS[2];
+  let frameClass = "wh-rule-frame--guide";
+  let previewText = fullFlexible;
+
+  if (pct >= 75) {
+    preset = RULE_FLEXIBILITY_PRESETS[0];
+    frameClass = "wh-rule-frame--rigid";
+    previewText = rigid || "先写下或点选一条死规条，再把上方拉杆向左拉松";
+  } else if (pct >= 35) {
+    preset = RULE_FLEXIBILITY_PRESETS[1];
+    frameClass = "wh-rule-frame--gap";
+    if (rigid) {
+      const softened = rigid
+        .replace(/必须|一定得|一定要|一定|绝对不能|绝不能|一点错都不能|不能有一点/g, "尽量")
+        .replace(/[。！？!?]+$/, "");
+      previewText = exc
+        ? `${softened}；精力紧绷时先留条门缝，可按「${exc.replace(/[。！？!?]+$/, "")}」缓半步。`
+        : `${softened}；精力见底时先留条门缝，允许按今晚真实状态缓半步。`;
+    } else {
+      previewText = "写下死规条后，这里会实时松成留有余地的中间指南";
+    }
+  }
+
+  return {
+    pct,
+    key: preset.key,
+    label: preset.label,
+    shortLabel: preset.shortLabel,
+    badge: preset.badge,
+    tone: preset.tone,
+    hint: preset.hint,
+    frameClass,
+    previewText,
+    flexibleGuideText: fullFlexible,
+  };
+}
+
+function buildRuleExceptionWheelSectors(ruleRewrites = [], activeScene = "作业") {
+  const safeScene = RULE_EXCEPTION_SCENES.includes(activeScene) ? activeScene : RULE_EXCEPTION_SCENES[0];
+  const saved = (Array.isArray(ruleRewrites) ? ruleRewrites : [])
+    .filter((item) => item && typeof item === "object" && item.kind === "exception" && String(item.exception_clause || "").trim());
+  const hints = {
+    作业: "错题与卡壳留余地",
+    睡前: "护住氛围再收尾",
+    吃饭: "基础营养不卷摆盘",
+    周末: "留出空白不过载",
+  };
+  return RULE_EXCEPTION_SCENES.map((scene, idx) => {
+    const customCount = saved.filter((item) => (RULE_EXCEPTION_SCENES.includes(item.scene) ? item.scene : "作业") === scene).length;
+    const presetCount = (RULE_EXCEPTION_PRESETS_BY_SCENE[scene] || []).length;
+    return {
+      scene,
+      num: `0${idx + 1}`,
+      active: scene === safeScene,
+      customCount,
+      totalCount: customCount + presetCount,
+      hint: hints[scene] || "日常疲惫例外",
+      countLabel: customCount > 0 ? `已存 ${customCount} 条` : `${presetCount} 条参考`,
+    };
+  });
+}
 
 const RULE_EXCEPTION_PRESETS_BY_SCENE = {
   作业: [
@@ -224,8 +310,9 @@ function buildFatigueExceptionLibrary(ruleRewrites = [], activeScene = "作业")
   };
 }
 
-function buildFlexibleFamilyGuideBook(ruleRewrites = []) {
+function buildFlexibleFamilyGuideBook(ruleRewrites = [], activeFilter = "全部") {
   const list = Array.isArray(ruleRewrites) ? ruleRewrites : [];
+  const filter = RULE_WALL_FILTERS.includes(activeFilter) ? activeFilter : "全部";
   const guides = [];
   const exceptions = [];
   const seenGuides = new Set();
@@ -248,16 +335,28 @@ function buildFlexibleFamilyGuideBook(ruleRewrites = []) {
       const flex = String(item.flexible_guide || item.flexibleGuide || "").trim();
       if (flex && !seenGuides.has(flex)) {
         seenGuides.add(flex);
+        const rigidRule = String(item.rigid_rule || item.rigidRule || "").trim();
+        const exceptionClause = String(item.exception_clause || item.exceptionClause || "").trim();
         guides.push({
           id: String(item.id || `fb-guide-${idx}`),
-          rigidRule: String(item.rigid_rule || item.rigidRule || "").trim(),
+          rigidRule,
           flexibleGuide: flex,
-          exceptionClause: String(item.exception_clause || item.exceptionClause || "").trim(),
+          exceptionClause,
+          sceneTag: inferRuleSceneTag(`${rigidRule} ${flex} ${exceptionClause}`),
           savedAt: String(item.savedAt || item.saved_at || "近期"),
         });
       }
     }
   });
+
+  const filteredGuides = filter === "全部" || filter === "家规松动"
+    ? guides
+    : guides.filter((g) => g.sceneTag === filter);
+  const filteredExceptions = filter === "全部"
+    ? exceptions
+    : filter === "家规松动"
+      ? []
+      : exceptions.filter((e) => e.scene === filter);
 
   const lines = ["【我的弹性家规】"];
   guides.forEach((g, i) => lines.push(`${i + 1}. ${g.flexibleGuide}`));
@@ -270,20 +369,25 @@ function buildFlexibleFamilyGuideBook(ruleRewrites = []) {
   return {
     guideCount: guides.length,
     exceptionCount: exceptions.length,
+    totalStamps: guides.length + exceptions.length,
+    activeFilter: filter,
     guides,
     exceptions,
+    filteredGuides,
+    filteredExceptions,
+    filteredCount: filteredGuides.length + filteredExceptions.length,
     copyText: guides.length || exceptions.length ? lines.join("\n") : "",
   };
 }
 
-/* ==================== 工坊 7：睡前 90 秒合上今天（E-142/E-112/E-114） ==================== */
+/* ==================== 工坊 7：睡前 90 秒合上今天 ==================== */
 
 const BEDTIME_DRAWER_TIMES = ["明早 8:00", "明早送完娃后", "明天午休 12:30", "明天晚饭前"];
 
 const MORNING_REVIEW_STATUSES = [
-  { key: "handled", label: "已顺手处理" },
-  { key: "not_serious", label: "白天发现没那么严重" },
-  { key: "deferred", label: "再往后放一步" },
+  { key: "handled", label: "已顺手处理", shortLabel: "已顺手处理", directionHint: "右滑" },
+  { key: "not_serious", label: "白天发现没那么严重", shortLabel: "白天看没那么重", directionHint: "上滑" },
+  { key: "deferred", label: "再往后放一步", shortLabel: "再往后缓一步", directionHint: "左滑" },
 ];
 
 const MORNING_STATUS_LABEL_MAP = MORNING_REVIEW_STATUSES.reduce((acc, item) => {
@@ -329,25 +433,115 @@ function buildSteadyThingsWall(bedtimeClosures = []) {
     const key = `${item.id || idx}:${text}`;
     if (seen.has(key)) return;
     seen.add(key);
+    const status = String(item.morning_status || item.morningStatus || "").trim();
+    const safeStatus = MORNING_STATUS_LABEL_MAP[status] ? status : "";
     items.push({
       id: String(item.id || `steady-${idx}`),
       savedAt: String(item.savedAt || item.saved_at || "近期"),
       text,
       closingLine: String(item.closing_line || item.closingLine || "").trim(),
+      drawerTime: String(item.drawer_time || item.drawerTime || "").trim(),
+      worryText: String(item.worry_text || item.worryText || "").trim(),
+      morningStatus: safeStatus,
+      morningStatusLabel: safeStatus ? MORNING_STATUS_LABEL_MAP[safeStatus] : "",
     });
   });
   return items;
 }
 
-/* ==================== 工坊 8：刷群 60 秒降温断比较（E-133） ==================== */
+/* ==================== 工坊 8：刷群 60 秒降温断比较 ==================== */
 
 const COMPARE_TRIGGER_SOURCES = ["班级群晒成绩", "家长群比进度", "育儿帖焦虑", "亲友对比"];
+
+const COMPARE_NOISE_CHIPS = ["别人家进度", "满屏满分截图", "超前加练帖", "升学焦虑词"];
 
 const COMPARE_REALITY_CHECK_PRESETS = [
   "群里和帖子里展示的是剪裁过的高光瞬间，不是别人家的完整日常",
   "每个孩子的节奏和底座不同，一页聊天记录定不了我家孩子的未来",
   "我刷完心里发慌，是因为我很在意孩子，但这会儿继续刷只会更耗电",
 ];
+
+const COMPARE_REALITY_FLIP_CARDS = [
+  {
+    id: "slice-highlight",
+    frontTag: "屏幕剪裁高光",
+    frontText: "群里接龙全是满分和超前进度，看起来像只有我家慢半拍",
+    backTag: "翻面看现实切片",
+    backText: COMPARE_REALITY_CHECK_PRESETS[0],
+  },
+  {
+    id: "slice-rhythm",
+    frontTag: "横向模板焦虑",
+    frontText: "刷到一条升学焦虑热帖，忍不住拿别人家的进度条衡量自家娃",
+    backTag: "翻面看现实切片",
+    backText: COMPARE_REALITY_CHECK_PRESETS[1],
+  },
+  {
+    id: "slice-battery",
+    frontTag: "越刷越耗电",
+    frontText: "越慌越想继续往下翻，以为多看几条评论就能找到安心感",
+    backTag: "翻面看现实切片",
+    backText: COMPARE_REALITY_CHECK_PRESETS[2],
+  },
+];
+
+const COMPARE_FILTER_PRESETS = [
+  { label: "0% 全部放行", level: 0 },
+  { label: "60% 轻滤杂音", level: 60 },
+  { label: "100% 只留硬通知", level: 100 },
+];
+
+const COMPARE_FILTER_PREVIEW_MESSAGES = [
+  {
+    id: "cmp-msg-hw",
+    isHardNotice: true,
+    tag: "老师硬通知",
+    sender: "班主任置顶",
+    text: "明早 8:00 交语文练习册，周四下午全班视力复查请穿校服。",
+  },
+  {
+    id: "cmp-msg-brag",
+    isHardNotice: false,
+    tag: "高光晒娃",
+    sender: "群聊闲聊",
+    text: "我家昨晚又多刷了两套奥数卷，刚背完一百个英语单词。",
+  },
+  {
+    id: "cmp-msg-pickup",
+    isHardNotice: true,
+    tag: "学校硬通知",
+    sender: "家校接送提醒",
+    text: "周五放学时间调整为 16:40，东门接送区照常开放。",
+  },
+  {
+    id: "cmp-msg-rank",
+    isHardNotice: false,
+    tag: "焦虑热帖",
+    sender: "推荐信息流",
+    text: "小学三年级再不提前抢跑，后面就再也追不上了。",
+  },
+];
+
+function buildCompareFilterPreview(rawLevel = 75) {
+  const n = Number(rawLevel);
+  const level = Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : 75;
+  const noiseOpacity = Number(Math.max(0.14, 1 - (level / 100) * 0.86).toFixed(2));
+  let statusText = "滤网未开启：高光晒娃与焦虑帖正在抢占视线";
+  if (level >= 80) statusText = `已过滤 ${level}% 比较杂音：学校硬通知依然清晰，晒娃与焦虑帖已退为淡墨背景`;
+  else if (level >= 40) statusText = `已过滤 ${level}% 比较杂音：保留老师硬通知，高焦虑闲聊正在退潮`;
+
+  const messages = COMPARE_FILTER_PREVIEW_MESSAGES.map((msg) => ({
+    ...msg,
+    muted: !msg.isHardNotice && level >= 50,
+    opacityVal: msg.isHardNotice ? "1" : String(noiseOpacity),
+  }));
+  return {
+    level,
+    noiseOpacity,
+    statusText,
+    messages,
+  };
+}
 
 const COMPARE_NOISE_LAYERS = [
   {
@@ -396,22 +590,25 @@ function buildCompareBoundaryAnchor({ selectedRules = [], customRule = "" } = {}
 function normalizeComparisonNote(raw = {}, idx = 0) {
   const beforeTemp = parseOptionalTemp(raw.before_temp !== undefined ? raw.before_temp : raw.beforeTemp);
   const afterTemp = parseOptionalTemp(raw.after_temp !== undefined ? raw.after_temp : raw.afterTemp);
-  const drop = beforeTemp !== null && afterTemp !== null ? beforeTemp - afterTemp : null;
+  const safeBefore = beforeTemp === null ? 6 : beforeTemp;
+  const drop = afterTemp !== null ? safeBefore - afterTemp : null;
   return {
     id: String(raw.id || `cmp-${idx}`),
     savedAt: String(raw.savedAt || raw.saved_at || "近期"),
     triggerSource: String(raw.trigger_source || raw.triggerSource || "消息比较心慌").trim(),
-    beforeTemp: beforeTemp === null ? 6 : beforeTemp,
+    beforeTemp: safeBefore,
+    beforePct: Math.max(8, safeBefore * 10),
     afterTemp,
+    afterPct: afterTemp === null ? 0 : Math.max(6, afterTemp * 10),
     hasAfterTemp: afterTemp !== null,
     drop,
     dropLabel: afterTemp === null
-      ? `降温前 ${beforeTemp === null ? 6 : beforeTemp} 分 / 待补记降温后`
+      ? `降温前 ${safeBefore} 分 / 待补记降温后`
       : drop > 0
-        ? `${beforeTemp === null ? 6 : beforeTemp} 分 -> ${afterTemp} 分（降了 ${drop} 分）`
+        ? `${safeBefore} 分 -> ${afterTemp} 分（降了 ${drop} 分）`
         : drop === 0
-          ? `${beforeTemp === null ? 6 : beforeTemp} 分 -> ${afterTemp} 分（持平）`
-          : `${beforeTemp === null ? 6 : beforeTemp} 分 -> ${afterTemp} 分（先歇一会）`,
+          ? `${safeBefore} 分 -> ${afterTemp} 分（持平）`
+          : `${safeBefore} 分 -> ${afterTemp} 分（先歇一会）`,
     realityNote: String(raw.reality_note || raw.realityNote || "").trim(),
     nextStep: String(raw.next_step || raw.nextStep || raw.note || "").trim(),
     noiseRules: Array.isArray(raw.noise_rules || raw.noiseRules) ? (raw.noise_rules || raw.noiseRules) : [],
@@ -443,17 +640,49 @@ function summarizeComparisonDrop(preventionNotes = []) {
     completedCount: completed.length,
     pendingCount: pending.length,
     avgBefore,
+    avgBeforePct: avgBefore !== null ? Math.max(8, Math.min(100, Math.round(avgBefore * 10))) : 0,
     avgAfter,
+    avgAfterPct: avgAfter !== null ? Math.max(6, Math.min(100, Math.round(avgAfter * 10))) : 0,
     avgDrop,
     summaryText,
     items,
   };
 }
 
-/* ==================== 工坊 9：低风险放手分工小约定（E-134） ==================== */
+/* ==================== 工坊 9：低风险放手分工小约定 ==================== */
 
 const HANDOFF_EMERGENCY_URL = "/pages/emergency-guide/index?subtype=H3_child_harm_or_dv";
 const HANDOFF_SOLO_FALLBACK_LABEL = "暂无人可交接：今晚把非必需家务延到明天";
+const HANDOFF_REST_MINUTES = [15, 20, 25, 30];
+
+function buildHandoffHourglassState(rawMinutes = 20) {
+  const n = Number(rawMinutes);
+  const minutes = HANDOFF_REST_MINUTES.includes(n) ? n : 20;
+  const idx = HANDOFF_REST_MINUTES.indexOf(minutes);
+  const bottomSandPct = 36 + idx * 18;
+  const topSandPct = Math.max(18, 86 - idx * 18);
+  return {
+    minutes,
+    topSandPct,
+    bottomSandPct,
+    label: `${minutes} 分钟喘息沙漏`,
+    hint: `交接出去或延后琐事后，稳稳给自己留足 ${minutes} 分钟不被打断的喘息`,
+  };
+}
+
+function extractHandoffRestMinutes(raw = {}) {
+  const explicit = Number(raw.rest_minutes !== undefined ? raw.rest_minutes : raw.restMinutes);
+  if (Number.isFinite(explicit) && explicit >= 5 && explicit <= 120) return Math.round(explicit);
+  const text = String(raw.rest_plan || raw.restPlan || "").trim();
+  if (!text) return 0;
+  const numMatch = text.match(/(\d{1,2})\s*分钟/);
+  if (numMatch) return Math.max(5, Math.min(60, Number(numMatch[1])));
+  if (text.includes("三十")) return 30;
+  if (text.includes("二十五")) return 25;
+  if (text.includes("二十")) return 20;
+  if (text.includes("十五")) return 15;
+  return 15;
+}
 
 const HANDOFF_CANDIDATES_BY_STAGE = {
   all: [
@@ -503,9 +732,9 @@ const HANDOFF_REST_PRESETS = [
 ];
 
 const HANDOFF_REVIEW_STATUSES = [
-  { key: "held_line", label: "守住底线没返工" },
-  { key: "rested_ten_min", label: "中途想接手但多歇了十分钟" },
-  { key: "switched_solo", label: "暂不适合交接改做自我降级" },
+  { key: "held_line", label: "守住底线没返工", shortLabel: "守住底线没返工" },
+  { key: "rested_ten_min", label: "中途想接手但多歇了十分钟", shortLabel: "多歇了十分钟" },
+  { key: "switched_solo", label: "暂不适合交接改做自我降级", shortLabel: "改做自我降级" },
 ];
 
 const HANDOFF_REVIEW_LABEL_MAP = HANDOFF_REVIEW_STATUSES.reduce((acc, item) => {
@@ -549,6 +778,7 @@ function buildHandoffBookSummary(preventionNotes = []) {
     .map((item, idx) => {
       const status = String(item.review_status || item.reviewStatus || "").trim();
       const safeStatus = HANDOFF_REVIEW_LABEL_MAP[status] ? status : "";
+      const restMinutes = extractHandoffRestMinutes(item);
       return {
         id: String(item.id || `ho-${idx}`),
         savedAt: String(item.savedAt || item.saved_at || "近期"),
@@ -557,6 +787,7 @@ function buildHandoffBookSummary(preventionNotes = []) {
         allowDiff: String(item.allow_diff || item.allowDiff || "").trim(),
         handoffPhrase: String(item.handoff_phrase || item.handoffPhrase || "").trim(),
         restPlan: String(item.rest_plan || item.restPlan || "").trim(),
+        restMinutes,
         soloFallback: Boolean(item.solo_fallback !== undefined ? item.solo_fallback : item.soloFallback),
         reviewStatus: safeStatus,
         reviewLabel: HANDOFF_REVIEW_LABEL_MAP[safeStatus] || "待事后轻复盘",
@@ -565,16 +796,53 @@ function buildHandoffBookSummary(preventionNotes = []) {
 
   const verifiedItems = items.filter((item) => item.reviewStatus === "held_line" || item.reviewStatus === "rested_ten_min" || item.soloFallback);
   const restRecords = items.filter((item) => Boolean(item.restPlan));
+  const totalRestMinutes = items.reduce((acc, item) => acc + (Number(item.restMinutes) || 0), 0);
   return {
     totalCount: items.length,
     verifiedCount: verifiedItems.length,
     restCount: restRecords.length,
+    totalRestMinutes,
     items,
     verifiedItems,
   };
 }
 
-/* ==================== 工坊 10：失控后 3 步去羞耻修复（E-102/E-112/E-061） ==================== */
+/* ==================== 工坊 10：失控后 3 步去羞耻修复 ==================== */
+
+const REPAIR_SIX_STEP_PREVIEW = [
+  "1 事件",
+  "2 想法",
+  "3 身心",
+  "4 行为",
+  "5 短长期结果",
+  "6 下次缺口",
+];
+
+function checkRepairAntiBackfire(text = "") {
+  const s = String(text || "").trim();
+  if (!s) return { triggered: false, hint: "" };
+  const hasBlameTurn = /(?:但是|可是|不过|其实).{0,6}(?:因为你|怪你|你先|你不)|还不是因为你|谁让你先|都怪你/.test(s);
+  const hasComfortDemand = /(?:别生|不要生)(?:妈妈|爸爸|我)(?:的)?气|快抱抱(?:妈妈|爸爸|我)|原谅(?:妈妈|爸爸|我)好不好|你安慰一下/.test(s);
+  if (hasBlameTurn && hasComfortDemand) {
+    return {
+      triggered: true,
+      hint: "提示：这句话里带出了「但是因为你」和「让孩子反过来安慰家长」的表达，删掉这两处会让修复更安稳纯粹。",
+    };
+  }
+  if (hasBlameTurn) {
+    return {
+      triggered: true,
+      hint: "防反噬提示：检测到类似「但是因为你 / 还不是因为你」的转折，这次只认自己的急躁，不借道歉翻旧账。",
+    };
+  }
+  if (hasComfortDemand) {
+    return {
+      triggered: true,
+      hint: "边界提示：检测到可能让孩子反过来安慰大人的说法，允许孩子慢慢缓一缓，不用急着让他安抚我们。",
+    };
+  }
+  return { triggered: false, hint: "" };
+}
 
 const REPAIR_BOUNDARY_REMINDERS = [
   "不求孩子反过来安慰家长（不为自己的内疚向孩子索要安抚）",
@@ -704,9 +972,13 @@ module.exports = {
   EXTENSION_WORKSHOP_GUIDES,
   getFullWorkshopGuide,
   parseOptionalTemp,
+  RULE_FLEXIBILITY_PRESETS,
+  RULE_WALL_FILTERS,
   RULE_EXCEPTION_SCENES,
   RULE_EXCEPTION_PRESETS_BY_SCENE,
   ERROR_CHILD_ACCEPTED_PRESETS,
+  buildRuleTensionState,
+  buildRuleExceptionWheelSectors,
   buildFatigueExceptionLibrary,
   buildFlexibleFamilyGuideBook,
   BEDTIME_DRAWER_TIMES,
@@ -714,7 +986,12 @@ module.exports = {
   buildMorningDrawerReviewList,
   buildSteadyThingsWall,
   COMPARE_TRIGGER_SOURCES,
+  COMPARE_NOISE_CHIPS,
   COMPARE_REALITY_CHECK_PRESETS,
+  COMPARE_REALITY_FLIP_CARDS,
+  COMPARE_FILTER_PRESETS,
+  COMPARE_FILTER_PREVIEW_MESSAGES,
+  buildCompareFilterPreview,
   COMPARE_NOISE_LAYERS,
   COMPARE_NEXT_STEP_PRESETS,
   COMPARE_BOUNDARY_PRESETS,
@@ -723,6 +1000,9 @@ module.exports = {
   summarizeComparisonDrop,
   HANDOFF_EMERGENCY_URL,
   HANDOFF_SOLO_FALLBACK_LABEL,
+  HANDOFF_REST_MINUTES,
+  buildHandoffHourglassState,
+  extractHandoffRestMinutes,
   HANDOFF_CANDIDATES_BY_STAGE,
   HANDOFF_SOLO_DEFER_OPTIONS,
   HANDOFF_BOTTOM_LINE_PRESETS,
@@ -733,10 +1013,12 @@ module.exports = {
   canProceedHandoff,
   buildHandoffNonBlamePhrase,
   buildHandoffBookSummary,
+  REPAIR_SIX_STEP_PREVIEW,
   REPAIR_BOUNDARY_REMINDERS,
   REPAIR_TEMP_PRESETS,
   REPAIR_TEMPLATES_BY_STAGE,
   REPAIR_WARMTH_TAGS,
+  checkRepairAntiBackfire,
   getRepairTemplateForStage,
   evaluateRepairCoolingGuard,
   buildRepairThreeStepPhrase,
