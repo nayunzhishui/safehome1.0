@@ -23123,4 +23123,1322 @@ h2.cp-card-title {
   }
 }
 
+/* ==========================================================================
+   Stage 17 S17-04: Web Workshops 1-5 Playable L2/L3 Toys & Dynamic Right Rail
+   Scoped under .s17-w15-* using --cp-* design tokens exclusively.
+   ========================================================================== */
+
+@keyframes s17-w15-body-halo {
+  0% {
+    opacity: 0.62;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 0.25;
+    transform: scale(1.12);
+  }
+  100% {
+    opacity: 0.62;
+    transform: scale(0.9);
+  }
+}
+
+@keyframes s17-w15-read-ripple {
+  0% {
+    box-shadow: 0 0 0 0 var(--cp-teal-wash);
+  }
+  70% {
+    box-shadow: 0 0 0 9px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@keyframes s17-w15-inhale-in {
+  from {
+    opacity: 0.72;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.s17-w15-ink-host {
+  position: relative;
+  overflow: hidden;
+}
+
+.s17-w15-stage {
+  display: grid;
+  gap: 10px;
+}
+
+/* ---------- Workshop 1: Pie L2 Drag/Tap Slice Tray & Weekly Calendar ---------- */
+.s17-w15-slice-tray {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.s17-w15-slice-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 8px 13px;
+  border-radius: 14px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+  color: var(--cp-ink);
+  font: inherit;
+  text-align: left;
+  cursor: grab;
+  transition: border-color 150ms ease, background-color 150ms ease, transform 140ms ease;
+}
+
+.s17-w15-slice-chip:hover {
+  border-color: var(--cp-teal-line);
+  background: var(--cp-surface-soft);
+}
+
+.s17-w15-slice-chip.is-active {
+  border-color: var(--cp-primary);
+  background: var(--cp-mist);
+}
+
+.s17-w15-slice-chip.is-dragging {
+  cursor: grabbing;
+  opacity: 0.75;
+  transform: scale(0.98);
+}
+
+.s17-w15-slice-chip-text {
+  display: grid;
+  gap: 1px;
+  line-height: 1.3;
+}
+
+.s17-w15-slice-chip-text strong {
+  font-size: 14px;
+  color: var(--cp-ink);
+}
+
+.s17-w15-mini-wedge {
+  flex-shrink: 0;
+  display: block;
+}
+
+.s17-w15-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 10px;
+}
+
+.s17-w15-cal-slot {
+  appearance: none;
+  position: relative;
+  display: grid;
+  align-content: space-between;
+  gap: 10px;
+  min-height: 104px;
+  padding: 12px 12px 11px;
+  border-radius: 14px;
+  border: 1px dashed var(--cp-border-strong);
+  background: var(--cp-surface-soft);
+  color: var(--cp-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, transform 140ms ease;
+}
+
+.s17-w15-cal-slot:hover {
+  border-color: var(--cp-primary);
+  background: var(--cp-surface);
+  transform: translateY(-1px);
+}
+
+.s17-w15-cal-slot.is-filled {
+  border-style: solid;
+  border-color: var(--cp-teal-line);
+  background: var(--cp-surface);
+}
+
+.s17-w15-cal-slot.is-selected {
+  border-style: solid;
+  border-color: var(--cp-primary);
+  background: var(--cp-mist);
+}
+
+.s17-w15-cal-slot.is-drop-target {
+  border-style: dashed;
+  border-color: var(--cp-primary);
+  background: var(--cp-soft);
+}
+
+.s17-w15-cal-slot-top {
+  display: grid;
+  gap: 2px;
+}
+
+.s17-w15-cal-day {
+  font-size: 14px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-ink);
+}
+
+.s17-w15-cal-cue {
+  font-size: 12px;
+  color: var(--cp-muted);
+}
+
+.s17-w15-cal-wedge-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.s17-w15-cal-role {
+  font-size: 13px;
+  font-weight: var(--cp-fw-medium);
+  color: var(--cp-primary-deep);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.s17-w15-cal-empty {
+  font-size: 12.5px;
+  color: var(--cp-muted);
+}
+
+.s17-w15-cal-seal-mark {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--cp-warm-line);
+  background: var(--cp-warm-bg);
+  color: var(--cp-warm-ink);
+  font-family: var(--cp-font-serif);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.s17-w15-commit-box {
+  display: grid;
+  gap: 10px;
+}
+
+.s17-w15-slot-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--cp-teal-line);
+  background: var(--cp-surface);
+  color: var(--cp-ink-soft);
+  font-size: 12px;
+  font-weight: var(--cp-fw-medium);
+}
+
+/* ---------- Workshop 1: Pie L3 Ink Curtain Dual Diagrams & Timeline ---------- */
+.s17-w15-empty-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px dashed var(--cp-line);
+  background: var(--cp-surface-soft);
+}
+
+.s17-w15-curtain-pane {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  min-height: 236px;
+}
+
+.s17-w15-curtain-pane--before {
+  background: var(--cp-surface-soft);
+}
+
+.s17-w15-curtain-pane--after {
+  background: var(--cp-surface);
+}
+
+.s17-w15-curtain-pane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.s17-w15-curtain-badge {
+  font-size: 12.5px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-ink-soft);
+}
+
+.s17-w15-curtain-pane--after .s17-w15-curtain-badge {
+  color: var(--cp-primary);
+}
+
+.s17-w15-curtain-body {
+  display: grid;
+  grid-template-columns: 156px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+}
+
+.s17-w15-curtain-svg {
+  width: 156px;
+  height: 156px;
+  display: block;
+}
+
+.s17-w15-pie-center-num {
+  fill: var(--cp-ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.s17-w15-pie-center-lbl {
+  fill: var(--cp-muted);
+  font-size: 10.5px;
+}
+
+.s17-w15-curtain-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.s17-w15-curtain-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--cp-ink-soft);
+}
+
+.s17-w15-legend-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.s17-w15-legend-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.s17-w15-timeline-strip {
+  display: grid;
+  gap: 8px;
+}
+
+.s17-w15-pip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.s17-w15-time-pip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface-soft);
+  color: var(--cp-ink-soft);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.s17-w15-time-pip:hover {
+  border-color: var(--cp-primary);
+}
+
+.s17-w15-time-pip.is-latest {
+  border-color: var(--cp-primary);
+  background: var(--cp-mist);
+  color: var(--cp-primary-deep);
+}
+
+.s17-w15-time-pip.is-base {
+  border-color: var(--cp-warm-line);
+  background: var(--cp-warm-bg);
+  color: var(--cp-warm-ink);
+}
+
+.s17-w15-pip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--cp-control);
+}
+
+.s17-w15-time-pip.is-latest .s17-w15-pip-dot {
+  background: var(--cp-primary);
+}
+
+.s17-w15-time-pip.is-base .s17-w15-pip-dot {
+  background: var(--cp-warm-ink);
+}
+
+.s17-w15-pip-role {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--cp-soft);
+  color: var(--cp-primary-deep);
+  font-size: 11px;
+  font-weight: var(--cp-fw-semibold);
+}
+
+.s17-w15-pip-role.is-warm {
+  background: var(--cp-warm-soft);
+  color: var(--cp-warm-ink);
+}
+
+/* ---------- Workshop 2: Referee L2 Mist Wave & L3 Fading Ink Cloud ---------- */
+.s17-w15-wave-stage {
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px solid var(--cp-teal-line);
+  background: var(--cp-surface-soft);
+}
+
+.s17-w15-mist-quote-wrap {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.s17-w15-mist-veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--cp-warm-bg), var(--cp-surface-soft), var(--cp-warm-bg));
+  transition: opacity 320ms ease;
+  z-index: 1;
+}
+
+.s17-w15-mist-input {
+  position: relative;
+  z-index: 2;
+  background: var(--cp-surface);
+}
+
+.s17-w15-step-dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.s17-w15-step-chip {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+  color: var(--cp-muted);
+  font-size: 12px;
+}
+
+.s17-w15-step-chip.is-done {
+  border-color: var(--cp-teal-line);
+  background: var(--cp-soft);
+  color: var(--cp-primary-deep);
+  font-weight: var(--cp-fw-medium);
+}
+
+.s17-w15-card-grid,
+.s17-w15-slip-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+}
+
+.s17-w15-choice-card {
+  appearance: none;
+  display: grid;
+  gap: 4px;
+  min-height: 48px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+  color: var(--cp-ink);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.s17-w15-choice-card:hover {
+  border-color: var(--cp-teal-line);
+  background: var(--cp-surface-soft);
+}
+
+.s17-w15-choice-card.is-active {
+  border-color: var(--cp-primary);
+  background: var(--cp-mist);
+  color: var(--cp-primary-deep);
+}
+
+.s17-w15-hold-row {
+  display: flex;
+  align-items: center;
+}
+
+.s17-w15-mist-btn {
+  appearance: none;
+  position: relative;
+  overflow: hidden;
+  min-height: 46px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 1px solid var(--cp-teal-line);
+  background: var(--cp-surface);
+  color: var(--cp-primary-deep);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: var(--cp-fw-medium);
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.s17-w15-mist-btn-fill {
+  position: absolute;
+  inset: 0;
+  width: 0%;
+  background: var(--cp-teal-wash);
+  transition: width 120ms linear;
+  pointer-events: none;
+}
+
+.s17-w15-mist-btn.is-holding .s17-w15-mist-btn-fill {
+  width: 100%;
+  transition: width 600ms linear;
+}
+
+.s17-w15-mist-btn.is-cleared {
+  border-color: var(--cp-primary);
+  background: var(--cp-mist);
+}
+
+.s17-w15-mist-btn.is-cleared .s17-w15-mist-btn-fill {
+  width: 100%;
+}
+
+.s17-w15-mist-btn-label {
+  position: relative;
+  z-index: 1;
+}
+
+.s17-w15-preview-slip {
+  border-radius: 12px;
+  border: 1px solid var(--cp-teal-line);
+  background: var(--cp-mist);
+  padding: 12px 14px;
+}
+
+.s17-w15-ref-visual-grid {
+  display: grid;
+  grid-template-columns: 196px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.s17-w15-gauge-card,
+.s17-w15-cloud-card {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface-soft);
+}
+
+.s17-w15-gauge-card {
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+}
+
+.s17-w15-arc-svg {
+  width: 132px;
+  height: 80px;
+  display: block;
+}
+
+.s17-w15-arc-num {
+  fill: var(--cp-ink);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.s17-w15-arc-sub {
+  fill: var(--cp-muted);
+  font-size: 10px;
+}
+
+.s17-w15-cloud-canvas {
+  position: relative;
+  min-height: 158px;
+  border-radius: 12px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+  overflow: hidden;
+}
+
+.s17-w15-cloud-word {
+  appearance: none;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: inline-grid;
+  gap: 1px;
+  max-width: 46%;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: var(--cp-surface-soft);
+  color: var(--cp-ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: center;
+  cursor: pointer;
+  transition: opacity 180ms ease, border-color 150ms ease, background-color 150ms ease;
+}
+
+.s17-w15-cloud-word small {
+  font-size: 11px;
+  color: var(--cp-muted);
+}
+
+.s17-w15-cloud-word:hover,
+.s17-w15-cloud-word.is-selected {
+  border-color: var(--cp-primary);
+  background: var(--cp-mist);
+  z-index: 2;
+}
+
+.s17-w15-cloud-note {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--cp-teal-line);
+  background: var(--cp-warm-bg);
+}
+
+.s17-w15-cloud-note .cp-quote-serif {
+  margin: 0;
+}
+
+/* ---------- Workshop 3: Experiment L2 Ladder Dial & L3 Ink Gap Ruler ---------- */
+.s17-w15-dial-stage {
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface-soft);
+}
+
+.s17-w15-dial-layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+}
+
+.s17-w15-dial-svg {
+  width: 220px;
+  height: 122px;
+  display: block;
+}
+
+.s17-w15-dial-stop {
+  cursor: pointer;
+}
+
+.s17-w15-dial-stop:focus-visible {
+  outline: none;
+}
+
+.s17-w15-dial-num {
+  fill: var(--cp-ink);
+  font-size: 10.5px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.s17-w15-dial-num.is-active {
+  fill: var(--cp-on-primary);
+}
+
+.s17-w15-dial-readout {
+  fill: var(--cp-primary-deep);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.s17-w15-elastic-box {
+  display: grid;
+  gap: 10px;
+}
+
+.s17-w15-elastic-title {
+  font-size: 14px;
+  color: var(--cp-ink);
+}
+
+.s17-w15-elastic-track {
+  position: relative;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+  overflow: hidden;
+}
+
+.s17-w15-elastic-safe-zone {
+  height: 100%;
+  background: var(--cp-teal-soft);
+  color: var(--cp-primary-deep);
+  font-size: 11px;
+  font-weight: var(--cp-fw-medium);
+  display: inline-flex;
+  align-items: center;
+  padding-left: 10px;
+  white-space: nowrap;
+}
+
+.s17-w15-elastic-marker {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  border: 2px solid var(--cp-surface);
+  background: var(--cp-primary);
+  transform: translate(-50%, -50%);
+  transition: left 180ms ease;
+}
+
+.s17-w15-ticket,
+.s17-w15-brake-slip {
+  display: grid;
+  gap: 8px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px dashed var(--cp-teal-line);
+  background: var(--cp-mist);
+}
+
+.s17-w15-ticket-kicker {
+  font-size: 12.5px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-primary);
+}
+
+.s17-w15-ticket-title {
+  font-family: var(--cp-font-serif);
+  font-size: 16.5px;
+  line-height: 1.45;
+  color: var(--cp-ink);
+}
+
+.s17-w15-ruler-card {
+  display: grid;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface-soft);
+}
+
+.s17-w15-ruler-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--cp-muted);
+}
+
+.s17-w15-ruler-rows {
+  display: grid;
+  gap: 12px;
+}
+
+.s17-w15-ruler-row {
+  display: grid;
+  gap: 6px;
+}
+
+.s17-w15-ruler-label {
+  font-size: 13.5px;
+  color: var(--cp-ink);
+  font-weight: var(--cp-fw-medium);
+}
+
+.s17-w15-ruler-track {
+  position: relative;
+  height: 18px;
+  display: flex;
+  align-items: center;
+}
+
+.s17-w15-ruler-track::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--cp-line);
+  border-radius: 999px;
+}
+
+.s17-w15-ruler-bridge {
+  position: absolute;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--cp-warm-line);
+}
+
+.s17-w15-ruler-bridge.is-relief {
+  background: var(--cp-teal-mid);
+}
+
+.s17-w15-ruler-dot {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  transform: translateX(-50%);
+}
+
+.s17-w15-ruler-dot.is-expected {
+  background: var(--cp-surface);
+  border: 2px solid var(--cp-warm-ink);
+}
+
+.s17-w15-ruler-dot.is-actual {
+  background: var(--cp-primary);
+  border: 2px solid var(--cp-surface);
+}
+
+.s17-w15-pending-card {
+  gap: 10px;
+}
+
+.s17-w15-inline-complete {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--cp-teal-line);
+  background: var(--cp-surface-soft);
+}
+
+.s17-w15-actual-readout {
+  color: var(--cp-primary-deep);
+  font-size: 14px;
+}
+
+/* ---------- Workshop 4: Cooling L2 Body Silhouette & L3 Soothing Deck ---------- */
+.s17-w15-crisis-card {
+  background: var(--cp-surface-pure);
+  border-color: var(--cp-danger-border);
+}
+
+.s17-w15-body-stage {
+  display: grid;
+  gap: 12px;
+}
+
+.s17-w15-body-layout {
+  display: grid;
+  grid-template-columns: 184px minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+}
+
+.s17-w15-body-svg {
+  width: 184px;
+  height: 214px;
+  display: block;
+  margin: 0 auto;
+}
+
+.s17-w15-body-node {
+  cursor: pointer;
+}
+
+.s17-w15-body-node:focus-visible {
+  outline: none;
+}
+
+.s17-w15-body-halo {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: s17-w15-body-halo 2.4s ease-in-out infinite;
+}
+
+.s17-w15-body-controls {
+  display: grid;
+  gap: 12px;
+}
+
+.s17-w15-planb-drawer {
+  margin-top: 8px;
+}
+
+.s17-w15-brake-line {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: var(--cp-ink-soft);
+}
+
+.s17-w15-soothe-card,
+.s17-w15-review-card {
+  display: grid;
+  gap: 10px;
+}
+
+.s17-w15-soothe-quote {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.65;
+  color: var(--cp-ink);
+}
+
+.s17-w15-read-btn {
+  appearance: none;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--cp-teal-line);
+  background: var(--cp-mist);
+  color: var(--cp-primary-deep);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: var(--cp-fw-medium);
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.s17-w15-read-btn:hover {
+  border-color: var(--cp-primary);
+  background: var(--cp-soft);
+}
+
+.s17-w15-read-btn.is-reading {
+  border-color: var(--cp-primary);
+  background: var(--cp-soft);
+  animation: s17-w15-read-ripple 1.6s ease-out infinite;
+}
+
+.s17-w15-deck-done {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 18px 16px;
+  border-radius: 14px;
+  border: 1px dashed var(--cp-line);
+  background: var(--cp-surface-soft);
+  text-align: center;
+}
+
+/* ---------- Workshop 5: Phrases L2 3D Flip Workbench & L3 Collectible Gallery ---------- */
+.s17-w15-inhale-chip {
+  transition: transform 140ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+
+.s17-w15-flip-scene {
+  perspective: 1100px;
+  width: 100%;
+  animation: s17-w15-inhale-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.s17-w15-flip-inner {
+  position: relative;
+  width: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.56s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.s17-w15-flip-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.s17-w15-flip-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border-radius: 16px;
+  border: 1px solid var(--cp-line);
+  padding: 18px 20px;
+  display: grid;
+  gap: 12px;
+}
+
+.s17-w15-flip-face--front {
+  position: relative;
+  z-index: 2;
+  background: linear-gradient(160deg, var(--cp-surface) 0%, var(--cp-warm-bg) 100%);
+  border-color: var(--cp-warm-line);
+}
+
+.s17-w15-flip-face--back {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+  background: linear-gradient(160deg, var(--cp-surface) 0%, var(--cp-mist) 100%);
+  border-color: var(--cp-teal-line);
+  align-content: start;
+}
+
+.s17-w15-flip-inner.is-flipped .s17-w15-flip-face--front {
+  pointer-events: none;
+}
+
+.s17-w15-flip-inner.is-flipped .s17-w15-flip-face--back {
+  position: relative;
+  pointer-events: auto;
+}
+
+.s17-w15-flip-inner:not(.is-flipped) .s17-w15-flip-face--back {
+  pointer-events: none;
+}
+
+/* Instant flat crossfade for quiet lock / reduced motion */
+.s17-w15-flip-scene.is-flat .s17-w15-flip-inner,
+.s17-w15-flip-scene.is-flat .s17-w15-flip-inner.is-flipped {
+  transform: none;
+  transition: none;
+}
+
+.s17-w15-flip-scene.is-flat .s17-w15-flip-face--back {
+  position: relative;
+  transform: none;
+}
+
+.s17-w15-flip-scene.is-flat .s17-w15-flip-inner:not(.is-flipped) .s17-w15-flip-face--back {
+  display: none;
+}
+
+.s17-w15-flip-scene.is-flat .s17-w15-flip-inner.is-flipped .s17-w15-flip-face--front {
+  display: none;
+}
+
+.s17-w15-front-echo {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-line);
+}
+
+.s17-w15-tweak-drawer {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--cp-warm-line);
+  background: var(--cp-warm-bg);
+}
+
+.s17-w15-collect-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.s17-w15-collect-card {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--cp-teal-line);
+  background: var(--cp-mist);
+}
+
+/* ---------- Dynamic 3-Tier Right Sidebar (深化落印台 / 沉淀手账笺) ---------- */
+.s17-w15-aside-pane {
+  gap: 16px;
+}
+
+.s17-w15-aside-kicker {
+  font-size: 12px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-primary);
+  letter-spacing: 0.04em;
+}
+
+.s17-w15-aside-preview-card,
+.s17-w15-aside-ledger-card {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--cp-teal-line);
+  background: var(--cp-mist);
+}
+
+.s17-w15-aside-headline {
+  font-family: var(--cp-font-serif);
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--cp-ink);
+}
+
+.s17-w15-aside-stamp-meta {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--cp-primary-deep);
+}
+
+.s17-w15-aside-tiers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.s17-w15-aside-tier-pip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 4px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+  color: var(--cp-ink-soft);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+
+.s17-w15-aside-tier-pip:hover {
+  border-color: var(--cp-primary);
+}
+
+.s17-w15-aside-tier-pip.is-filled {
+  border-color: var(--cp-teal-line);
+  background: var(--cp-soft);
+  color: var(--cp-primary-deep);
+}
+
+.s17-w15-aside-tier-pip.is-filled .s17-cap-ink-drop {
+  border-color: var(--cp-primary);
+  background: var(--cp-primary);
+}
+
+.s17-w15-aside-tier-pip.is-current {
+  border-color: var(--cp-primary);
+  font-weight: var(--cp-fw-semibold);
+}
+
+.s17-w15-aside-sync-box {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface-soft);
+}
+
+.s17-w15-budget-warn {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--cp-warm-line);
+  background: var(--cp-warm-bg);
+  color: var(--cp-warm-ink);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.s17-w15-aside-nav-stack {
+  display: grid;
+  gap: 8px;
+}
+
+.s17-w15-aside-dual-btns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.s17-w15-aside-ledger-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.s17-w15-aside-ledger-cell {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-line);
+}
+
+.s17-w15-aside-ledger-cell strong {
+  font-size: 18px;
+  color: var(--cp-primary-deep);
+}
+
+.s17-w15-aside-takeaway {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--cp-warm-line);
+  background: var(--cp-warm-bg);
+}
+
+.s17-w15-aside-takeaway-text {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: var(--cp-ink);
+}
+
+.s17-w15-growth-slip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--cp-teal-line);
+  background: var(--cp-surface);
+  color: var(--cp-ink);
+  text-decoration: none;
+  transition: border-color 150ms ease, background-color 150ms ease, transform 140ms ease;
+}
+
+.s17-w15-growth-slip:hover {
+  border-color: var(--cp-primary);
+  background: var(--cp-mist);
+  transform: translateY(-1px);
+}
+
+.s17-w15-growth-slip-main {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.s17-w15-growth-slip-go {
+  font-size: 13px;
+  font-weight: var(--cp-fw-semibold);
+  color: var(--cp-primary-deep);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ---------- Pure-White Zero-Decoration Crisis Lock & Reduced Motion ---------- */
+.s17-w15-quiet-lock,
+.s17-w15-quiet-lock .cp-card,
+.s17-w15-quiet-lock .s17-w15-wave-stage,
+.s17-w15-quiet-lock .s17-w15-dial-stage,
+.s17-w15-quiet-lock .s17-w15-ticket,
+.s17-w15-quiet-lock .s17-w15-brake-slip,
+.s17-w15-quiet-lock .s17-w15-aside-preview-card,
+.s17-w15-quiet-lock .s17-w15-aside-ledger-card,
+.s17-w15-quiet-lock .s17-w15-aside-takeaway,
+.s17-w15-quiet-lock .s17-w15-flip-face--front,
+.s17-w15-quiet-lock .s17-w15-flip-face--back {
+  background: var(--cp-surface-pure);
+  background-image: none;
+  box-shadow: none;
+}
+
+[data-quiet-safety="true"] .s17-w15-body-halo,
+[data-quiet-safety="true"] .s17-w15-read-btn.is-reading,
+[data-quiet-safety="true"] .s17-w15-flip-scene,
+[data-quiet-safety="true"] .s17-w15-flip-inner,
+[data-quiet-safety="true"] .s17-w15-mist-btn-fill,
+[data-quiet-safety="true"] .s17-w15-cal-slot,
+[data-quiet-safety="true"] .s17-w15-slice-chip,
+[data-quiet-safety="true"] .s17-w15-growth-slip {
+  animation: none !important;
+  transition: none !important;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .s17-w15-body-halo,
+  .s17-w15-read-btn.is-reading,
+  .s17-w15-flip-scene,
+  .s17-w15-flip-inner,
+  .s17-w15-mist-btn-fill,
+  .s17-w15-elastic-marker,
+  .s17-w15-cal-slot,
+  .s17-w15-slice-chip,
+  .s17-w15-growth-slip {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .s17-w15-flip-inner,
+  .s17-w15-flip-inner.is-flipped {
+    transform: none;
+  }
+
+  .s17-w15-flip-face--back {
+    position: relative;
+    transform: none;
+  }
+
+  .s17-w15-flip-inner:not(.is-flipped) .s17-w15-flip-face--back,
+  .s17-w15-flip-inner.is-flipped .s17-w15-flip-face--front {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .s17-w15-curtain-body,
+  .s17-w15-ref-visual-grid,
+  .s17-w15-dial-layout,
+  .s17-w15-body-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .s17-w15-curtain-svg,
+  .s17-w15-dial-svg {
+    margin: 0 auto;
+  }
+}
+
+
 

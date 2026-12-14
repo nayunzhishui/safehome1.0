@@ -7,7 +7,16 @@ import {
   CoolingCompassionWorkshop,
   FRIEND_PRESETS,
 } from "../../components/topic/CoolingCompassionWorkshop";
-import { CoreWorkshopTiersPanel } from "../../components/topic/CoreWorkshopTiersPanel";
+import {
+  CoreWorkshopTiersPanel,
+  emitWorkshopStepCompletedEvent,
+  InkStampSeal,
+  readWorkshopSyncBudgetNotice,
+  subscribeWorkshopSyncBudgetNotice,
+  useQuietSafetyMotion,
+  type WorkshopRightRailPreview,
+  type WorkshopTierActionCompleteHandler,
+} from "../../components/topic/CoreWorkshopTiersPanel";
 import { ExtensionWorkshopsPanel } from "../../components/topic/ExtensionWorkshopsPanel";
 import {
   MicroExperimentWorkshop,
@@ -80,6 +89,57 @@ import {
   type WritingFeedbackResponse,
 } from "../../services/domains/contentLibraryApi";
 import type { PerfectionismSnapshot } from "../../services/domains/parentCompanionApi";
+
+export type { WorkshopRightRailPreview, WorkshopTierActionCompleteHandler };
+
+const safeSubscribeBudgetNotice =
+  typeof subscribeWorkshopSyncBudgetNotice === "function"
+    ? subscribeWorkshopSyncBudgetNotice
+    : () => () => {};
+
+const safeReadBudgetNotice =
+  typeof readWorkshopSyncBudgetNotice === "function"
+    ? readWorkshopSyncBudgetNotice
+    : () => "";
+
+const useSafeQuietSafetyMotion =
+  typeof useQuietSafetyMotion === "function"
+    ? useQuietSafetyMotion
+    : (quiet: boolean, tension?: number | null) => {
+        const locked = Boolean(quiet) || (typeof tension === "number" && tension >= 8);
+        return { motionAllowed: !locked, isQuietLocked: locked };
+      };
+
+const WORKSHOP_L3_TAKEAWAYS: Record<FullWorkshopKey, string> = {
+  pie: "自我价值不只系在养育这一块；哪怕隔几天多出一小块属于自己的留白，情绪就会更有缓冲余地。",
+  referee: "看见脑海里反复出现的严苛念头并听懂它的保护初衷，苛责音量便更容易自然降下来。",
+  experiment: "亲眼核对「事前最坏预期」与「实际发生」之间的落差，本身就在帮高标准一点点松绑。",
+  up: "每次停下来给身体降温并留下一句善待自己的话，都在为疲惫时刻攒下可直接取用的安抚底气。",
+  phrases: "不必背下所有标准答案，只要在家里攒出两三句顺口管用的话，紧张气氛就更容易转弯。",
+  rule: "把死规条改写成留有疲惫余地的灵活指南，既护住养育用心，也让全家少一点硬撑内耗。",
+  bedtime: "睡前把打转的小事暂存明早、只留一件做稳的小事，能让夜晚真正回归休息而非审案。",
+  compare: "认清家长群里的剪裁高光并回到自家节奏，心慌温度便能慢慢回落到可控区间。",
+  handoff: "只守一条低风险底线、允许家人按自己的方式完成，是在帮自己攒出可持续的喘息空间。",
+  repair: "先稳住体温再温和补一句修复，不是示弱，而是在给孩子示范犯急之后依然可以重连。",
+};
+
+const STAMP_CODE_LABELS: Record<string, string> = {
+  pie_budget_15m: "留白 15 分",
+  pie_curtain_review: "已照见松动",
+  referee_mist_clear: "已缓和",
+  referee_cloud_review: "已回看淡墨",
+  experiment_ladder_adopt: "已带入对照",
+  experiment_ladder_save: "已存实验签",
+  experiment_inline_complete: "现实核对落印",
+  experiment_evidence_review: "证据本留档",
+  cooling_brake_seal: "早 10 秒签",
+  cooling_soothing_pin: "首选安抚",
+  cooling_soothing_add: "已入语录库",
+  phrases_card_minted: "已入今晚试",
+  phrases_guide_saved: "已存接话",
+  phrases_marked_effective: "我家管用",
+  phrases_tweaked: "顺口改写",
+};
 
 const PIE_SNAPSHOT_KEY = "safehome:web:topicPieSnapshots";
 const TONIGHT_PHRASE_KEY = "safehome:web:tonightPhrases";
@@ -343,11 +403,26 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
   const [feedbackSavedAt, setFeedbackSavedAt] = useState("");
   const [qualityGateActive, setQualityGateActive] = useState(false);
   const [releasePulseSeq, setReleasePulseSeq] = useState(0);
+  const [tierRightPreview, setTierRightPreview] = useState<WorkshopRightRailPreview | null>(null);
+  const [lastStampFeedback, setLastStampFeedback] = useState<{
+    workshopKey: FullWorkshopKey;
+    tier: WorkshopTierKey;
+    stampLabel: string;
+    savedAt: string;
+    seq: number;
+  } | null>(null);
   const [copiedKey, setCopiedKey] = useState("");
   const copyTimerRef = useRef<number | null>(null);
   const noteInputRef = useRef<HTMLTextAreaElement | null>(null);
   const submitSeqRef = useRef(0);
+  const telemetrySeqRef = useRef(0);
   const activeWorkshopRef = useRef(activeWorkshop);
+
+  const budgetNotice = useSyncExternalStore(
+    safeSubscribeBudgetNotice,
+    () => safeReadBudgetNotice(ownerUserId),
+    () => "",
+  );
 
   useEffect(() => {
     activeWorkshopRef.current = activeWorkshop;
@@ -512,7 +587,19 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
     Boolean(feedbackResult?.crisis_intercept) ||
     cloudRiskReceipt !== null;
 
-  const allowEmptySpotArt = !isHighStressOrRisk;
+  const activeTension = Math.max(
+    upTemp,
+    compareTemp,
+    repairTemp ?? 0,
+    feedbackResult?.risk_level === "high" ||
+      Boolean(feedbackResult?.crisis_intercept) ||
+      cloudRiskReceipt !== null
+      ? 9
+      : 0,
+  );
+
+  const { isQuietLocked } = useSafeQuietSafetyMotion(isHighStressOrRisk, activeTension);
+  const allowEmptySpotArt = !isHighStressOrRisk && !isQuietLocked;
 
   const updateUrlParams = useCallback(
     (nextWorkshop: FullWorkshopKey, nextTier: WorkshopTierKey, nextStage: ChildStageId) => {
@@ -547,12 +634,36 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
     }
   }, []);
 
-  const handleRecordWorkshopMastery = useCallback(
-    (workshopKey: FullWorkshopKey, tierKey: WorkshopTierKey) => {
-      setWorkshopMastery((prev) => recordWorkshopMastery(prev, workshopKey, tierKey));
+  const handleTierActionComplete = useCallback<WorkshopTierActionCompleteHandler>(
+    (workshopKey: FullWorkshopKey, tierKey: WorkshopTierKey, stampCode?: string) => {
+      setWorkshopMastery((prev) => recordWorkshopMastery(prev, workshopKey, tierKey, stampCode));
+
+      const label =
+        (stampCode && STAMP_CODE_LABELS[stampCode]) ||
+        (tierKey === "l1" ? "入门留痕" : tierKey === "l2" ? "深化落印" : "沉淀留档");
+      const savedAt = new Date().toLocaleTimeString("zh-CN", {
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+      setLastStampFeedback((prev) => ({
+        workshopKey,
+        tier: tierKey,
+        stampLabel: label,
+        savedAt,
+        seq: (prev?.seq || 0) + 1,
+      }));
+
+      // Non-blocking fire-and-forget funnel event when authenticated (P1-05)
+      if (ownerUserId && getToken() && typeof emitWorkshopStepCompletedEvent === "function") {
+        telemetrySeqRef.current += 1;
+        const clientEventId = `ws_${workshopKey}_${tierKey}_${Date.now().toString(36)}_${telemetrySeqRef.current}`;
+        emitWorkshopStepCompletedEvent(workshopKey, tierKey, childStage, clientEventId);
+      }
     },
-    [],
+    [childStage, ownerUserId],
   );
+
+  const handleRecordWorkshopMastery = handleTierActionComplete;
 
   const handleAppendIfThenAnchor = useCallback(
     (anchor: Partial<IfThenAnchorRecord> & { trigger?: string; action: string }) => {
@@ -731,6 +842,21 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
     handleRestoreExperiment(rec);
     switchTier("l1");
   }
+
+  const handleAppendExperimentRecord = useCallback((record: ExperimentRecord) => {
+    setExperimentRecords((prev) =>
+      [record, ...prev.filter((item) => item.id !== record.id)].slice(0, 20),
+    );
+  }, []);
+
+  const handleUpdateExperimentRecord = useCallback(
+    (id: string, patch: Partial<ExperimentRecord>) => {
+      setExperimentRecords((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, ...patch } : item)),
+      );
+    },
+    [],
+  );
 
   const handleAppendRuleRewrite = useCallback((record: RuleRewriteRecord) => {
     setRuleRewrites((prev) => [record, ...prev.filter((item) => item.id !== record.id)].slice(0, 30));
@@ -940,7 +1066,11 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
       setCoolDownNotes((prev) => [rec, ...prev].slice(0, 20));
     }
 
-    handleRecordWorkshopMastery(submittedWorkshop, submittedTier);
+    handleTierActionComplete(
+      submittedWorkshop,
+      submittedTier,
+      `${submittedWorkshop}_${submittedTier}_submit`,
+    );
 
     const existingLogs = loadJsonStorage<Array<Record<string, string>>>(
       TOPIC_LOGS_KEY,
@@ -1145,6 +1275,169 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
     [currentSlices],
   );
 
+  const pieBudgetAnchors = useMemo(
+    () => ifThenAnchors.filter((item) => item.source === "pie_l2_budget"),
+    [ifThenAnchors],
+  );
+  const upBrakeAnchors = useMemo(
+    () => ifThenAnchors.filter((item) => item.source === "up_l2_brake"),
+    [ifThenAnchors],
+  );
+
+  const matchedRightPreview = useMemo(() => {
+    if (
+      tierRightPreview &&
+      tierRightPreview.workshopKey === activeWorkshop &&
+      tierRightPreview.tier === activeTier
+    ) {
+      return tierRightPreview;
+    }
+    if (activeWorkshop === "rule") {
+      return {
+        workshopKey: activeWorkshop,
+        tier: activeTier,
+        headline: ruleRewrites[0]?.flexible_guide || "把死规条松动成带疲惫余地的灵活指南",
+        detail: `已留存 ${ruleRewrites.length} 条规则改写与疲惫例外`,
+        stampLabel: ruleRewrites.length > 0 ? "已松动" : "待落印",
+        stamped: ruleRewrites.length > 0,
+      };
+    }
+    if (activeWorkshop === "bedtime") {
+      return {
+        workshopKey: activeWorkshop,
+        tier: activeTier,
+        headline: bedtimeClosures[0]?.steady_thing || "今晚先把打转小事放进明早抽屉",
+        detail: `已温和合上今天 ${bedtimeClosures.length} 次`,
+        stampLabel: bedtimeClosures.length > 0 ? "安心收尾" : "待落印",
+        stamped: bedtimeClosures.length > 0,
+      };
+    }
+    if (activeWorkshop === "compare") {
+      return {
+        workshopKey: activeWorkshop,
+        tier: activeTier,
+        headline: compareNotes[0]?.next_step || "扣屏降温，退回自家今晚这一小步",
+        detail: `断比较留档 ${compareNotes.length} 条`,
+        stampLabel: compareNotes.length > 0 ? "回到自家" : "待落印",
+        stamped: compareNotes.length > 0,
+      };
+    }
+    if (activeWorkshop === "handoff") {
+      return {
+        workshopKey: activeWorkshop,
+        tier: activeTier,
+        headline: handoffNotes[0]?.task_title || "挑一件低风险小事留出 15 分钟喘息",
+        detail: `放手分工小约定 ${handoffNotes.length} 条`,
+        stampLabel: handoffNotes.length > 0 ? "守住底线" : "待落印",
+        stamped: handoffNotes.length > 0,
+      };
+    }
+    if (activeWorkshop === "repair") {
+      return {
+        workshopKey: activeWorkshop,
+        tier: activeTier,
+        headline: repairRecords[0]?.full_phrase || "确认已降到 7 分以下，再温和补一句修复",
+        detail: `去羞耻修复记录 ${repairRecords.length} 条`,
+        stampLabel: repairRecords.length > 0 ? "温和重连" : "待落印",
+        stamped: repairRecords.length > 0,
+      };
+    }
+    return {
+      workshopKey: activeWorkshop,
+      tier: activeTier,
+      headline: activeMeta.title,
+      detail: activeTier === "l2" ? "在左侧动手操作，这里会实时同步你的落印预览。" : WORKSHOP_L3_TAKEAWAYS[activeWorkshop],
+      stampLabel: activeMastery.total > 0 ? `已记 ${activeMastery.total} 次` : "轻起步",
+      stamped: activeMastery.total > 0,
+    };
+  }, [
+    tierRightPreview,
+    activeWorkshop,
+    activeTier,
+    ruleRewrites,
+    bedtimeClosures,
+    compareNotes,
+    handoffNotes,
+    repairRecords,
+    activeMeta.title,
+    activeMastery.total,
+  ]);
+
+  const activeTierStamp =
+    lastStampFeedback &&
+    lastStampFeedback.workshopKey === activeWorkshop &&
+    lastStampFeedback.tier === activeTier
+      ? lastStampFeedback
+      : null;
+
+  const activeWorkshopAccumulatedCount = useMemo(() => {
+    if (activeWorkshop === "pie") return pieSnapshots.length + pieBudgetAnchors.length;
+    if (activeWorkshop === "up") return coolDownNotes.length + upBrakeAnchors.length;
+    if (activeWorkshop === "phrases") return customSwaps.length + effectivePhrases.length;
+    return activeHistoryCount;
+  }, [
+    activeWorkshop,
+    pieSnapshots.length,
+    pieBudgetAnchors.length,
+    coolDownNotes.length,
+    upBrakeAnchors.length,
+    customSwaps.length,
+    effectivePhrases.length,
+    activeHistoryCount,
+  ]);
+
+  const threeTierInkDrops = (
+    <div className="s17-w15-aside-tiers" role="group" aria-label="本工坊三阶留痕切换">
+      {(
+        [
+          { key: "l1" as WorkshopTierKey, label: "入门", count: activeMastery.l1 },
+          { key: "l2" as WorkshopTierKey, label: "深化", count: activeMastery.l2 },
+          { key: "l3" as WorkshopTierKey, label: "沉淀", count: activeMastery.l3 },
+        ] as const
+      ).map((item) => {
+        const isCurrent = activeTier === item.key;
+        const filled = item.count > 0;
+        return (
+          <button
+            key={item.key}
+            type="button"
+            className={`s17-w15-aside-tier-pip${filled ? " is-filled" : ""}${
+              isCurrent ? " is-current" : ""
+            }`}
+            aria-pressed={isCurrent}
+            onClick={() => switchTier(item.key)}
+          >
+            <span className="s17-cap-ink-drop" aria-hidden="true" />
+            <span>{item.label}</span>
+            <strong className="cp-tabular">{item.count}</strong>
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const asideSyncStrip = (
+    <div className="s17-w15-aside-sync-box">
+      <div className="cp-row-between">
+        <span className="cp-help">记录同步状态</span>
+        <span className={`cp-topic-sync-badge is-${syncStatus}`} role="status">
+          <span className="cp-topic-sync-dot" aria-hidden="true" />
+          <span>{SYNC_STATUS_SHORT[syncStatus]}</span>
+          {syncStatus === "guest" ? (
+            <AppLink to="/login?next=%2Fcompanion%2Ftopic" className="cp-topic-sync-login">
+              去登录
+            </AppLink>
+          ) : null}
+        </span>
+      </div>
+      {budgetNotice ? (
+        <p className="s17-w15-budget-warn" role="alert">
+          {budgetNotice}
+        </p>
+      ) : null}
+    </div>
+  );
+
   return (
     <CompanionShell title="松动完美工坊" disableEffects={isHighStressOrRisk}>
       {/* High-Stress / High-Risk DK-09 Official Hotline & Safety Banner */}
@@ -1266,7 +1559,8 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
 
       {/* Dual-Pane Workspace */}
       <div
-        className="cp-topic-workspace"
+        className={`cp-topic-workspace${isHighStressOrRisk ? " s17-w15-quiet-lock" : ""}`}
+        data-quiet-safety={isHighStressOrRisk ? "true" : undefined}
         id="cp-ws-tabpanel"
         role="tabpanel"
         aria-labelledby={`cp-ws-tab-${activeWorkshop}`}
@@ -1365,11 +1659,15 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
                 tier={activeTier}
                 childStage={childStage}
                 ownerUserId={ownerUserId}
+                quietSafetyMode={isHighStressOrRisk}
+                currentTension={activeTension}
                 tierBar={tierBar}
                 guideTrigger={guideTrigger}
                 guideDrawer={guideDrawer}
                 onSwitchTier={switchTier}
+                onTierActionComplete={handleTierActionComplete}
                 onRecordMastery={handleRecordWorkshopMastery}
+                onPreviewChange={setTierRightPreview}
                 onCopyText={(k, t) => void handleCopyInline(k, t)}
                 copiedKey={copiedKey}
                 nowSlices={nowSlices}
@@ -1387,6 +1685,8 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
                 experimentRecords={experimentRecords}
                 onAdoptLadderExperiment={handleAdoptLadderExperiment}
                 onRestoreExperimentAndJump={handleRestoreExperimentAndJump}
+                onAppendExperimentRecord={handleAppendExperimentRecord}
+                onUpdateExperimentRecord={handleUpdateExperimentRecord}
                 upTemp={upTemp}
                 coolDownNotes={coolDownNotes}
                 onAppendCoolDownNote={(rec) =>
@@ -1443,22 +1743,41 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
           )}
         </div>
 
-        {/* RIGHT PANE: Sticky Inspector Panel */}
-        <aside className="cp-card cp-stack cp-topic-aside-sticky cp-topic-aside-host" aria-label="记下此刻与记录回看">
-          {allowEmptySpotArt && releasePulseSeq > 0 ? (
-            <div key={releasePulseSeq} className="cp-topic-release-burst" aria-hidden="true">
-              <span className="cp-topic-release-dot d1" />
-              <span className="cp-topic-release-dot d2" />
-              <span className="cp-topic-release-dot d3" />
-              <span className="cp-topic-release-dot d4" />
-              <span className="cp-topic-release-dot d5" />
-              <span className="cp-topic-release-dot d6" />
-              <span className="cp-topic-release-dot d7" />
-              <span className="cp-topic-release-dot d8" />
-            </div>
-          ) : null}
+        {/* RIGHT PANE: Dynamic 3-Tier Sticky Inspector Panel */}
+        <aside
+          className={`cp-card cp-stack cp-topic-aside-sticky cp-topic-aside-host${
+            isHighStressOrRisk ? " s17-w15-quiet-lock" : ""
+          }`}
+          aria-label={
+            activeTier === "l2"
+              ? "深化落印台与近期锚点"
+              : activeTier === "l3"
+                ? "沉淀手账笺与规律图谱入口"
+                : "记下此刻与记录回看"
+          }
+        >
+          {activeTier === "l1" ? (
+            <>
+              {allowEmptySpotArt && releasePulseSeq > 0 ? (
+                <div key={releasePulseSeq} className="cp-topic-release-burst" aria-hidden="true">
+                  <span className="cp-topic-release-dot d1" />
+                  <span className="cp-topic-release-dot d2" />
+                  <span className="cp-topic-release-dot d3" />
+                  <span className="cp-topic-release-dot d4" />
+                  <span className="cp-topic-release-dot d5" />
+                  <span className="cp-topic-release-dot d6" />
+                  <span className="cp-topic-release-dot d7" />
+                  <span className="cp-topic-release-dot d8" />
+                </div>
+              ) : null}
 
-          <div className="cp-topic-aside-head">
+              {budgetNotice ? (
+                <p className="s17-w15-budget-warn" role="alert">
+                  {budgetNotice}
+                </p>
+              ) : null}
+
+              <div className="cp-topic-aside-head">
             <div className="cp-topic-aside-title-wrap">
               <h3 className="cp-card-title">记下此刻</h3>
               {allowEmptySpotArt ? (
@@ -1933,6 +2252,352 @@ function CompanionTopicContent({ ownerUserId }: { ownerUserId: string }) {
               </div>
             )}
           </section>
+            </>
+          ) : activeTier === "l2" ? (
+            /* ==================== L2 RIGHT RAIL: 深化落印台 ==================== */
+            <div className="cp-stack s17-w15-aside-pane">
+              <div className="cp-topic-aside-head">
+                <div className="cp-row-between">
+                  <div className="cp-topic-aside-title-wrap">
+                    <h3 className="cp-card-title">深化落印台</h3>
+                    {allowEmptySpotArt ? (
+                      <svg
+                        className="cp-topic-brush-line"
+                        viewBox="0 0 140 10"
+                        fill="none"
+                        preserveAspectRatio="none"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M3 6.5 C34 2.8, 86 2.6, 136 5.6"
+                          stroke="currentColor"
+                          strokeWidth="3.4"
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                    ) : null}
+                  </div>
+                  {InkStampSeal ? (
+                    <InkStampSeal
+                      label={activeTierStamp?.stampLabel || matchedRightPreview.stampLabel || "待落印"}
+                      stamped={Boolean(activeTierStamp || matchedRightPreview.stamped)}
+                      tone={activeTierStamp ? "vermilion" : "celadon"}
+                      size="sm"
+                      quietSafetyMode={isHighStressOrRisk}
+                      currentTension={activeTension}
+                    />
+                  ) : null}
+                </div>
+                <p className="cp-help">当前工坊：{activeMeta.title}（深化微承诺实时预览）</p>
+              </div>
+
+              {/* Live L2 Micro-Commitment Preview Card */}
+              <div className="s17-w15-aside-preview-card" aria-live="polite">
+                <span className="s17-w15-aside-kicker">此刻落印预览</span>
+                <strong className="s17-w15-aside-headline">{matchedRightPreview.headline}</strong>
+                {matchedRightPreview.detail ? (
+                  <p className="cp-help">{matchedRightPreview.detail}</p>
+                ) : null}
+                {activeTierStamp ? (
+                  <p className="s17-w15-aside-stamp-meta cp-tabular">
+                    刚刚于 {activeTierStamp.savedAt} 落印「{activeTierStamp.stampLabel}」
+                  </p>
+                ) : null}
+              </div>
+
+              {/* 3-Tier Ink-Drop Progress (入门 / 深化 / 沉淀) */}
+              <div className="cp-stack-xs">
+                <span className="cp-label">本工坊三阶留痕</span>
+                {threeTierInkDrops}
+              </div>
+
+              {asideSyncStrip}
+
+              {/* Quick Jump Controls */}
+              <div className="s17-w15-aside-nav-stack">
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-tonal cp-btn-full"
+                  onClick={() => switchTier("l3")}
+                >
+                  去「沉淀」翻看手账与对照 →
+                </button>
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-outline cp-btn-sm cp-btn-full"
+                  onClick={() => switchTier("l1")}
+                >
+                  回「入门」继续调松动
+                </button>
+              </div>
+
+              {/* Recent L2 Anchors / Records Relevant to Active Workshop */}
+              <section className="cp-section-divider cp-stack-sm" aria-label="本工坊近期深化记录">
+                <div className="cp-row-between">
+                  <span className="cp-label">近期深化落印</span>
+                  <span className="cp-help cp-tabular">已深化 {activeMastery.l2} 次</span>
+                </div>
+
+                {activeWorkshop === "pie" && (
+                  pieBudgetAnchors.length > 0 ? (
+                    <div className="cp-topic-history-list">
+                      {pieBudgetAnchors.slice(0, 4).map((anc) => (
+                        <div key={anc.id} className="cp-topic-history-item">
+                          <strong className="cp-topic-snapshot-title">{anc.trigger}</strong>
+                          <p className="cp-topic-snapshot-note">{anc.action}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="cp-help">在左侧将一块非育儿切片放入时间格并落印，你的 15 分钟微预算会立刻留在这里。</p>
+                  )
+                )}
+
+                {activeWorkshop === "referee" && (
+                  refereeRewrites.length > 0 ? (
+                    <div className="cp-topic-history-list">
+                      {refereeRewrites.slice(0, 4).map((rec) => {
+                        const copyId = `aside-l2-ref-${rec.id}`;
+                        return (
+                          <div key={rec.id} className="cp-topic-history-item">
+                            <div className="cp-row-between">
+                              <strong className="cp-topic-snapshot-title cp-tabular">
+                                音量 {rec.volume} / 10
+                              </strong>
+                              <button
+                                type="button"
+                                className="cp-topic-inline-action"
+                                onClick={() => void handleCopyInline(copyId, rec.reply)}
+                              >
+                                {copiedKey === copyId ? "已复制" : "复制"}
+                              </button>
+                            </div>
+                            <p className="cp-topic-snapshot-note">{rec.reply}</p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="cp-help">在左侧完成三步拨雾并落印后，友善回应会立刻同步到这里。</p>
+                  )
+                )}
+
+                {activeWorkshop === "experiment" && (
+                  experimentRecords.length > 0 ? (
+                    <div className="cp-topic-history-list">
+                      {experimentRecords.slice(0, 4).map((rec) => (
+                        <div key={rec.id} className="cp-topic-history-item">
+                          <div className="cp-row-between">
+                            <strong className="cp-topic-snapshot-title">{rec.label}</strong>
+                            <span className="cp-help cp-tabular">
+                              {rec.actual_scale !== null
+                                ? `${rec.worry_scale} → ${rec.actual_scale}`
+                                : `预计 ${rec.worry_scale} 分`}
+                            </span>
+                          </div>
+                          {rec.actual_scale === null ? (
+                            <div className="cp-topic-tonight-actions">
+                              <button
+                                type="button"
+                                className="cp-topic-inline-action"
+                                onClick={() => switchTier("l3")}
+                              >
+                                去沉淀原地补记
+                              </button>
+                            </div>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="cp-help">拨动左侧 2 到 6 分阶梯拨盘并存下实验签，会在这里保留待核对清单。</p>
+                  )
+                )}
+
+                {activeWorkshop === "up" && (
+                  upBrakeAnchors.length > 0 ? (
+                    <div className="cp-topic-history-list">
+                      {upBrakeAnchors.slice(0, 4).map((anc) => (
+                        <div key={anc.id} className="cp-topic-history-item">
+                          <strong className="cp-topic-snapshot-title">察觉：{anc.trigger}</strong>
+                          <p className="cp-topic-snapshot-note">刹车：{anc.action}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="cp-help">在左侧人体轮廓点亮一个早 10 秒信号并落印，你的刹车签会留在这里。</p>
+                  )
+                )}
+
+                {activeWorkshop === "phrases" && (
+                  customSwaps.length > 0 ? (
+                    <div className="cp-topic-history-list">
+                      {customSwaps.slice(0, 4).map((sw) => {
+                        const copyId = `aside-l2-sw-${sw.id}`;
+                        const cleanBetter = safeNormalizePhraseText(sw.better_phrase);
+                        return (
+                          <div key={sw.id} className="cp-topic-history-item">
+                            <div className="cp-row-between">
+                              <strong className="cp-topic-snapshot-title">
+                                {safeNormalizePhraseScene(sw.scene)}
+                              </strong>
+                              <button
+                                type="button"
+                                className="cp-topic-inline-action"
+                                onClick={() => void handleCopyInline(copyId, cleanBetter)}
+                              >
+                                {copiedKey === copyId ? "已复制" : "复制"}
+                              </button>
+                            </div>
+                            <p className="cp-topic-snapshot-note">“{cleanBetter}”</p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="cp-help">在左侧 3D 宣纸卡落印制卡后，你的专属双面卡和今晚试一句会留在这里。</p>
+                  )
+                )}
+
+                {!isCoreWorkshopKey(activeWorkshop) && (
+                  <p className="cp-help">
+                    已留存本工坊记录 {activeHistoryCount} 条；可随时点上方按钮切到「沉淀」完整回看。
+                  </p>
+                )}
+              </section>
+            </div>
+          ) : (
+            /* ==================== L3 RIGHT RAIL: 沉淀手账笺 ==================== */
+            <div className="cp-stack s17-w15-aside-pane">
+              <div className="cp-topic-aside-head">
+                <div className="cp-row-between">
+                  <div className="cp-topic-aside-title-wrap">
+                    <h3 className="cp-card-title">沉淀手账笺</h3>
+                    {allowEmptySpotArt ? (
+                      <svg
+                        className="cp-topic-brush-line"
+                        viewBox="0 0 140 10"
+                        fill="none"
+                        preserveAspectRatio="none"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M3 6.5 C34 2.8, 86 2.6, 136 5.6"
+                          stroke="currentColor"
+                          strokeWidth="3.4"
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                    ) : null}
+                  </div>
+                  {InkStampSeal ? (
+                    <InkStampSeal
+                      label={activeTierStamp?.stampLabel || "沉淀留档"}
+                      sublabel={activeMastery.total > 0 ? `${activeMastery.total} 枚` : undefined}
+                      stamped={activeMastery.total > 0 || activeWorkshopAccumulatedCount > 0}
+                      tone="celadon"
+                      size="sm"
+                      quietSafetyMode={isHighStressOrRisk}
+                      currentTension={activeTension}
+                    />
+                  ) : null}
+                </div>
+                <p className="cp-help">不打分、不计连胜，只替你温柔收好真实松动过的痕迹。</p>
+              </div>
+
+              {/* Accumulated Real Stamps & Records Strip */}
+              <div className="s17-w15-aside-ledger-card">
+                <div className="s17-w15-aside-ledger-metrics">
+                  <div className="s17-w15-aside-ledger-cell">
+                    <span className="cp-help">本工坊落印</span>
+                    <strong className="cp-tabular">{activeMastery.total} 枚</strong>
+                  </div>
+                  <div className="s17-w15-aside-ledger-cell">
+                    <span className="cp-help">留存手账条目</span>
+                    <strong className="cp-tabular">{activeWorkshopAccumulatedCount} 条</strong>
+                  </div>
+                </div>
+                {threeTierInkDrops}
+                {activeTierStamp ? (
+                  <p className="s17-w15-aside-stamp-meta cp-tabular">
+                    刚刚于 {activeTierStamp.savedAt} 记下「{activeTierStamp.stampLabel}」
+                  </p>
+                ) : null}
+              </div>
+
+              {/* Gentle Non-Judgmental Evidence Takeaway */}
+              <div className="s17-w15-aside-takeaway">
+                <span className="s17-w15-aside-kicker">手账轻注</span>
+                <p className="cp-quote-serif s17-w15-aside-takeaway-text">
+                  {WORKSHOP_L3_TAKEAWAYS[activeWorkshop]}
+                </p>
+              </div>
+
+              {asideSyncStrip}
+
+              {/* Quick Jumps + Pattern Map Bridge */}
+              <div className="s17-w15-aside-nav-stack">
+                <div className="s17-w15-aside-dual-btns">
+                  <button
+                    type="button"
+                    className="cp-btn cp-btn-outline cp-btn-sm"
+                    onClick={() => switchTier("l1")}
+                  >
+                    回「入门」
+                  </button>
+                  <button
+                    type="button"
+                    className="cp-btn cp-btn-secondary cp-btn-sm"
+                    onClick={() => switchTier("l2")}
+                  >
+                    去「深化」落一印
+                  </button>
+                </div>
+
+                <AppLink to="/companion/growth" className="s17-w15-growth-slip">
+                  <div className="s17-w15-growth-slip-main">
+                    <span className="s17-w15-aside-kicker">跨日松动全景</span>
+                    <strong>去我的规律图谱看看整体节奏</strong>
+                    <span className="cp-help">把 10 套工坊的沉淀印记汇总到 7 / 30 / 90 天走势里</span>
+                  </div>
+                  <span className="s17-w15-growth-slip-go" aria-hidden="true">
+                    看图谱 →
+                  </span>
+                </AppLink>
+              </div>
+
+              {/* Compact Tonight Phrases Peek when Relevant */}
+              {tonightPhrases.length > 0 &&
+              (activeWorkshop === "phrases" || activeWorkshop === "up" || activeWorkshop === "repair") ? (
+                <section className="cp-section-divider cp-stack-sm" aria-label="今晚试一句快捷取用">
+                  <div className="cp-row-between">
+                    <span className="cp-label">今晚试一句快捷取用</span>
+                    <span className="cp-help cp-tabular">{tonightPhrases.length} 句</span>
+                  </div>
+                  <div className="cp-topic-tonight-list">
+                    {tonightPhrases.slice(0, 3).map((phrase, idx) => {
+                      const key = `aside-l3-tonight-${idx}`;
+                      const clean = safeNormalizePhraseText(phrase);
+                      return (
+                        <div key={`${idx}-${clean}`} className="cp-topic-tonight-item">
+                          <p className="cp-topic-tonight-text">“{clean}”</p>
+                          <div className="cp-topic-tonight-actions">
+                            <button
+                              type="button"
+                              className="cp-topic-inline-action"
+                              onClick={() => void handleCopyInline(key, clean)}
+                            >
+                              {copiedKey === key ? "已复制" : "复制"}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              ) : null}
+            </div>
+          )}
         </aside>
       </div>
 
