@@ -322,6 +322,31 @@
       }
     },
     {
+      "operation_id": "admin.get_workshop_retention.get",
+      "method": "GET",
+      "path": "/api/admin/research/workshop-retention",
+      "object_type": "admin",
+      "action": "read",
+      "object_scope": "role_scoped",
+      "allowed_roles": [
+        "admin"
+      ],
+      "denied_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor"
+      ],
+      "legacy_admin_token": true,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
       "operation_id": "admin.list_admin_worksheets.get",
       "method": "GET",
       "path": "/api/admin/worksheets",
@@ -3273,6 +3298,30 @@
         "supervisor",
         "admin"
       ],
+      "legacy_admin_token": false,
+      "showcase_read_bypass": false,
+      "idempotency": {
+        "supported": false,
+        "required": false,
+        "header": null,
+        "max_length": null
+      }
+    },
+    {
+      "operation_id": "home.get_next_light_step.get",
+      "method": "GET",
+      "path": "/api/home/next-light-step",
+      "object_type": "home",
+      "action": "read",
+      "object_scope": "role_scoped",
+      "allowed_roles": [
+        "parent",
+        "student",
+        "researcher",
+        "supervisor",
+        "admin"
+      ],
+      "denied_roles": [],
       "legacy_admin_token": false,
       "showcase_read_bypass": false,
       "idempotency": {

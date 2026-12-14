@@ -54,6 +54,7 @@ from services.content_sync_service import (
     restore_content_backup,
 )
 from services.research_access_service import staff_record_scope_clause
+from services.workshop_retention_service import workshop_retention
 
 bp = Blueprint("admin", __name__, url_prefix="/api/admin")
 
@@ -1367,6 +1368,21 @@ def _assessment_result_from_row(row) -> dict:
         except (TypeError, ValueError):
             item["profile_cluster_id"] = None
     return item
+
+
+@bp.get("/research/workshop-retention")
+def get_workshop_retention():
+    try:
+        actor = _formal_admin_actor("researcher", "admin")
+    except AuthError as exc:
+        return auth_error_response(exc)
+    if request.args:
+        return fail("validation_error", "仅提供固定口径的工坊汇总。", status=400)
+    # Do not pass a transient showcase elevation to participant scope.
+    formal = {"id": actor["id"], "role": actor.get("original_role") or actor["role"]}
+    response, status = ok(workshop_retention(formal))
+    response.headers["Cache-Control"] = "private, no-store"
+    return response, status
 
 
 @bp.get("/assessment-results")

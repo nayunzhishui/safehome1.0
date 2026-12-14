@@ -15,19 +15,19 @@
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/admin.py:895",
+      "location": "backend/routes/admin.py:896",
       "handler": "list_admin_worksheets"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/admin.py:971",
+      "location": "backend/routes/admin.py:972",
       "handler": "update_admin_worksheet"
     },
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/admin.py:1016",
+      "location": "backend/routes/admin.py:1017",
       "handler": "disable_admin_worksheet"
     },
     {
@@ -171,7 +171,7 @@
     {
       "severity": "warning",
       "rule": "select_star_in_http_adapter",
-      "location": "backend/routes/home.py:53",
+      "location": "backend/routes/home.py:56",
       "handler": "get_home_bootstrap"
     },
     {

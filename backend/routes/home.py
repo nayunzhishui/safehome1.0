@@ -1,17 +1,20 @@
 """Single-connection home bootstrap; anonymous previews never read user records."""
 
-from flask import Blueprint, current_app
+from flask import Blueprint, current_app, request
 
 from database import get_connection
-from routes.auth_utils import AuthError, auth_error_response, get_current_actor
+from routes.auth_utils import AuthError, auth_error_response, get_current_actor, require_login
+from routes.checkins import _effective_cards
 from routes.content_map import triage_cluster_config
 from routes.emotion_thermometer import _summary, _today_key, thermometer_day_items
-from routes.utils import ok
+from routes.utils import fail, ok
 from services.card_service import list_cards
 from services.peer_scene_count_service import count_peers_by_scene
 from services.field_crypto_service import decrypt_diary_fields
 from services.idempotency_service import public_idempotent_resource
 from services.deep_report_service import effective_record_progress
+from services.next_light_step_service import STAGE_STARTS, build_next_light_step
+from services.participant_safeguard_service import ParticipantSafeguardError
 from services.unified_risk_engine import get_user_safety_state
 
 
@@ -83,3 +86,34 @@ def get_home_bootstrap():
         "unread_messages_count": unread_messages_count,
         "commerce_enabled": bool(current_app.config.get("COMMERCE_ENABLED")),
     })
+
+
+@bp.get("/next-light-step")
+def get_next_light_step():
+    try:
+        user_id = require_login(allow_legacy_admin=False)["id"]
+    except AuthError as exc:
+        return auth_error_response(exc)
+    if "user_id" in request.args:
+        return fail("forbidden", "这里只能查看自己的练习建议。", status=403)
+    if any(key not in {"child_stage", "current_tension"} or len(request.args.getlist(key)) != 1
+           for key in request.args):
+        return fail("validation_error", "只支持各填写一次学段和当前紧绷程度。")
+    stage = request.args.get("child_stage", "all")
+    tension = request.args.get("current_tension")
+    if stage not in STAGE_STARTS:
+        return fail("validation_error", "请选通用、学龄前、小学或初高中。")
+    if tension is not None and tension not in {str(n) for n in range(11)}:
+        return fail("validation_error", "当前紧绷程度必须是 0 到 10 之间的整数。")
+
+    try:
+        with get_connection() as conn:
+            data = build_next_light_step(
+                conn, user_id, child_stage=stage, current_tension=int(tension) if tension else None,
+                load_effective_cards=_effective_cards, load_triage=triage_cluster_config,
+            )
+    except ParticipantSafeguardError as exc:
+        return fail(exc.code, exc.message, status=exc.status, details=exc.details)
+    response, status = ok(data)
+    response.headers["Cache-Control"] = "private, no-store"
+    return response, status

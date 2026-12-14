@@ -52,12 +52,21 @@ def test_home_uses_single_bootstrap_and_keeps_error_state_recoverable():
 
 
 def test_journey_and_bootstrap_endpoints_are_shared_by_clients():
+    import subprocess
+
     shared = _read("shared/constants/api.ts")
     miniprogram = _read("apps/miniprogram/services/api.js")
     web = _read("apps/web/src/services/safehomeApi.ts")
     assert 'journeyToday: "/api/journey/today"' in shared
-    assert 'journeyToday: "/api/journey/today"' in miniprogram
-    assert 'homeBootstrap: "/api/home/bootstrap"' in miniprogram
+    result = subprocess.run(
+        ["node", "-e", 'const { API_ENDPOINTS } = require("./apps/miniprogram/services/api.js"); '
+         'console.log(JSON.stringify(API_ENDPOINTS));'],
+        cwd=PROJECT_ROOT, capture_output=True, text=True, encoding="utf-8", timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    endpoints = json.loads(result.stdout)
+    assert endpoints["journeyToday"] == "/api/journey/today"
+    assert endpoints["homeBootstrap"] == "/api/home/bootstrap"
     assert "getHomeBootstrap" in miniprogram
     assert "getTodayJourney" in miniprogram
     assert "getTodayJourney" in web
@@ -79,15 +88,23 @@ def test_micro_action_card_has_five_cells_no_fake_audio_and_timer_cleanup():
 
 
 def test_home_cluster_and_footer_touch_targets_do_not_clip():
-    wxss = _read("apps/miniprogram/pages/home/index.wxss")
-    label_block = wxss.split(".home-cluster__label {", 1)[1].split("}", 1)[0]
-    assert "white-space: normal" in label_block
-    assert "min-width: 0" in label_block
-    cluster_block = wxss.split(".home-cluster {", 1)[1].split("}", 1)[0]
-    assert "min-height: 96rpx" in cluster_block
-    assert "border-radius: 16rpx" in cluster_block
-    footer_link_block = wxss.split(".home-footer__link {", 1)[1].split("}", 1)[0]
-    assert "min-height: 88rpx" in footer_link_block
+    import re
+
+    wxss = re.sub(r"/\*.*?\*/", "", _read("apps/miniprogram/pages/home/index.wxss"), flags=re.S)
+
+    def declarations(selector):
+        match = re.search(r"(?:^|(?<=}))\s*" + re.escape(selector) + r"\s*\{([^{}]*)\}", wxss, re.M)
+        assert match, f"Missing WXSS rule for {selector}"
+        pairs = (declaration.partition(":") for declaration in match.group(1).split(";"))
+        return {name.strip(): value.strip() for name, colon, value in pairs if colon}
+
+    label = declarations(".home-cluster__label")
+    assert label["white-space"] == "normal"
+    assert label["min-width"] == "0"
+    cluster = declarations(".home-cluster")
+    assert cluster["min-height"] == "96rpx"
+    assert cluster["border-radius"] == "16rpx"
+    assert declarations(".home-footer__link")["min-height"] == "88rpx"
 
 
 @pytest.fixture

@@ -2495,6 +2495,7 @@
       "contract_version": "2026-08-26.f24",
       "operation_ids": [
         "admin.get_admin_content_health.get",
+        "admin.get_workshop_retention.get",
         "admin.integration_smoke_probe.get",
         "admin.integration_smoke_run.post",
         "admin.list_export_history.get",
@@ -2509,6 +2510,7 @@
         "feedback_ledger.get_feedback_detail.get",
         "feedback_ledger.review_entry.post",
         "goals.goal_admin_detail.get",
+        "home.get_next_light_step.get",
         "perfectionism.merge_workshop_state.patch",
         "progress_summary.get_ink_scroll.get",
         "relationship_pilot.confirm_narrative_route.post",

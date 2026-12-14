@@ -15,6 +15,7 @@
 | GET | `/api/admin/export-history` | admin:admin | role_scoped | — | — | active |
 | GET | `/api/admin/integration-smoke/probe` | admin:admin | role_scoped | — | — | active |
 | POST | `/api/admin/integration-smoke/run` | admin:admin | role_scoped | — | — | active |
+| GET | `/api/admin/research/workshop-retention` | admin:admin | role_scoped | — | — | active |
 | GET | `/api/admin/worksheets` | admin:admin | role_scoped | — | — | active |
 | POST | `/api/admin/worksheets` | admin:admin | role_scoped | — | — | active |
 | DELETE | `/api/admin/worksheets/<worksheet_id>` | admin:admin | role_scoped | — | — | active |
@@ -134,6 +135,7 @@
 | GET | `/api/goals/admin/<goal_id>` | role:researcher,supervisor,admin | role_scoped | — | — | active |
 | GET | `/api/growth/overview` | owner_or_authorized:parent,student,researcher,supervisor,admin | self_or_active_participant_assignment_or_admin_capability | — | — | active |
 | GET | `/api/home/bootstrap` | public:public | authenticated_self_or_anonymous_empty_preview_with_public_aggregates | — | — | active |
+| GET | `/api/home/next-light-step` | authenticated:parent,student,researcher,supervisor,admin | role_scoped | — | — | active |
 | GET | `/api/insights/baseline` | authenticated:parent,student,researcher,supervisor,admin | role_scoped | — | — | active |
 | POST | `/api/insights/peer-resonance` | public:public | anonymous_cluster_aggregates_without_user_text_or_identifiers | — | — | active |
 | GET | `/api/insights/peer-scene-counts` | public:public | anonymous_cluster_aggregates_without_user_text_or_identifiers | — | — | active |
