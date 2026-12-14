@@ -407,6 +407,9 @@ export function CompanionHomePage() {
       journey?.state === "high_risk",
   );
   const isHighTension = intensity >= 8 || hasHighRiskSignal;
+  const latestThermoHighTension =
+    latestThermo?.intensity_level != null && Number(latestThermo.intensity_level) >= 8;
+  const showInkScrollEntry = !isHighTension && !latestThermoHighTension;
   const thermoBand = resolveTemperatureBand(intensity);
   const thermoPct = `${(intensity / 10) * 100}%`;
 
@@ -849,6 +852,24 @@ export function CompanionHomePage() {
           </AppLink>
         </section>
       </div>
+
+      {/* Restrained Rice-Paper Entry Strip to Handscroll (hidden on high-tension >= 8 or high-risk) */}
+      {showInkScrollEntry ? (
+        <AppLink
+          to="/companion/growth?tab=scroll"
+          className="s17-scroll-home-strip lp-ripple-host"
+          onClick={(event) => spawnWatercolorRipple(event, "celadon")}
+        >
+          <span className="s17-scroll-home-strip-badge">宣纸手账长卷</span>
+          <span className="s17-scroll-home-strip-copy">
+            展卷回看近 7 天松动墨印与实测管用练习
+          </span>
+          <span className="s17-scroll-home-strip-cta">
+            <span>展卷回看</span>
+            <RightArrowIcon />
+          </span>
+        </AppLink>
+      ) : null}
 
       {/* Optical Quick Pause Grid */}
       <section className="cp-section-divider cp-stack-sm" aria-labelledby="home-quick-heading">

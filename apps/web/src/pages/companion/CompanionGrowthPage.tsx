@@ -68,6 +68,7 @@ import {
   type DrainSlotAnchorHandoff,
 } from "../../components/growth/PatternMapChartsSection";
 import { CapabilityWorkbenchTab } from "../../components/growth/CapabilityWorkbenchTab";
+import { InkScrollPanel } from "../../components/growth/InkScrollPanel";
 import { useCapabilityWorkbenchSync } from "../../components/growth/useCapabilityWorkbenchSync";
 import {
   InkParticleCanvas,
@@ -77,20 +78,21 @@ import {
 } from "../../components/topic/InkWashFx";
 import { DomainApiError } from "../../services/domains/httpClient";
 
-type GrowthTab = "overview" | "weekly" | "deep" | "plan" | "review";
+type GrowthTab = "overview" | "weekly" | "deep" | "plan" | "scroll" | "review";
 
 interface SuppressionFlag {
   suppressed?: boolean;
   reason?: string;
 }
 
-const ALLOWED_TABS: GrowthTab[] = ["overview", "weekly", "deep", "plan", "review"];
+const ALLOWED_TABS: GrowthTab[] = ["overview", "weekly", "deep", "plan", "scroll", "review"];
 
 const GROWTH_TAB_ITEMS: readonly { key: GrowthTab; label: string }[] = [
   { key: "overview", label: "看见变化" },
   { key: "weekly", label: "周度复盘" },
   { key: "deep", label: "模式图谱" },
   { key: "plan", label: "能力与工具台" },
+  { key: "scroll", label: "手账长卷" },
   { key: "review", label: "自助整理" },
 ];
 
@@ -492,6 +494,7 @@ export function CompanionGrowthPage() {
   const [effectiveCards, setEffectiveCards] = useState<EffectiveCardItem[]>([]);
   const [notificationConfig, setNotificationConfig] = useState<NotificationConfigResponse | null>(null);
   const [selfReviewHighRisk, setSelfReviewHighRisk] = useState(false);
+  const [inkScrollQuietLocked, setInkScrollQuietLocked] = useState(false);
 
   // Weekly companion goals (/api/goals -> /companion/diary?goal_id=)
   const [myGoals, setMyGoals] = useState<CompanionGoalRecord[]>([]);
@@ -585,6 +588,7 @@ export function CompanionGrowthPage() {
     setMyGoals([]);
     setGoalNotice("");
     setSelfReviewHighRisk(false);
+    setInkScrollQuietLocked(false);
     setProgressSummary(null);
     setOverviewTrend(null);
     setBaseline(null);
@@ -1083,7 +1087,7 @@ export function CompanionGrowthPage() {
       delete deepPreviewCacheRef.current[deepWindowDays];
       delete deepReportCacheRef.current[deepWindowDays];
       void loadDeepWindowData(deepWindowDays, { force: true, loadLatest: true });
-    } else {
+    } else if (activeTab === "plan") {
       staticLoadedRef.current.plan = false;
       void ensurePlanLoaded();
     }
@@ -1101,6 +1105,7 @@ export function CompanionGrowthPage() {
   // Compliance Iron Rule: global support-first / commerce suppression state
   const highRiskSupportFirst = useMemo(() => {
     if (selfReviewHighRisk) return true;
+    if (inkScrollQuietLocked) return true;
     if (commerceSuppressedByServer) return true;
     if (deepPreview?.show_support_first || deepPreview?.high_risk_active) return true;
     if (deepReport?.safety?.show_support_first || deepReport?.high_risk_active || deepReport?.show_support_first) {
@@ -1114,6 +1119,7 @@ export function CompanionGrowthPage() {
     return false;
   }, [
     selfReviewHighRisk,
+    inkScrollQuietLocked,
     commerceSuppressedByServer,
     deepPreview,
     deepReport,
@@ -1123,6 +1129,23 @@ export function CompanionGrowthPage() {
     assignmentRiskAlert,
   ]);
   const { isQuietLocked: isGrowthMotionLocked } = useQuietSafetyMotion(highRiskSupportFirst);
+
+  const latestRecentTension = useMemo<number | null>(() => {
+    const items = overviewTrend?.items;
+    if (!Array.isArray(items) || items.length === 0) return null;
+    const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+    let latestTs = -Infinity;
+    let latestVal: number | null = null;
+    for (const item of items) {
+      const ts = Date.parse(String(item.created_at || ""));
+      const lv = Number(item.intensity_level);
+      if (Number.isFinite(ts) && ts >= cutoff && Number.isFinite(lv) && ts >= latestTs) {
+        latestTs = ts;
+        latestVal = lv;
+      }
+    }
+    return latestVal;
+  }, [overviewTrend]);
 
   const hasPricedOnSaleSku = useMemo(
     () =>
@@ -1453,27 +1476,36 @@ export function CompanionGrowthPage() {
     }));
   }, [progressSummary]);
 
+  const scrollInitialWindow = useMemo<7 | 30 | 90>(() => {
+    const raw = params.get("window_days");
+    return raw ? parseWindowParam(raw) : 7;
+  }, [params]);
+
   if (!loggedIn) {
     return (
       <CompanionShell title="变化与复盘">
         <div className="cp-grw">
-          <div className="cp-grw-hero">
-            <h2 className="cp-grw-hero-title">把日常温度、模式图谱与个人能力工具台收在同一处</h2>
-            <p className="cp-grw-hero-lead">
-              登录后可纵向查看 28 天个人情绪基线、7 / 30 / 90 天可视化模式图谱、实测管用微卡与个人能力情境工具台。
-            </p>
-            <div className="cp-row">
-              <AppLink className="cp-btn cp-btn-primary" to={`/login${nextQuery}`}>
-                登录后查看我的复盘
-              </AppLink>
-              <AppLink className="cp-btn cp-btn-secondary" to="/h5/checkout">
-                查看模式图谱样张
-              </AppLink>
-              <AppLink className="cp-btn cp-btn-outline" to="/companion/library">
-                浏览内容库
-              </AppLink>
+          {activeTab === "scroll" ? (
+            <InkScrollPanel loggedIn={false} quietSafetyMode={false} nextQuery={nextQuery} />
+          ) : (
+            <div className="cp-grw-hero">
+              <h2 className="cp-grw-hero-title">把日常温度、模式图谱与个人能力工具台收在同一处</h2>
+              <p className="cp-grw-hero-lead">
+                登录后可纵向查看 28 天个人情绪基线、7 / 30 / 90 天可视化模式图谱、宣纸手账长卷与个人能力情境工具台。
+              </p>
+              <div className="cp-row">
+                <AppLink className="cp-btn cp-btn-primary" to={`/login${nextQuery}`}>
+                  登录后查看我的复盘
+                </AppLink>
+                <AppLink className="cp-btn cp-btn-secondary" to="/h5/checkout">
+                  查看模式图谱样张
+                </AppLink>
+                <AppLink className="cp-btn cp-btn-outline" to="/companion/library">
+                  浏览内容库
+                </AppLink>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </CompanionShell>
     );
@@ -1540,7 +1572,7 @@ export function CompanionGrowthPage() {
               );
             })}
           </nav>
-          {activeTab !== "review" && !highRiskSupportFirst ? (
+          {activeTab !== "review" && activeTab !== "scroll" && !highRiskSupportFirst ? (
             <button
               type="button"
               className="cp-btn cp-btn-ghost cp-btn-sm cp-grw-export-btn"
@@ -2472,7 +2504,20 @@ export function CompanionGrowthPage() {
             />
           </div>
         ) : null}
-        {/* TAB 5: L0 Supportive Self-Review & Reflection Letter (/api/supportive-review + T-02) */}
+        {/* TAB 5: Unfurling Rice-Paper Handscroll (Stage 17 S17-08) */}
+        {activeTab === "scroll" ? (
+          <InkScrollPanel
+            loggedIn={loggedIn}
+            userId={userId}
+            quietSafetyMode={highRiskSupportFirst}
+            currentTension={latestRecentTension}
+            initialWindowDays={scrollInitialWindow}
+            nextQuery={nextQuery}
+            onQuietSafetyChange={setInkScrollQuietLocked}
+          />
+        ) : null}
+
+        {/* TAB 6: L0 Supportive Self-Review & Reflection Letter (/api/supportive-review + T-02) */}
         {activeTab === "review" ? (
           <SupportiveSelfReviewTab
             userRole={String(user?.role || "").toLowerCase()}

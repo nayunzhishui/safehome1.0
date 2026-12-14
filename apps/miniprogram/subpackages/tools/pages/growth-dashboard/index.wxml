@@ -8,7 +8,7 @@
   <page-state wx:elif="{{needsLogin}}" kind="empty" title="登录后查看我的成长档案" description="记录过情绪、练习或测评后，这里会按时间整理你的成长线索。" action-label="去登录" action-aria-label="登录后查看我的成长档案" bind:action="goLogin" />
 
   <block wx:elif="{{growth}}">
-    <!-- 规范细线 2 列分段器，释放首屏给趋势与基线 -->
+    <!-- 规范细线 3 列分段器：记录与练习、测评变化、手账长卷 -->
     <view class="growth-seg" role="tablist" aria-label="成长线索分类">
       <button
         wx:for="{{sectionTabs}}"
@@ -16,7 +16,7 @@
         class="growth-seg__item {{item.active ? 'growth-seg__item--active' : ''}}"
         role="tab"
         aria-selected="{{item.active}}"
-        aria-label="查看{{item.label}}，当前{{item.count}}{{item.key === 'assessments' ? '组量表' : '条线索'}}"
+        aria-label="查看{{item.label}}，当前{{item.count}}{{item.key === 'assessments' ? '组量表' : item.key === 'scroll' ? '间工坊落印' : '条线索'}}"
         data-key="{{item.key}}"
         bindtap="selectSection"
       >
@@ -161,7 +161,7 @@
       </view>
     </block>
 
-    <block wx:else>
+    <block wx:elif="{{activeSection === 'assessments'}}">
       <view class="growth-section">
         <p3-section-header title="支持性测评" />
         <block wx:if="{{assessmentGroups.length}}">
@@ -190,6 +190,266 @@
           </view>
         </block>
         <page-state wx:else kind="empty" title="还没有支持性测评" description="完成一次测评后，这里会按量表分别保留结果。" action-label="去测一测" bind:action="openAssessment" />
+      </view>
+    </block>
+
+    <block wx:else>
+      <!-- 宣纸水墨手账长卷（S17-08）：高危与高张力纯白零装饰锁 -->
+      <view wx:if="{{inkScrollQuietLock}}" class="gs-quiet-lock" role="alert" aria-label="安全优先提示">
+        <text class="gs-quiet-lock__title">先放下回顾，把眼下的安全放在第一位</text>
+        <text class="gs-quiet-lock__copy">{{inkScrollQuietMessage}}</text>
+        <view class="gs-hotline-list">
+          <button
+            wx:for="{{inkScrollHotlines}}"
+            wx:key="number"
+            class="gs-hotline-btn"
+            data-number="{{item.number}}"
+            aria-label="拨打{{item.official_name}} {{item.number}}"
+            bindtap="callSafetyHotline"
+          >
+            <view class="gs-hotline-btn__left">
+              <text class="gs-hotline-btn__num">{{item.number}}</text>
+              <text class="gs-hotline-btn__name">{{item.official_name}}</text>
+              <text wx:if="{{item.note}}" class="gs-hotline-btn__note">{{item.note}}</text>
+            </view>
+            <text class="gs-hotline-btn__call">拨打</text>
+          </button>
+        </view>
+        <button class="gs-quiet-lock__emergency" bindtap="openEmergencyResources">打开紧急求助指引</button>
+      </view>
+
+      <page-state
+        wx:elif="{{inkScrollLoading && !inkScroll}}"
+        kind="loading"
+        title="正在展开宣纸手账长卷"
+      />
+
+      <page-state
+        wx:elif="{{inkScrollError && !inkScroll}}"
+        kind="error"
+        title="手账长卷暂时未能读取"
+        description="{{inkScrollError}}"
+        action-label="重新读取"
+        action-aria-label="重新读取手账长卷"
+        bind:action="retryInkScroll"
+      />
+
+      <view wx:else class="growth-section gs-scroll-root">
+        <view class="gs-window-bar">
+          <view class="gs-window-pills" role="tablist" aria-label="长卷周期切换">
+            <button
+              wx:for="{{inkScrollWindowOptions}}"
+              wx:key="days"
+              class="gs-window-pill {{inkScrollWindow === item.days ? 'gs-window-pill--active' : ''}}"
+              role="tab"
+              aria-selected="{{inkScrollWindow === item.days}}"
+              data-days="{{item.days}}"
+              bindtap="switchInkScrollWindow"
+            >{{item.label}}</button>
+          </view>
+          <text wx:if="{{inkScroll}}" class="gs-window-meta">{{inkScroll.dateRangeText}} ｜ 已落印 {{inkScroll.activeWorkshopCount}} 间工坊</text>
+        </view>
+
+        <view wx:if="{{inkScrollEntitlementHint}}" class="p3-notice p3-notice--warm gs-entitlement-box">
+          <text class="p3-notice__body">{{inkScrollEntitlementHint}}</text>
+          <button class="gs-entitlement-btn" data-days="7" bindtap="switchInkScrollWindow">回到近 7 天长卷</button>
+        </view>
+
+        <block wx:if="{{inkScroll}}">
+          <view class="gs-roller" aria-hidden="true">
+            <view class="gs-roller__cap"></view>
+            <view class="gs-roller__bar"></view>
+            <view class="gs-roller__cap"></view>
+          </view>
+
+          <!-- 第一卷：十间工坊墨印轴 -->
+          <view class="journal-slip gs-chapter-sheet">
+            <view class="gs-chapter-head">
+              <text class="gs-chapter-kicker">第一卷</text>
+              <text class="gs-chapter-title">十间工坊墨印轴</text>
+              <text class="gs-chapter-hint">轻点任意工坊墨印，即可直接回去继续练习</text>
+            </view>
+
+            <view class="gs-stamp-grid">
+              <button
+                wx:for="{{inkScroll.workshopStamps}}"
+                wx:key="workshop_key"
+                class="gs-stamp-btn gs-stamp-btn--{{item.tone}}"
+                data-key="{{item.workshop_key}}"
+                aria-label="进入{{item.title}}，{{item.statusText}}"
+                bindtap="openWorkshopFromScroll"
+              >
+                <view class="gs-stamp-btn__top">
+                  <text class="gs-stamp-btn__title">{{item.title}}</text>
+                  <view class="gs-seal gs-seal--{{item.tone}}">
+                    <text class="gs-seal__glyph">{{item.glyph}}</text>
+                    <text class="gs-seal__count">{{item.sealLabel}}</text>
+                  </view>
+                </view>
+                <text class="gs-stamp-btn__meta">{{item.statusText}}</text>
+                <text wx:if="{{item.lastDateText}}" class="gs-stamp-btn__date">{{item.lastDateText}}</text>
+                <text wx:if="{{item.undatedText}}" class="gs-stamp-btn__date">{{item.undatedText}}</text>
+              </button>
+            </view>
+          </view>
+
+          <!-- 第二卷：温和观测与九宫格松动 -->
+          <view class="journal-slip gs-chapter-sheet">
+            <view class="gs-chapter-head">
+              <text class="gs-chapter-kicker">第二卷</text>
+              <text class="gs-chapter-title">温和观测与九宫格松动</text>
+              <text class="gs-chapter-hint">只汇总次数、均值与松动线索，不展开日记原文</text>
+            </view>
+
+            <view class="gs-obs-row gs-obs-row--divided">
+              <view class="gs-obs-row__left">
+                <text class="gs-obs-row__label">情绪温度计</text>
+                <text class="gs-obs-row__meta">{{inkScroll.observations.thermoMeta}}</text>
+              </view>
+              <text class="gs-obs-row__num">{{inkScroll.observations.thermoCount}} 次</text>
+            </view>
+
+            <view class="gs-obs-row">
+              <view class="gs-obs-row__left">
+                <text class="gs-obs-row__label">情绪日记留痕</text>
+                <text class="gs-obs-row__meta">{{inkScroll.observations.diaryMeta}}</text>
+              </view>
+              <text class="gs-obs-row__num">{{inkScroll.observations.diaryCount}} 篇</text>
+            </view>
+
+            <view class="gs-sub-block">
+              <text class="gs-sub-block__label">九宫格自测松动</text>
+              <block wx:if="{{inkScroll.selfCheck.available}}">
+                <view wx:if="{{inkScroll.selfCheck.easedTiles.length}}" class="gs-chip-list">
+                  <text wx:for="{{inkScroll.selfCheck.easedTiles}}" wx:key="*this" class="gs-chip gs-chip--celadon">{{item}}</text>
+                </view>
+                <text wx:else class="gs-muted-copy">这一阶段感受整体平稳，按自己的节奏慢慢照看就好。</text>
+
+                <block wx:if="{{inkScroll.selfCheck.newTiles.length}}">
+                  <text class="gs-sub-block__note">近期新觉察到的卡点（看见本身就是松动的开始）</text>
+                  <view class="gs-chip-list">
+                    <text wx:for="{{inkScroll.selfCheck.newTiles}}" wx:key="*this" class="gs-chip gs-chip--warm">{{item}}</text>
+                  </view>
+                </block>
+              </block>
+              <block wx:else>
+                <text class="gs-muted-copy">在所选周期内完成两次不同日期的九宫格自测后，这里会标出已经松动的地方。</text>
+                <text wx:if="{{inkScroll.selfCheck.historyCount}}" class="gs-muted-copy">本周期已有 {{inkScroll.selfCheck.historyCount}} 次带日期自测，过几天再测一次即可对照。</text>
+                <text wx:if="{{inkScroll.selfCheck.undatedCount}}" class="gs-muted-copy">另有 {{inkScroll.selfCheck.undatedCount}} 条未标日期的记录不参与先后比较。</text>
+              </block>
+            </view>
+          </view>
+
+          <!-- 第三卷：实测管用练卡与情境锚点 -->
+          <view class="journal-slip gs-chapter-sheet">
+            <view class="gs-chapter-head">
+              <text class="gs-chapter-kicker">第三卷</text>
+              <text class="gs-chapter-title">实测管用练卡与情境锚点</text>
+            </view>
+
+            <block wx:if="{{inkScroll.effectiveCards.length}}">
+              <view
+                wx:for="{{inkScroll.effectiveCards}}"
+                wx:key="key"
+                class="gs-list-row {{index < inkScroll.effectiveCards.length - 1 ? 'gs-list-row--divided' : ''}}"
+              >
+                <view class="gs-list-row__main">
+                  <text class="gs-list-row__title">{{item.card_title}}</text>
+                  <text class="gs-list-row__meta">{{item.completedText}}</text>
+                </view>
+                <text class="gs-delta gs-delta--{{item.coolingTone}}">{{item.coolingText}}</text>
+              </view>
+            </block>
+            <view wx:else class="gs-empty-inline">
+              <text class="gs-muted-copy">本周期暂未完成练习卡打卡，下次紧绷时可以挑一张 1 到 3 分钟短卡试一试。</text>
+              <button class="gs-inline-link" bindtap="openTraining">去挑一张练习卡</button>
+            </view>
+
+            <view class="gs-sub-block">
+              <text class="gs-sub-block__label">如果-就情境锚点</text>
+              <view class="gs-anchor-grid">
+                <view class="gs-anchor-stat">
+                  <text class="gs-anchor-stat__label">本周期带日期锚点</text>
+                  <text class="gs-anchor-stat__num">{{inkScroll.anchors.count}} 条</text>
+                </view>
+                <view class="gs-anchor-stat">
+                  <text class="gs-anchor-stat__label">复盘标为管用</text>
+                  <text class="gs-anchor-stat__num gs-anchor-stat__num--primary">{{inkScroll.anchors.workedCount}} 条</text>
+                </view>
+              </view>
+              <text wx:if="{{inkScroll.anchors.undatedCount}}" class="gs-muted-copy">另有 {{inkScroll.anchors.undatedCount}} 条未标日期的历史锚点。</text>
+              <button class="gs-inline-link" bindtap="openPlanWorkbench">前往能力与计划维护锚点</button>
+            </view>
+          </view>
+
+          <!-- 第四卷：同量表可比变化 -->
+          <view class="journal-slip gs-chapter-sheet">
+            <view class="gs-chapter-head">
+              <text class="gs-chapter-kicker">第四卷</text>
+              <text class="gs-chapter-title">同量表可比变化</text>
+            </view>
+
+            <block wx:if="{{inkScroll.assessments.length}}">
+              <view
+                wx:for="{{inkScroll.assessments}}"
+                wx:key="key"
+                class="gs-list-row {{index < inkScroll.assessments.length - 1 ? 'gs-list-row--divided' : ''}}"
+              >
+                <view class="gs-list-row__main">
+                  <text class="gs-list-row__title">{{item.worksheet_title}}</text>
+                  <text class="gs-list-row__meta">{{item.dateText}}</text>
+                </view>
+                <text class="gs-delta gs-delta--{{item.deltaTone}}">{{item.deltaText}}</text>
+              </view>
+            </block>
+            <view wx:else class="gs-empty-inline">
+              <text class="gs-muted-copy">本周期暂未完成支持性测评，有需要时随时可以做一份短测评。</text>
+              <button class="gs-inline-link" bindtap="openAssessment">去测一测</button>
+            </view>
+          </view>
+
+          <!-- 零隐私宣纸留念图导出区 -->
+          <view wx:if="{{inkScroll.canExport}}" class="journal-slip gs-export-sheet">
+            <text class="gs-chapter-title">生成宣纸留念图</text>
+            <text class="gs-muted-copy">仅汇出工坊次数、九宫格松动标签与管用练卡名，不含任何日记原文或个人身份信息。</text>
+
+            <button
+              class="p3-btn p3-btn--primary gs-export-primary"
+              disabled="{{inkScrollExporting}}"
+              bindtap="generateInkScrollKeepsake"
+            >{{inkScrollExporting ? '正在铺纸落印…' : '生成宣纸留念图'}}</button>
+
+            <view wx:if="{{inkScrollKeepsakePath}}" class="gs-export-actions">
+              <button class="p3-btn p3-btn--secondary gs-export-action" bindtap="previewInkScrollKeepsake">再次预览</button>
+              <button class="p3-btn p3-btn--secondary gs-export-action" bindtap="saveInkScrollKeepsake">保存到相册</button>
+            </view>
+
+            <button
+              wx:if="{{inkScrollAlbumDenied}}"
+              class="p3-btn p3-btn--quiet"
+              bindtap="openAlbumSetting"
+            >前往设置开启相册权限</button>
+
+            <text wx:if="{{inkScrollExportHint}}" class="gs-export-hint">{{inkScrollExportHint}}</text>
+
+            <canvas
+              type="2d"
+              id="inkScrollExportCanvas"
+              class="gs-export-canvas"
+              aria-label="宣纸手账留念图画布"
+            ></canvas>
+          </view>
+
+          <view class="gs-roller" aria-hidden="true">
+            <view class="gs-roller__cap"></view>
+            <view class="gs-roller__bar"></view>
+            <view class="gs-roller__cap"></view>
+          </view>
+
+          <view class="gs-colophon">
+            <text class="gs-colophon__quote">“{{inkScroll.closingQuote}}”</text>
+          </view>
+        </block>
       </view>
     </block>
 
